@@ -5,6 +5,7 @@ import { alive } from '../db/repo'
 import { CoverDaysChips, Sheet, EmptyState } from '../components/ui'
 import { dayName, dayOfMonth } from '../engine/dates'
 import { assignToDay } from '../services/week'
+import { QuickAddDish } from './QuickAddDish'
 import type { Dish, HouseholdSettings, WeekPlan } from '../types'
 
 /**
@@ -35,6 +36,7 @@ export function PickDishSheet({
   const [chosen, setChosen] = useState<Dish | null>(null)
   const [covers, setCovers] = useState(1)
   const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
 
   const dishes = useLiveQuery(
     async () => alive(await db.dishes.where('household_id').equals(householdId).toArray()),
@@ -50,19 +52,36 @@ export function PickDishSheet({
       .sort((a, b) => a.name.localeCompare(b.name, 'he'))
   }, [dishes, search])
 
-  const assign = async () => {
-    if (!chosen || busy) return
+  const assign = async (dish: Dish, days: number) => {
+    if (busy) return
     setBusy(true)
     await assignToDay(
       householdId,
       plan,
       date,
-      { source_type: 'dish', dish_id: chosen.id, minutes: chosen.prep_time_minutes },
+      { source_type: 'dish', dish_id: dish.id, minutes: dish.prep_time_minutes },
       settings,
-      covers,
+      days,
     )
-    onAssigned(chosen.name)
+    onAssigned(dish.name)
     onClose()
+  }
+
+  if (adding) {
+    return (
+      <Sheet title="מנה חדשה" onClose={onClose} onBack={() => setAdding(false)}>
+        <QuickAddDish
+          householdId={householdId}
+          dishOnly
+          initialName={search.trim()}
+          submitLabel={`שמירה ושיבוץ ל${dayName(date)}`}
+          // A new dish covers one day (blankDish's max_cover_days), so the
+          // "how many days" step would offer a single choice — skip it and
+          // put the dish on the day the picker was opened for.
+          onDone={(created) => (created ? void assign(created, 1) : setAdding(false))}
+        />
+      </Sheet>
+    )
   }
 
   // Back to the list, with the search kept, so a mis-tapped dish is one tap
@@ -92,7 +111,7 @@ export function PickDishSheet({
             className="btn btn--primary"
             style={{ flex: 2 }}
             disabled={busy}
-            onClick={() => void assign()}
+            onClick={() => void assign(chosen, covers)}
           >
             שיבוץ ל{dayName(date)}
           </button>
@@ -103,21 +122,39 @@ export function PickDishSheet({
 
   return (
     <Sheet title={`מה מבשלים ב${dayName(date)}?`} onClose={onClose} onBack={onBack}>
-      <input
-        className="field__input"
-        style={{ marginBottom: 12 }}
-        type="search"
-        autoFocus
-        value={search}
-        placeholder="חיפוש במאגר"
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      <div className="row" style={{ marginBottom: 12, gap: 8 }}>
+        <input
+          className="field__input"
+          style={{ flex: 1 }}
+          type="search"
+          autoFocus
+          value={search}
+          placeholder="חיפוש במאגר"
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        {/* The dish for this day isn't in the library yet — add it here and
+            it goes straight onto the day, instead of a detour through the
+            library tab and back. */}
+        <button
+          className="btn btn--primary"
+          aria-label="מנה חדשה"
+          title="מנה חדשה"
+          onClick={() => setAdding(true)}
+        >
+          ＋
+        </button>
+      </div>
 
       {visible.length === 0 ? (
         <EmptyState
           icon="🍲"
           title={search ? 'אין התאמות לחיפוש' : 'המאגר ריק'}
-          body={search ? 'נסה שם אחר.' : 'אין עדיין מנות במאגר.'}
+          body={search ? 'נסה שם אחר, או הוסף אותה כמנה חדשה.' : 'אין עדיין מנות במאגר.'}
+          action={
+            <button className="btn btn--primary" onClick={() => setAdding(true)}>
+              {search.trim() ? `הוספת "${search.trim()}"` : 'הוספת מנה'}
+            </button>
+          }
         />
       ) : (
         <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>
