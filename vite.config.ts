@@ -24,7 +24,10 @@ export default defineConfig({
         scope: '.',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#FDF6EC',
+        // Android paints an installed app's bottom navigation bar (and its
+        // splash screen) with this. A manifest has one fixed value, not one
+        // per theme, so it's the dark mode's page colour.
+        background_color: '#0E0F13',
         // Neither this nor the splash screen can react to light/dark — a
         // manifest has one static value, read once at install/cold-launch,
         // before any of the app's own theme logic runs. White is the neutral

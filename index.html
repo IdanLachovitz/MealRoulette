@@ -11,11 +11,10 @@
          instantly — no flash of white, no dependency on JS running first or
          on a later content-attribute mutation actually repainting (iOS
          Safari doesn't reliably repaint from a single dynamically-updated
-         tag). state.tsx only touches these when the in-app theme choice
-         overrides the OS setting (see the comment there) — the "system"
-         case needs no JS at all. -->
-    <meta name="theme-color" content="#f7f3f8" media="(prefers-color-scheme: light)" id="theme-color-light" />
-    <meta name="theme-color" content="#15110d" media="(prefers-color-scheme: dark)" id="theme-color-dark" />
+         tag). These are the colours before the app has started; App.tsx
+         then sets both to the top of the wallpaper on screen. -->
+    <meta name="theme-color" content="#ecf4f4" media="(prefers-color-scheme: light)" id="theme-color-light" />
+    <meta name="theme-color" content="#12232a" media="(prefers-color-scheme: dark)" id="theme-color-dark" />
     <meta name="description" content="תכנון בישולים שבועי עם רולטת בחירה" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <!-- "default" paints a fixed white status bar no matter the in-app theme

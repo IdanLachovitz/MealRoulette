@@ -1055,6 +1055,63 @@ body {
   }
 }
 
+/* Dealing between days (see WeekScreen): toward a later day the new card
+   comes in from the left, where the next day was peeking, and the old one
+   leaves to the right; toward an earlier day, the other way round. */
+.day-card--in-next {
+  animation: deal-in-next 0.45s var(--ease-out);
+}
+
+.day-card--in-prev {
+  animation: deal-in-prev 0.45s var(--ease-out);
+}
+
+.day-card--out-next,
+.day-card--out-prev {
+  pointer-events: none;
+  animation: deal-out-next 0.42s var(--ease-out) forwards;
+}
+
+.day-card--out-prev {
+  animation-name: deal-out-prev;
+}
+
+@keyframes deal-in-next {
+  from {
+    opacity: 0.4;
+    transform: translateX(-78%) scale(0.88) rotate(-4deg);
+  }
+}
+
+@keyframes deal-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(45%) scale(0.94) rotate(3deg);
+  }
+}
+
+@keyframes deal-out-next {
+  to {
+    opacity: 0;
+    transform: translateX(45%) scale(0.94) rotate(3deg);
+  }
+}
+
+@keyframes deal-out-prev {
+  to {
+    opacity: 0;
+    transform: translateX(-78%) scale(0.88) rotate(-4deg);
+  }
+}
+
+.day-peek {
+  animation: fade 0.45s ease;
+}
+
+.day-info {
+  animation: rise 0.4s var(--ease-out);
+}
+
 .day-info {
   margin-top: 18px;
   padding: 0 4px;
@@ -1387,9 +1444,15 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .day-card,
+  .day-peek,
+  .day-info,
   .dish-row,
   .reel-result {
     animation: none;
+  }
+  .day-card--out-next,
+  .day-card--out-prev {
+    display: none;
   }
 }
 

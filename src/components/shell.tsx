@@ -86,35 +86,35 @@ export function Wallpaper({ urls }: { urls: string[] }) {
 }
 
 /**
- * The roulette buttons' colour, taken from the wallpaper photo: the photo is
- * shrunk to 8x8 pixels and averaged, and the hue of that average is kept with
- * a fixed lightness, pale in light mode and deep in dark mode, so the dark or
- * white icon and label on top always stay readable.
+ * The wallpaper photo's average colour, for two things drawn to match it: the
+ * roulette buttons (see tintFor) and the phone's status bar (see barColorFor).
+ * The photo is shrunk to 8x8 pixels and averaged, which is close to what the
+ * 40px blur on screen shows anyway.
  *
- * Returns null until the photo is read, or if it can't be: a photo from
- * another site that doesn't allow reading its pixels (no CORS header) taints
- * the canvas, and getImageData throws. The caller falls back to a fixed tone.
+ * Null until the photo is read, or if it can't be: a photo from another site
+ * that doesn't allow reading its pixels (no CORS header) taints the canvas,
+ * and getImageData throws. Callers fall back to fixed colours.
  */
-const tintCache = new Map<string, string | null>()
+export type Rgb = [number, number, number]
+const sampleCache = new Map<string, Rgb | null>()
 
-export function useImageTint(url: string | undefined, dark: boolean): string | null {
-  const cacheKey = url ? `${dark ? 'd' : 'l'}|${url}` : ''
-  const [tint, setTint] = useState<string | null>(() => tintCache.get(cacheKey) ?? null)
+export function useImageSample(url: string | undefined): Rgb | null {
+  const [sample, setSample] = useState<Rgb | null>(() => (url ? (sampleCache.get(url) ?? null) : null))
 
   useEffect(() => {
     if (!url) {
-      setTint(null)
+      setSample(null)
       return
     }
-    if (tintCache.has(cacheKey)) {
-      setTint(tintCache.get(cacheKey) ?? null)
+    if (sampleCache.has(url)) {
+      setSample(sampleCache.get(url) ?? null)
       return
     }
     let cancelled = false
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => {
-      let result: string | null = null
+      let result: Rgb | null = null
       try {
         const canvas = document.createElement('canvas')
         canvas.width = 8
@@ -122,29 +122,28 @@ export function useImageTint(url: string | undefined, dark: boolean): string | n
         const ctx = canvas.getContext('2d')
         if (ctx) {
           ctx.drawImage(img, 0, 0, 8, 8)
-          result = tintFromPixels(ctx.getImageData(0, 0, 8, 8).data, dark)
+          result = average(ctx.getImageData(0, 0, 8, 8).data)
         }
       } catch {
         result = null
       }
-      tintCache.set(cacheKey, result)
-      if (!cancelled) setTint(result)
+      sampleCache.set(url, result)
+      if (!cancelled) setSample(result)
     }
     img.onerror = () => {
-      tintCache.set(cacheKey, null)
-      if (!cancelled) setTint(null)
+      sampleCache.set(url, null)
+      if (!cancelled) setSample(null)
     }
     img.src = url
     return () => {
       cancelled = true
     }
-  }, [url, dark, cacheKey])
+  }, [url])
 
-  return tint
+  return sample
 }
 
-/** The averaged colour as an hsl() with the theme's fixed lightness. */
-function tintFromPixels(px: Uint8ClampedArray, dark: boolean): string {
+function average(px: Uint8ClampedArray): Rgb {
   let r = 0
   let g = 0
   let b = 0
@@ -154,9 +153,18 @@ function tintFromPixels(px: Uint8ClampedArray, dark: boolean): string {
     g += px[i + 1]
     b += px[i + 2]
   }
-  r /= n * 255
-  g /= n * 255
-  b /= n * 255
+  return [r / n, g / n, b / n]
+}
+
+/**
+ * The roulette buttons' colour: the photo's hue at a fixed lightness, pale in
+ * light mode and deep in dark mode, so the dark or white icon and label on top
+ * always stay readable.
+ */
+export function tintFor([r255, g255, b255]: Rgb, dark: boolean): string {
+  const r = r255 / 255
+  const g = g255 / 255
+  const b = b255 / 255
   const max = Math.max(r, g, b)
   const min = Math.min(r, g, b)
   const d = max - min
@@ -173,4 +181,20 @@ function tintFromPixels(px: Uint8ClampedArray, dark: boolean): string {
   // and a loud one is calmed down.
   s = Math.min(0.7, Math.max(0.3, s * 1.4))
   return `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${dark ? 34 : 74}%)`
+}
+
+/**
+ * The colour at the very top of the screen, for the phone's status bar to
+ * blend into: the photo as the wallpaper dims or brightens it (--wall-filter's
+ * brightness), under the top of the veil (--veil's first stop). Keep these
+ * numbers in step with those two in theme.css. Without a photo, the top of
+ * --wall-empty under the same veil.
+ */
+export function barColorFor(sample: Rgb | null, dark: boolean): string {
+  const [veil, alpha, brightness, empty]: [Rgb, number, number, Rgb] = dark
+    ? [[14, 15, 19], 0.4, 0.42, [22, 52, 62]]
+    : [[240, 244, 244], 0.74, 1.08, [223, 242, 244]]
+  const photo = sample ? (sample.map((c) => Math.min(255, c * brightness)) as Rgb) : empty
+  const mix = photo.map((c, i) => Math.round(veil[i] * alpha + c * (1 - alpha)))
+  return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`
 }

@@ -193,6 +193,40 @@ export function WeekScreen({
   // the plain gradient.
   useWallpaper([pic?.imageUrl])
 
+  // Moving between days deals the cards: the new one comes in from the side
+  // you're moving toward (the next day waits on the left, where it peeks
+  // in), and a copy of the old one slides out the other way. The direction is
+  // worked out during render, from the index the card showed last time, so
+  // the new card's very first frame already has its entrance; a later effect
+  // would let it flash in place first.
+  const shown = useRef<{ date: string; index: number; img: string | null } | null>(null)
+  const dealDir = useRef<'next' | 'prev' | null>(null)
+  const leaving = useRef<{ date: string; img: string | null; dir: 'next' | 'prev' } | null>(null)
+  const [, clearLeaving] = useState(0)
+  if (day && shown.current?.date !== day.date) {
+    const last = shown.current
+    // A different week starts fresh rather than dealing from the old week.
+    if (last && sortedDays.some((d) => d.date === last.date)) {
+      dealDir.current = selIndex > last.index ? 'next' : 'prev'
+      leaving.current = { date: last.date, img: last.img, dir: dealDir.current }
+    } else {
+      dealDir.current = null
+      leaving.current = null
+    }
+    shown.current = { date: day.date, index: selIndex, img: pic?.imageUrl ?? null }
+  } else if (day && shown.current) {
+    // Same day, but its photo may have just loaded or changed.
+    shown.current.img = pic?.imageUrl ?? null
+  }
+  useEffect(() => {
+    if (!leaving.current) return
+    const t = window.setTimeout(() => {
+      leaving.current = null
+      clearLeaving((n) => n + 1)
+    }, 450)
+    return () => window.clearTimeout(t)
+  }, [day?.date])
+
   const goToDay = (index: number) => {
     const target = sortedDays[Math.max(0, Math.min(sortedDays.length - 1, index))]
     if (target) setSelDate(target.date)
@@ -287,6 +321,8 @@ export function WeekScreen({
   else dayCls.push('glass')
   if (kind === 'leftovers') dayCls.push('day-card--leftovers')
   if (kind === 'empty') dayCls.push('day-card--open')
+  if (dealDir.current) dayCls.push(`day-card--in-${dealDir.current}`)
+  const gone = leaving.current
 
   // What the two buttons under the card do, by the kind of day it is.
   const actions: {
@@ -406,8 +442,18 @@ export function WeekScreen({
           day; tapping its middle opens the cooking. */}
       <div className="day-stage">
         {nextDay && (
-          <div className="day-peek" aria-hidden="true">
+          <div key={nextDay.date} className="day-peek" aria-hidden="true">
             {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" />}
+          </div>
+        )}
+
+        {gone && (
+          <div
+            key={`out-${gone.date}`}
+            className={`day-card day-card--out-${gone.dir}${gone.img ? ' day-card--photo' : ' glass'}`}
+            aria-hidden="true"
+          >
+            {gone.img && <img className="day-card__img" src={gone.img} alt="" />}
           </div>
         )}
 
@@ -490,7 +536,7 @@ export function WeekScreen({
         </div>
       </div>
 
-      <section className="day-info" aria-live="polite">
+      <section key={day.date} className="day-info" aria-live="polite">
         <p className="day-info__when">{when}</p>
         <h2 className="day-info__title">{title}</h2>
         {session && (kind === 'cook' || kind === 'leftovers') && (

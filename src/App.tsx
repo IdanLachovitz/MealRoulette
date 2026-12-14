@@ -10,7 +10,7 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
-import { ShellContext, Wallpaper, useImageTint } from './components/shell'
+import { ShellContext, Wallpaper, barColorFor, tintFor, useImageSample } from './components/shell'
 import { dayName } from './engine/dates'
 import { usePushSchedule } from './sync/push'
 
@@ -46,7 +46,19 @@ function Shell() {
   // components/shell.tsx), and the roulette buttons' colour sampled from it.
   const [wallpaper, setWallpaperState] = useState<string[]>([])
   const setWallpaper = useCallback((urls: string[]) => setWallpaperState(urls), [])
-  const tint = useImageTint(wallpaper[0], resolvedTheme === 'dark')
+  const dark = resolvedTheme === 'dark'
+  const sample = useImageSample(wallpaper[0])
+  const tint = sample ? tintFor(sample, dark) : null
+  // The phone's status bar takes the colour of the top of the wallpaper, so
+  // the screen reads as one picture up to the very edge instead of having a
+  // solid strip across the top. Both theme-color tags get it (see index.html
+  // for why there are two).
+  const barColor = barColorFor(sample, dark)
+  useEffect(() => {
+    for (const id of ['theme-color-light', 'theme-color-dark']) {
+      document.getElementById(id)?.setAttribute('content', barColor)
+    }
+  }, [barColor])
   // Callback refs into state, not plain refs: the slots only exist once the
   // header has mounted, and the screens' portals need a re-render to see them.
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)

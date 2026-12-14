@@ -96,30 +96,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     else root.setAttribute('data-theme', theme)
     localStorage.setItem('theme', theme)
 
-    // The status bar / toolbar colour (Android address bar, iOS Safari's
-    // strip that extends up under the notch): index.html has two
-    // <meta name="theme-color" media="..."> tags that already handle
-    // "system" correctly on their own, via native OS-level media matching —
-    // no JS, no flash of the wrong colour, and it's the reliable path since
-    // iOS Safari doesn't dependably repaint a single tag whose content
-    // attribute changes at runtime. This effect only has to do anything when
-    // the in-app choice overrides the OS setting: force both tags to that
-    // same colour so whichever one Safari is honouring still shows it, then
-    // hand back their own distinct colours when the choice is "system" again
-    // so native matching takes back over.
-    const light = document.getElementById('theme-color-light')
-    const dark = document.getElementById('theme-color-dark')
-    // Exact --bg values from theme.css (light/dark), not approximations —
-    // this is the status bar blending into the page, so an off-shade here
-    // would just trade a white seam for a subtler mismatched one.
-    if (theme === 'system') {
-      light?.setAttribute('content', '#f7f3f8')
-      dark?.setAttribute('content', '#15110d')
-    } else {
-      const color = theme === 'dark' ? '#15110d' : '#f7f3f8'
-      light?.setAttribute('content', color)
-      dark?.setAttribute('content', color)
-    }
+    // The status bar's colour follows the wallpaper now, so it's set in
+    // App.tsx rather than here.
   }, [theme])
 
   // Merged with the defaults so a household saved before a settings key existed
