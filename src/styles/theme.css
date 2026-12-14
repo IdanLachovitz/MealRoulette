@@ -172,6 +172,10 @@ textarea {
 
 button {
   cursor: pointer;
+  /* No double-tap zoom on controls: tapping one quickly (the cooked check,
+     the spin button) read as a double-tap, and the page zoomed and jumped.
+     Pinch-zoom still works. */
+  touch-action: manipulation;
   border: none;
   background: none;
   padding: 0;
@@ -311,19 +315,38 @@ body {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  /* Exactly the screen's height: the header and nav stay put and only the
+     middle scrolls, and only when it has to. dvh, not vh, so the size follows
+     the browser's own bars appearing and disappearing. */
+  height: 100vh;
+  height: 100dvh;
   max-width: 560px;
   margin: 0 auto;
 }
 
 .app__main {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  display: flex;
+  flex-direction: column;
   padding: 16px 16px calc(104px + env(safe-area-inset-bottom));
 }
 
-/* Switching tabs remounts the panel (see App.tsx); this is its entrance. */
+/* Switching tabs remounts the panel (see App.tsx); this is its entrance.
+   It fills the space between header and nav, so a screen that should fit
+   (the week) can share that space out, and grows past it when a long list
+   needs to scroll. */
 .tab-panel {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   animation: tab-panel-in 0.32s var(--ease-out);
+}
+
+.tab-panel > * {
+  flex: 1 0 auto;
 }
 
 @keyframes tab-panel-in {
@@ -908,9 +931,18 @@ body {
 
 /* The day card runs to the screen's edges (past the page padding) so the
    next day can peek in from the left. */
+.week {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The day card gets whatever height the rest of the screen leaves, between
+   a size where the photo still reads and one where it stops being sensible. */
 .day-stage {
   position: relative;
-  height: 300px;
+  flex: 1 1 190px;
+  min-height: 190px;
+  max-height: 420px;
   margin: 0 -16px;
   overflow: hidden;
 }
@@ -1018,6 +1050,7 @@ body {
 
 .day-card__check {
   position: absolute;
+  z-index: 1;
   top: 12px;
   left: 12px;
   width: 44px;
@@ -1218,8 +1251,8 @@ body {
 }
 
 .reel__img {
-  width: 68px;
-  height: 68px;
+  width: min(68px, calc(var(--row, 96px) - 16px));
+  height: min(68px, calc(var(--row, 96px) - 16px));
   border-radius: 16px;
   object-fit: cover;
   display: block;
@@ -1227,7 +1260,7 @@ body {
 }
 
 .reel__name {
-  font-size: 22px;
+  font-size: clamp(18px, calc(var(--row, 96px) * 0.23), 22px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2287,4 +2320,37 @@ body {
   display: flex;
   gap: 8px;
   padding-top: 8px;
+}
+
+/* Shorter screens: less air between the parts, so the week and the roulette
+   still fit without scrolling. */
+@media (max-height: 760px) {
+  .topbar {
+    padding-top: calc(12px + env(safe-area-inset-top));
+  }
+  .topbar__title {
+    font-size: clamp(32px, 9vw, 38px);
+  }
+  .app__main {
+    padding-top: 12px;
+  }
+  .day-strip {
+    margin-bottom: 12px;
+  }
+  .day-strip__day {
+    height: 50px;
+  }
+  .day-info {
+    margin-top: 12px;
+  }
+  .day-info__title {
+    font-size: 22px;
+  }
+  .day-actions {
+    margin-top: 14px;
+  }
+  .reel,
+  .reel-result {
+    margin-top: 10px;
+  }
 }

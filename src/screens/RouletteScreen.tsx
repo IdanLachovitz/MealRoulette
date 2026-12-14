@@ -80,6 +80,14 @@ export function RouletteScreen({
     veg: emptySlot(),
   })
 
+  // The reels' rows shrink on shorter screens so the whole roulette, spin
+  // button included, fits without scrolling. The numbers are what everything
+  // around the reel takes up (header, mode switch, filters, result, buttons,
+  // nav), measured on the screen itself.
+  const viewportH = useViewportHeight()
+  const dishRow = Math.round(Math.max(56, Math.min(96, (viewportH - 500) / 3)))
+  const comboRow = Math.round(Math.max(48, Math.min(72, (viewportH - 600) / 3)))
+
   const timeFilter = useMemo(
     () => ({ max: settings.max_prep_time_filter, min: settings.min_prep_time_filter }),
     [settings.max_prep_time_filter, settings.min_prep_time_filter],
@@ -409,6 +417,7 @@ export function RouletteScreen({
           spinning={spinning}
           hasFilter={hasFilter}
           onSpin={() => spinDish()}
+          rowHeight={dishRow}
           onAssign={startAssign}
           assignLabel={assignLabel}
           onExclude={excludeCurrentDish}
@@ -439,6 +448,7 @@ export function RouletteScreen({
           onToggleLock={toggleLock}
           onExcludeRing={excludeComponent}
           onAssign={startAssign}
+          rowHeight={comboRow}
           assignLabel={assignLabel}
           saved={comboSaved}
           saving={savingCombo}
@@ -550,7 +560,9 @@ function DishMode({
   onExclude,
   onClearFilter,
   onAddDish,
+  rowHeight,
 }: {
+  rowHeight: number
   pool: Dish[]
   items: ReelItem[]
   spinKey: number
@@ -602,6 +614,7 @@ function DishMode({
         winnerId={winner?.id ?? null}
         spinKey={spinKey}
         durationMs={SPIN_MS - 150}
+        rowHeight={rowHeight}
         ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
       />
 
@@ -688,7 +701,9 @@ function ComboMode({
   onSave,
   onClearFilter,
   onGoToLibrary,
+  rowHeight,
 }: {
+  rowHeight: number
   itemsFor: (type: ComponentType) => ReelItem[]
   spinKeys: Record<ComponentType, number>
   slots: Record<ComponentType, Slot>
@@ -773,7 +788,7 @@ function ComboMode({
               winnerId={slots[type].winner?.id ?? null}
               spinKey={spinKeys[type]}
               durationMs={SPIN_MS - 150}
-              rowHeight={72}
+              rowHeight={rowHeight}
               compact
               ariaLabel={`${COMPONENT_LABEL[type]}: ${slots[type].winner?.name ?? 'עוד לא סובב'}`}
             />
@@ -866,4 +881,15 @@ function ComboMode({
       </div>
     </div>
   )
+}
+
+/** The window's height, kept current as the phone rotates or a bar appears. */
+function useViewportHeight(): number {
+  const [h, setH] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => setH(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return h
 }

@@ -67,6 +67,19 @@ export function WeekScreen({
   // The day the card shows. Null means "the default": today on the current
   // week, the first day on any other.
   const [selDate, setSelDate] = useState<string | null>(null)
+  // Taps on the cooked check while the last one is still saving are dropped:
+  // markCooked also writes the cook history, and overlapping toggles could
+  // land out of order and leave the check showing the wrong state.
+  const [cookedBusy, setCookedBusy] = useState(false)
+  const toggleCooked = async (s: CookSession) => {
+    if (cookedBusy) return
+    setCookedBusy(true)
+    try {
+      await markCooked(householdId, s, !s.is_cooked)
+    } finally {
+      setCookedBusy(false)
+    }
+  }
 
   const realWeekStart = currentWeekStart(settings)
   const weekStart = addDays(realWeekStart, weekOffset * 7)
@@ -523,7 +536,7 @@ export function WeekScreen({
               className="day-card__check glass"
               aria-pressed={session.is_cooked}
               aria-label={session.is_cooked ? 'ביטול סימון בושל' : 'סימון כבושל'}
-              onClick={() => void markCooked(householdId, session, !session.is_cooked)}
+              onClick={() => void toggleCooked(session)}
             >
               <Icon name="check" size={20} strokeWidth={2.4} />
             </button>

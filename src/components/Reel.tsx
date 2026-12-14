@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 
 /**
  * The roulette's slot reel: a column of dishes that rolls and stops with the
@@ -111,7 +112,7 @@ export function Reel({
   return (
     <div
       className={`reel${compact ? ' reel--compact' : ''}`}
-      style={{ height: rowHeight * 3 }}
+      style={{ height: rowHeight * 3, '--row': `${rowHeight}px` } as CSSProperties}
       role="img"
       aria-label={ariaLabel}
     >
