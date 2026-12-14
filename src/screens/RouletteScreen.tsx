@@ -3,13 +3,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, FavoriteToggle, Field, Modal, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
+import { EmptyState, Field, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { Wheel, rotationFor } from '../components/Wheel'
-import { DishPicture } from '../components/DishArt'
+import { Reel } from '../components/Reel'
+import type { ReelItem } from '../components/Reel'
+import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { dishPhotoUrl } from '../db/photos'
 import { blankDish } from '../db/seed'
-import type { RingSpec } from '../components/Wheel'
 import {
   applyCooldown,
   availableComponents,
@@ -22,7 +22,7 @@ import {
 import type { Drawable } from '../engine/roulette'
 import { drawCombo } from '../engine/comboPairing'
 import { makeRng, randomSeed } from '../engine/rng'
-import { dayName, dayOfMonth, startOfWeek, toISODate } from '../engine/dates'
+import { dayName, formatMinutes, startOfWeek, toISODate } from '../engine/dates'
 import { assignToDay, ensureWeekPlan } from '../services/week'
 import type { SessionDraft } from '../services/week'
 import type { Component, ComponentType, CookHistory, Dish } from '../types'
@@ -33,23 +33,21 @@ import { SaveToLibraryButton } from './AiRecipeSheet'
 
 type Mode = 'dish' | 'combo'
 const RING_ORDER: ComponentType[] = ['protein', 'carb', 'veg']
-const SPIN_MS = 3400
+const SPIN_MS = 3000
 
 interface Slot {
   slices: Drawable[]
   winner: Drawable | null
-  rotation: number
   locked: boolean
 }
 
-const emptySlot = (): Slot => ({ slices: [], winner: null, rotation: 0, locked: false })
+const emptySlot = (): Slot => ({ slices: [], winner: null, locked: false })
 
 export function RouletteScreen({
   householdId,
   onGoToLibrary,
   targetDate,
   onTargetDone,
-  onCancelTarget,
 }: {
   householdId: string
   onGoToLibrary?: () => void
@@ -59,20 +57,20 @@ export function RouletteScreen({
    * asking which day all over again.
    */
   targetDate?: string | null
-  /** The dish went into targetDate: back to the week. */
+  /** The dish went into targetDate, or the back arrow: back to the week. */
   onTargetDone?: () => void
-  /** Spin for no particular day after all (the ✕ on the banner). */
-  onCancelTarget?: () => void
 }) {
   const { settings, updateSettings, toast } = useApp()
   const [mode, setMode] = useState<Mode>('dish')
   const [spinning, setSpinning] = useState(false)
-  // 'result' when opened from the dish result window, so back returns there.
-  const [assigning, setAssigning] = useState<false | 'inline' | 'result'>(false)
+  const [assigning, setAssigning] = useState(false)
   const [assigningTarget, setAssigningTarget] = useState(false)
   const [quickAdd, setQuickAdd] = useState(false)
-  /** The dish result window, opened when the full-meal wheel stops. */
-  const [showResult, setShowResult] = useState(false)
+  // Go up on every spin; a change is what tells a reel to roll (see Reel).
+  // One per combo reel, so a reel that sat out a spin (locked, or not the
+  // one spun on its own) never rolls when it's unlocked later.
+  const [spinKey, setSpinKey] = useState(0)
+  const [ringKeys, setRingKeys] = useState<Record<ComponentType, number>>({ protein: 0, carb: 0, veg: 0 })
   const spinTimer = useRef<number | null>(null)
 
   const [dishSlot, setDishSlot] = useState<Slot>(emptySlot)
@@ -171,20 +169,10 @@ export function RouletteScreen({
       const rng = makeRng(randomSeed())
       const result = draw(pool, rng)
       if (!result) return
-      const index = result.slices.findIndex((s) => s.id === result.winner.id)
       setSpinning(true)
-      setDishSlot((prev) => ({
-        slices: result.slices,
-        winner: result.winner,
-        locked: false,
-        // Keep accumulating turns so the wheel always spins forward.
-        rotation:
-          Math.ceil(prev.rotation / 360) * 360 +
-          rotationFor(result.slices.length, index, 4) +
-          1440,
-      }))
-      // The result window opens itself once the wheel has actually stopped.
-      finishSpin(() => setShowResult(true))
+      setDishSlot({ slices: result.slices, winner: result.winner, locked: false })
+      setSpinKey((k) => k + 1)
+      finishSpin()
     },
     [spinning, dishPool, finishSpin],
   )
@@ -221,23 +209,15 @@ export function RouletteScreen({
       for (const type of targets) {
         const winner = picked[type]
         if (!winner) continue
-        const slices = poolFor(type)
-        const index = slices.findIndex((s) => s.id === winner.id)
-        const prev = rings[type]
-        next[type] = {
-          slices,
-          winner,
-          locked: prev.locked,
-          rotation:
-            Math.ceil(prev.rotation / 360) * 360 +
-            rotationFor(slices.length, index, 4) +
-            1440,
-        }
+        next[type] = { slices: poolFor(type), winner, locked: rings[type].locked }
       }
       setSpinning(true)
       setRings(next)
-      // No result window here, unlike the dish wheel: the combo, its time
-      // and its actions already show right under the wheel.
+      setRingKeys((prev) => {
+        const keys = { ...prev }
+        for (const type of targets) keys[type] += 1
+        return keys
+      })
       finishSpin()
     },
     [spinning, activeRings, rings, pools, components, finishSpin],
@@ -258,9 +238,6 @@ export function RouletteScreen({
       label: 'בטל',
       onAction: () => void save('dishes', { ...dish, is_excluded: false }),
     })
-    // Close the window while the wheel re-spins; it reopens on the new result.
-    setShowResult(false)
-    setDishSlot(emptySlot())
     spinDish(dish.id)
   }
 
@@ -274,8 +251,6 @@ export function RouletteScreen({
       label: 'בטל',
       onAction: () => void save('components', { ...comp, is_excluded: false }),
     })
-    setShowResult(false)
-    setRings((r) => ({ ...r, [type]: { ...r[type], winner: null } }))
     spinRings(type, comp.id)
   }
 
@@ -324,31 +299,31 @@ export function RouletteScreen({
     }
   }
 
-  // Every eligible item gets a slice, before and after a spin — the wheel is
-  // as big as the library, never a fixed number of wedges.
-  const ringSpecs: RingSpec[] = activeRings.map((type) => ({
-    type,
-    slices: rings[type].slices.length ? rings[type].slices : pools[type],
-    winnerIndex: rings[type].winner
-      ? rings[type].slices.findIndex((s) => s.id === rings[type].winner!.id)
-      : null,
-    locked: rings[type].locked,
-  }))
+  // The reel rolls through the whole pool in one fixed order, so it doesn't
+  // reshuffle under your eyes between spins. A winner drawn from a pool that
+  // has since changed (an exclude, mid-query) is added, so it can still land.
+  const dishItems: ReelItem[] = useMemo(() => {
+    const list = dishPool.map((d) => ({ id: d.id, name: d.name, img: dishPhotoUrl(d, settings) }))
+    const w = dishSlot.winner
+    if (w && !list.some((d) => d.id === w.id)) list.push({ id: w.id, name: w.name, img: null })
+    return list
+  }, [dishPool, dishSlot.winner, settings])
 
-  const dishRing: RingSpec = {
-    type: 'protein',
-    slices: dishSlot.slices.length ? dishSlot.slices : dishPool,
-    winnerIndex: dishSlot.winner
-      ? dishSlot.slices.findIndex((s) => s.id === dishSlot.winner!.id)
-      : null,
-    locked: false,
+  const ringItems = (type: ComponentType): ReelItem[] => {
+    const list: ReelItem[] = pools[type].map((c) => ({ id: c.id, name: c.name }))
+    const w = rings[type].winner
+    if (w && !list.some((c) => c.id === w.id)) list.push({ id: w.id, name: w.name })
+    return list
   }
 
-  // The wheel only carries id/name/minutes; the result window needs the whole
-  // row for the photo.
+  // The reel only carries id and name; the result needs the whole row.
   const winnerDish = dishSlot.winner
     ? ((dishes ?? []).find((d) => d.id === dishSlot.winner!.id) ?? null)
     : null
+
+  // The dish that came out becomes the wallpaper (and so the spin button's
+  // colour). Before a spin, the screen keeps whatever photo it came from.
+  useWallpaper(mode === 'dish' && winnerDish && !spinning ? [dishPhotoUrl(winnerDish, settings)] : null)
 
   const currentDraft = (): SessionDraft =>
     mode === 'dish'
@@ -370,7 +345,6 @@ export function RouletteScreen({
       const plan = await ensureWeekPlan(householdId, startOfWeek(targetDate, settings.week_starts_on), settings)
       await assignToDay(householdId, plan, targetDate, currentDraft(), settings, 1)
       toast(`שובץ ל${dayName(targetDate)}`)
-      setShowResult(false)
       onTargetDone?.()
     } finally {
       setAssigningTarget(false)
@@ -378,22 +352,31 @@ export function RouletteScreen({
   }
 
   const assignLabel = targetDate ? `שבץ ל${dayName(targetDate)}` : 'שבץ ליום…'
-  const startAssign = (from: 'inline' | 'result') => {
+  const startAssign = () => {
     if (targetDate) void assignToTarget()
-    else {
-      if (from === 'result') setShowResult(false)
-      setAssigning(from)
-    }
+    else setAssigning(true)
   }
 
   return (
-    <div>
-      {targetDate && (
-        <Notice onDismiss={onCancelTarget}>
-          מגריל ליום {dayName(targetDate)} ה־{dayOfMonth(targetDate)}. המנה שתבחר תשובץ ישר אליו.
-        </Notice>
+    <div className="roulette">
+      {/* Opened from a day on the week screen: the title already says which
+          day ("מה אוכלים בחמישי?"), and the arrow goes back to it. */}
+      {targetDate && onTargetDone && (
+        <HeaderActions>
+          <button type="button" className="btn btn--glass btn--icon" aria-label="חזרה לשבוע" onClick={onTargetDone}>
+            <Icon name="back" size={22} />
+          </button>
+        </HeaderActions>
       )}
-      <div className="segmented" style={{ marginBottom: 12 }} role="group" aria-label="מצב רולטה">
+      <HeaderSubtitle>
+        {mode === 'dish'
+          ? `${dishPool.length} מנות מתאימות`
+          : activeRings
+              .map((t) => `${pools[t].length} ${pools[t].length === 1 ? COMPONENT_LABEL[t] : COMPONENT_LABEL_PLURAL[t]}`)
+              .join(', ')}
+      </HeaderSubtitle>
+
+      <div className="segmented glass" role="group" aria-label="מצב רולטה">
         <button
           className="segmented__btn"
           aria-pressed={mode === 'dish'}
@@ -420,13 +403,13 @@ export function RouletteScreen({
       {mode === 'dish' ? (
         <DishMode
           pool={dishPool}
-          ring={dishRing}
-          rotation={dishSlot.rotation}
-          winner={dishSlot.winner}
+          items={dishItems}
+          spinKey={spinKey}
+          winner={winnerDish}
           spinning={spinning}
           hasFilter={hasFilter}
-          onSpin={spinDish}
-          onAssign={() => startAssign('inline')}
+          onSpin={() => spinDish()}
+          onAssign={startAssign}
           assignLabel={assignLabel}
           onExclude={excludeCurrentDish}
           onClearFilter={() =>
@@ -436,10 +419,10 @@ export function RouletteScreen({
         />
       ) : (
         <ComboMode
-          rings={ringSpecs}
+          itemsFor={ringItems}
+          spinKeys={ringKeys}
           slots={rings}
           activeRings={activeRings}
-          rotations={activeRings.map((t) => rings[t].rotation)}
           pools={pools}
           hasVeg={hasVeg}
           vegOn={vegOn}
@@ -455,7 +438,7 @@ export function RouletteScreen({
           onSpinRing={(t) => spinRings(t)}
           onToggleLock={toggleLock}
           onExcludeRing={excludeComponent}
-          onAssign={() => startAssign('inline')}
+          onAssign={startAssign}
           assignLabel={assignLabel}
           saved={comboSaved}
           saving={savingCombo}
@@ -467,21 +450,6 @@ export function RouletteScreen({
         />
       )}
 
-      {/* FR-2.3 — the result window: the dish, its photo, and the decisions. */}
-      {showResult && mode === 'dish' && !spinning && winnerDish && (
-        <DishResultModal
-          dish={winnerDish}
-          onAssign={() => startAssign('result')}
-          assignLabel={assignLabel}
-          onSpinAgain={() => {
-            setShowResult(false)
-            spinDish()
-          }}
-          onExclude={excludeCurrentDish}
-          onClose={() => setShowResult(false)}
-        />
-      )}
-
       {assigning && (
         <AssignSheet
           householdId={householdId}
@@ -490,14 +458,6 @@ export function RouletteScreen({
             mode === 'dish' ? (dishSlot.winner?.name ?? '') : comboLabel(comboParts)
           }
           onClose={() => setAssigning(false)}
-          onBack={
-            assigning === 'result'
-              ? () => {
-                  setAssigning(false)
-                  setShowResult(true)
-                }
-              : undefined
-          }
         />
       )}
 
@@ -573,66 +533,14 @@ function NameComboSheet({
 }
 
 /**
- * The window that opens when the full-meal wheel stops: the photo, the name
- * under it, and the three decisions from FR-2.3 — assign, spin again, exclude.
+ * The full-meal roulette: one reel of dish photos. When it stops, the dish's
+ * details and the FR-2.3 decisions (assign, spin again, never suggest it)
+ * show right under it, in place of the result window the wheel used to open.
  */
-function DishResultModal({
-  dish,
-  onAssign,
-  assignLabel,
-  onSpinAgain,
-  onExclude,
-  onClose,
-}: {
-  dish: Dish
-  onAssign: () => void
-  /** "שבץ ליום…", or "שבץ לרביעי" when the spin was started from a day. */
-  assignLabel: string
-  onSpinAgain: () => void
-  onExclude: () => void
-  onClose: () => void
-}) {
-  const { settings } = useApp()
-  return (
-    <Modal title={dish.name} onClose={onClose}>
-      <div className="dish-shot-wrap">
-        <DishPicture className="dish-shot" name={dish.name} imageUrl={dishPhotoUrl(dish, settings)} />
-        <div className="dish-shot__caption">{dish.name}</div>
-      </div>
-
-      <div style={{ textAlign: 'center', margin: '10px 0 4px' }}>
-        <div className="label">{dish.prep_time_minutes} דק׳ הכנה</div>
-      </div>
-
-      {/* The moment a spin lands on something you love is the natural time
-          to say so. `dish` is the live row, so the heart updates in place. */}
-      <div style={{ textAlign: 'center', marginTop: 6 }}>
-        <FavoriteToggle
-          on={!!dish.is_favorite}
-          onChange={(is_favorite) => void save('dishes', { ...dish, is_favorite })}
-          block={false}
-        />
-      </div>
-
-      <div className="stack" style={{ marginTop: 14 }}>
-        <button className="btn btn--primary btn--block" onClick={onAssign}>
-          {assignLabel}
-        </button>
-        <button className="btn btn--ghost btn--block" onClick={onSpinAgain}>
-          עוד פעם
-        </button>
-        <button className="btn btn--danger btn--sm btn--block" onClick={onExclude}>
-          לא להציע לי את זה
-        </button>
-      </div>
-    </Modal>
-  )
-}
-
 function DishMode({
   pool,
-  ring,
-  rotation,
+  items,
+  spinKey,
   winner,
   spinning,
   hasFilter,
@@ -644,9 +552,10 @@ function DishMode({
   onAddDish,
 }: {
   pool: Dish[]
-  ring: RingSpec
-  rotation: number
-  winner: Drawable | null
+  items: ReelItem[]
+  spinKey: number
+  /** The whole library row of the dish that came out. */
+  winner: Dish | null
   spinning: boolean
   hasFilter: boolean
   onSpin: () => void
@@ -657,7 +566,7 @@ function DishMode({
   onClearFilter: () => void
   onAddDish: () => void
 }) {
-  // EC-2 / EC-4 — too few dishes, or a filter that empties the wheel.
+  // EC-2 / EC-4 — too few dishes, or a filter that empties the reel.
   if (pool.length < 2) {
     return (
       <EmptyState
@@ -666,7 +575,7 @@ function DishMode({
         body={
           hasFilter
             ? 'אפשר לנקות את הסינון, או להוסיף מנה שמתאימה לזמן שבחרת.'
-            : 'הוסף מנה — שם וזמן הכנה מספיקים, כל השאר אפשר להשלים אחר כך.'
+            : 'הוסף מנה, שם וזמן הכנה מספיקים. כל השאר אפשר להשלים אחר כך.'
         }
         action={
           <div className="row" style={{ justifyContent: 'center' }}>
@@ -684,63 +593,79 @@ function DishMode({
     )
   }
 
+  const landed = winner && !spinning
+
   return (
     <div>
-      <Wheel
-        rings={[ring]}
-        rotations={[rotation]}
-        hubLabel="Spin"
-        onHubClick={onSpin}
-        hubDisabled={false}
-        spinning={spinning}
-        ariaLabel="גלגל מנות מלאות"
+      <Reel
+        items={items}
+        winnerId={winner?.id ?? null}
+        spinKey={spinKey}
+        durationMs={SPIN_MS - 150}
+        ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
       />
 
-      <div className="result" aria-live="polite">
-        {winner && !spinning ? (
+      <div className="reel-result" aria-live="polite">
+        {landed ? (
           <>
-            <div className="display">{winner.name}</div>
-            <div className="label" style={{ textAlign: 'center' }}>
-              {winner.prep_time_minutes} דק׳ הכנה
+            <div className="meta meta--center">
+              <span>
+                <Icon name="people" size={18} />
+                {winner.base_servings}
+              </span>
+              <span>
+                <Icon name="clock" size={18} />
+                {formatMinutes(winner.prep_time_minutes)}
+              </span>
+            </div>
+            {/* The moment a spin lands on something you love is the natural
+                time to say so; and FR-2.4's "never again" sits beside it. */}
+            <div className="reel-result__links">
+              <button
+                type="button"
+                className="link-btn link-btn--quiet"
+                aria-pressed={!!winner.is_favorite}
+                onClick={() => void save('dishes', { ...winner, is_favorite: !winner.is_favorite })}
+              >
+                <Icon name="heart" size={18} filled={!!winner.is_favorite} />
+                {winner.is_favorite ? 'במועדפים' : 'למועדפים'}
+              </button>
+              <button type="button" className="link-btn link-btn--danger" onClick={onExclude}>
+                לא להציע לי את זה
+              </button>
             </div>
           </>
         ) : (
-          <div className="muted" style={{ textAlign: 'center', paddingTop: 14 }}>
-            {spinning ? 'מסובב…' : `${pool.length} מנות בגלגל`}
-          </div>
+          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'לחץ סובב והמנה תיעצר באמצע'}</p>
         )}
       </div>
 
-      {/* FR-2.3 — the four actions after the wheel stops. */}
-      <div className="stack" style={{ marginTop: 10 }}>
-        <div className="row">
-          <button
-            className="btn btn--primary"
-            style={{ flex: 1 }}
-            disabled={!winner || spinning}
-            onClick={onAssign}
-          >
+      <div className="spin-actions">
+        {landed && (
+          <button type="button" className="btn btn--primary btn--lg" onClick={onAssign}>
             {assignLabel}
           </button>
-          <button className="btn btn--ghost" style={{ flex: 1 }} disabled={spinning} onClick={onSpin}>
-            {winner ? 'עוד פעם' : 'סובב'}
-          </button>
-        </div>
-        {winner && !spinning && (
-          <button className="btn btn--danger btn--sm btn--block" onClick={onExclude}>
-            לא להציע לי את זה
-          </button>
         )}
+        <button type="button" className="btn btn--tint btn--lg" disabled={spinning} onClick={onSpin}>
+          <span className="btn__tint" aria-hidden="true" />
+          <Icon name="wheel" size={22} />
+          {spinning ? 'מסתובב…' : winner ? 'שוב' : 'סובב'}
+        </button>
       </div>
     </div>
   )
 }
 
+/**
+ * Build-a-meal: a narrow reel per component type, side by side, each with its
+ * own lock and its own spin (FR-3.4 / FR-3.5). The three are drawn together
+ * (engine/comboPairing.ts) so the parts actually go together.
+ */
 function ComboMode({
-  rings,
+  itemsFor,
+  spinKeys,
   slots,
   activeRings,
-  rotations,
   pools,
   hasVeg,
   vegOn,
@@ -764,10 +689,10 @@ function ComboMode({
   onClearFilter,
   onGoToLibrary,
 }: {
-  rings: RingSpec[]
+  itemsFor: (type: ComponentType) => ReelItem[]
+  spinKeys: Record<ComponentType, number>
   slots: Record<ComponentType, Slot>
   activeRings: ComponentType[]
-  rotations: number[]
   pools: Record<ComponentType, Component[]>
   hasVeg: boolean
   vegOn: boolean
@@ -778,7 +703,7 @@ function ComboMode({
   hasFilter: boolean
   /** How many eligible components are sitting out their cooldown right now. */
   cooling: number
-  /** Rings whose cooldown had to be released so they would not be empty. */
+  /** Types whose cooldown had to be released so they would not be empty. */
   relaxedRings: ComponentType[]
   onToggleVeg: (v: boolean) => void
   onSpinAll: () => void
@@ -826,140 +751,118 @@ function ComboMode({
 
   return (
     <div>
-      {/* FR-3.3 — the "with veg" toggle sits above the wheel. */}
-      <div className="row" style={{ justifyContent: 'center', marginBottom: 6, gap: 8 }}>
-        <span className="label">עם ירק</span>
-        <Switch
-          checked={vegOn}
-          onChange={onToggleVeg}
-          label="לכלול ירק בהרכבה"
-          disabled={!hasVeg}
-        />
+      {/* FR-3.3 — the "with veg" switch sits above the reels. */}
+      <div className="row" style={{ justifyContent: 'center', margin: '4px 0 10px', gap: 8 }}>
+        <span>עם ירק</span>
+        <Switch checked={vegOn} onChange={onToggleVeg} label="לכלול ירק בהרכבה" disabled={!hasVeg} />
       </div>
       {!hasVeg && (
         <p className="field__hint" style={{ textAlign: 'center', marginBottom: 8 }}>
           {hasFilter
-            ? 'אין רכיבי ירק שעומדים בסינון הזמן, אז הטבעת השלישית מוסתרת.'
-            : 'אין רכיבי ירק פעילים במאגר, אז הטבעת השלישית מוסתרת.'}
+            ? 'אין רכיבי ירק שעומדים בסינון הזמן, אז הגלגלת השלישית מוסתרת.'
+            : 'אין רכיבי ירק פעילים במאגר, אז הגלגלת השלישית מוסתרת.'}
         </p>
       )}
 
-      <Wheel
-        rings={rings}
-        rotations={rotations}
-        hubLabel={allLocked ? 'נעול' : 'Spin'}
-        onHubClick={onSpinAll}
-        hubDisabled={allLocked}
-        spinning={spinning}
-        ariaLabel={`גלגל הרכבה: ${activeRings.map((t) => COMPONENT_LABEL[t]).join(', ')}`}
-      />
-
-      {/* FR-3.4 / FR-3.5 — lock or spin each ring on its own. */}
-      <div
-        className="ring-controls"
-        style={{ gridTemplateColumns: `repeat(${activeRings.length}, minmax(0, 1fr))` }}
-      >
+      <div className="combo-reels" style={{ gridTemplateColumns: `repeat(${activeRings.length}, minmax(0, 1fr))` }}>
         {activeRings.map((type) => (
-          <span key={type} className="ring-controls__ring">
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={slots[type].locked}
-              onClick={() => onToggleLock(type)}
-            >
-              <Icon name={slots[type].locked ? 'lock' : 'lockOpen'} size={13} /> {COMPONENT_LABEL[type]}
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-label={`Spin ${COMPONENT_LABEL[type]} בלבד`}
-              disabled={spinning || slots[type].locked}
-              onClick={() => onSpinRing(type)}
-            >
-              ↻
-            </button>
-          </span>
+          <div key={type} className="combo-reels__col">
+            <span className="combo-reels__label">{COMPONENT_LABEL[type]}</span>
+            <Reel
+              items={itemsFor(type)}
+              winnerId={slots[type].winner?.id ?? null}
+              spinKey={spinKeys[type]}
+              durationMs={SPIN_MS - 150}
+              rowHeight={72}
+              compact
+              ariaLabel={`${COMPONENT_LABEL[type]}: ${slots[type].winner?.name ?? 'עוד לא סובב'}`}
+            />
+            <div className="combo-reels__tools">
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={slots[type].locked}
+                aria-label={slots[type].locked ? `ביטול נעילת ${COMPONENT_LABEL[type]}` : `נעילת ${COMPONENT_LABEL[type]}`}
+                onClick={() => onToggleLock(type)}
+              >
+                <Icon name={slots[type].locked ? 'lock' : 'lockOpen'} size={16} />
+              </button>
+              <button
+                type="button"
+                className="chip"
+                aria-label={`לסובב רק ${COMPONENT_LABEL[type]}`}
+                disabled={spinning || slots[type].locked}
+                onClick={() => onSpinRing(type)}
+              >
+                <Icon name="refresh" size={16} />
+              </button>
+            </div>
+          </div>
         ))}
       </div>
 
-      {/* Same reassurance the dish wheel gives: how much is actually in play. */}
-      <p className="field__hint" style={{ textAlign: 'center', marginTop: 6 }}>
-        {activeRings
-          .map(
-            (t) =>
-              `${pools[t].length} ${
-                pools[t].length === 1 ? COMPONENT_LABEL[t] : COMPONENT_LABEL_PLURAL[t]
-              }`,
-          )
-          .join(' · ')}{' '}
-        בגלגל
-      </p>
-
       {/* FR-5.2 — say why an item is missing, so it does not read as a bug. */}
       {cooling > 0 && (
-        <p className="field__hint" style={{ textAlign: 'center' }}>
-          {cooling === 1 ? 'רכיב אחד בצינון' : `${cooling} רכיבים בצינון`} ולא מופיע
-          {cooling === 1 ? '' : 'ים'} בגלגל
+        <p className="field__hint" style={{ textAlign: 'center', marginTop: 8 }}>
+          {cooling === 1 ? 'רכיב אחד בצינון ולא מופיע' : `${cooling} רכיבים בצינון ולא מופיעים`} בגלגלות
         </p>
       )}
       {relaxedRings.length > 0 && (
         <Notice>
-          כל רכיבי ה{relaxedRings.map((t) => COMPONENT_LABEL[t]).join(' וה')} בצינון — החזרתי אותם
-          לגלגל כדי שיהיה ממה להגריל.
+          כל רכיבי ה{relaxedRings.map((t) => COMPONENT_LABEL[t]).join(' וה')} בצינון, אז החזרתי אותם כדי
+          שיהיה ממה להגריל.
         </Notice>
       )}
 
-      <div className="result" aria-live="polite">
+      <div className="reel-result" aria-live="polite">
         {comboReady ? (
           <>
-            <div className="display">{comboLabel(parts)}</div>
-            <div className="label" style={{ textAlign: 'center' }}>
-              {comboMinutes(parts)} דק׳ · הזמן הארוך מבין הרכיבים
+            <p className="reel-result__title">{comboLabel(parts)}</p>
+            <div className="meta meta--center">
+              <span>
+                <Icon name="clock" size={18} />
+                {formatMinutes(comboMinutes(parts))}
+              </span>
+            </div>
+            <div className="reel-result__links">
+              <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
+            </div>
+            <div className="reel-result__links">
+              {activeRings.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  className="link-btn link-btn--danger"
+                  onClick={() => onExcludeRing(type)}
+                >
+                  לא להציע {COMPONENT_LABEL[type]}
+                </button>
+              ))}
             </div>
           </>
         ) : (
-          <div className="muted" style={{ textAlign: 'center', paddingTop: 14 }}>
-            {spinning ? 'מסובב…' : 'סובב כדי להרכיב ארוחה'}
-          </div>
+          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'סובב כדי להרכיב ארוחה'}</p>
         )}
       </div>
 
       {allLocked && <Notice warn>כל הרכיבים נעולים. פתח נעילה כדי לסובב.</Notice>}
 
-      <div className="stack" style={{ marginTop: 10 }}>
-        <div className="row">
-          <button
-            className="btn btn--primary"
-            style={{ flex: 1 }}
-            disabled={!comboReady}
-            onClick={onAssign}
-          >
+      <div className="spin-actions">
+        {comboReady && (
+          <button type="button" className="btn btn--primary btn--lg" onClick={onAssign}>
             {assignLabel}
           </button>
-          <button
-            className="btn btn--ghost"
-            style={{ flex: 1 }}
-            disabled={spinning || allLocked}
-            onClick={onSpinAll}
-          >
-            סובב הכל
-          </button>
-        </div>
-        {comboReady && <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />}
-        {comboReady && (
-          <div className="row">
-            {activeRings.map((type) => (
-              <button
-                key={type}
-                className="btn btn--danger btn--sm"
-                style={{ flex: 1 }}
-                onClick={() => onExcludeRing(type)}
-              >
-                לא להציע {COMPONENT_LABEL[type]}
-              </button>
-            ))}
-          </div>
         )}
+        <button
+          type="button"
+          className="btn btn--tint btn--lg"
+          disabled={spinning || allLocked}
+          onClick={onSpinAll}
+        >
+          <span className="btn__tint" aria-hidden="true" />
+          <Icon name="wheel" size={22} />
+          {spinning ? 'מסתובב…' : comboReady ? 'שוב' : 'סובב'}
+        </button>
       </div>
     </div>
   )

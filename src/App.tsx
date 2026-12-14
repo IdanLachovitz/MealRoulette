@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { AppProvider, useApp, useSyncStatus } from './state'
 import { WeekScreen } from './screens/WeekScreen'
 import { RouletteScreen } from './screens/RouletteScreen'
@@ -10,22 +10,23 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
-import { addDays, formatWeekRange } from './engine/dates'
-import { currentWeekStart } from './services/week'
+import { ShellContext, Wallpaper, useImageTint } from './components/shell'
+import { dayName } from './engine/dates'
 import { usePushSchedule } from './sync/push'
 
 type Tab = 'week' | 'roulette' | 'library' | 'fridge' | 'shopping' | 'settings'
 
+// The redesign's order: the roulette sits in the middle, where a thumb rests.
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'week', label: 'השבוע', icon: 'calendar' },
-  { id: 'roulette', label: 'רולטה', icon: 'wheel' },
   { id: 'library', label: 'מאגר', icon: 'list' },
+  { id: 'roulette', label: 'רולטה', icon: 'wheel' },
   { id: 'fridge', label: 'במקרר', icon: 'fridge' },
   { id: 'shopping', label: 'קניות', icon: 'cart' },
 ]
 
 function Shell() {
-  const { household, ready, settings, resolvedTheme, setTheme } = useApp()
+  const { household, ready, resolvedTheme, setTheme } = useApp()
   const [tab, setTab] = useState<Tab>('week')
   // Lifted out of WeekScreen so the topbar's centered date can track the
   // same this/last/next week choice as WeekScreen's own chips.
@@ -40,6 +41,20 @@ function Shell() {
   // Keeps this phone's 18:00 cooking reminders in step with the plan.
   usePushSchedule(household?.id)
   const sync = useSyncStatus()
+
+  // The photo behind everything, set by whichever screen is showing (see
+  // components/shell.tsx), and the roulette buttons' colour sampled from it.
+  const [wallpaper, setWallpaperState] = useState<string[]>([])
+  const setWallpaper = useCallback((urls: string[]) => setWallpaperState(urls), [])
+  const tint = useImageTint(wallpaper[0], resolvedTheme === 'dark')
+  // Callback refs into state, not plain refs: the slots only exist once the
+  // header has mounted, and the screens' portals need a re-render to see them.
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null)
+  const shell = useMemo(
+    () => ({ actions: actionsSlot, subtitle: subtitleSlot, setWallpaper }),
+    [actionsSlot, subtitleSlot, setWallpaper],
+  )
 
   // "Glass capsule dock" — one pill that slides to whichever tab is active,
   // rather than each tab drawing its own. navRef anchors the pill's
@@ -157,35 +172,37 @@ function Shell() {
 
   const titles: Record<Tab, string> = {
     week: 'השבוע',
-    roulette: 'רולטה',
+    roulette: rouletteDate ? `מה אוכלים ב${dayName(rouletteDate)}?` : 'מה אוכלים?',
     library: 'המאגר',
     fridge: 'במקרר',
-    shopping: 'רשימת קניות',
+    shopping: 'קניות',
     settings: 'הגדרות',
   }
+  const title = titles[tab]
+  // `--tint` is left unset until the photo has been read, so the stylesheet's
+  // fixed tone shows meanwhile (and for good, if the photo can't be read).
+  const appStyle = tint ? ({ '--tint': tint } as CSSProperties) : undefined
 
   return (
-    <div className="app">
+    <ShellContext.Provider value={shell}>
+    <Wallpaper urls={wallpaper} />
+    <div className="app" style={appStyle}>
       <header className="topbar">
-        <h1 className="topbar__title">{titles[tab]}</h1>
+        <div className="topbar__text">
+          <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>{title}</h1>
+          <p className="topbar__sub">
+            <span ref={setSubtitleSlot} className="topbar__sub-slot" />
+            {sync.state === 'offline' && (
+              <span className="topbar__sync" title="נשמר מקומית, יסונכרן כשתהיה רשת">
+                <Icon name="signal-off" size={14} />
+                לא מחובר
+              </span>
+            )}
+            {sync.state === 'syncing' && <span className="topbar__sync">מסנכרן…</span>}
+          </p>
+        </div>
 
-        {/* Centered across the full topbar width (absolute + translate,
-            not squeezed next to the title in the flex flow) so it reads as
-            its own element regardless of how wide the title or the icons
-            on the other side are. */}
-        {tab === 'week' && (
-          <span className="topbar__date-center">
-            {formatWeekRange(addDays(currentWeekStart(settings), weekOffset * 7))}
-          </span>
-        )}
-
-        {sync.state === 'offline' && (
-          <span className="row label" style={{ gap: 4 }} title="נשמר מקומית, יסונכרן כשתהיה רשת">
-            <Icon name="signal-off" size={14} />
-            לא מחובר
-          </span>
-        )}
-        {sync.state === 'syncing' && <span className="label">מסנכרן…</span>}
+        <div ref={setActionsSlot} className="topbar__actions" />
 
         {/* Quick light/dark toggle — the sun/moon reflects the theme
             actually on screen right now (resolvedTheme), including when the
@@ -193,20 +210,20 @@ function Shell() {
             commits to an explicit light/dark choice; picking "system" back
             stays a Settings-screen action via the three-way control there. */}
         <button
-          className="btn btn--ghost btn--icon btn--sm"
+          className="btn btn--glass btn--icon"
           aria-label={resolvedTheme === 'dark' ? 'עבור למצב בהיר' : 'עבור למצב כהה'}
           onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
         >
-          <Icon name={resolvedTheme === 'dark' ? 'moon' : 'sun'} size={17} />
+          <Icon name={resolvedTheme === 'dark' ? 'moon' : 'sun'} size={20} />
         </button>
 
         <button
-          className="btn btn--ghost btn--icon btn--sm"
+          className="btn btn--glass btn--icon"
           aria-label="הגדרות"
           aria-pressed={tab === 'settings'}
           onClick={() => setTab(tab === 'settings' ? 'week' : 'settings')}
         >
-          <Icon name="gear" size={17} />
+          <Icon name="gear" size={20} />
         </button>
       </header>
 
@@ -232,7 +249,6 @@ function Shell() {
               onGoToLibrary={() => setTab('library')}
               targetDate={rouletteDate}
               onTargetDone={() => setTab('week')}
-              onCancelTarget={() => setRouletteDate(null)}
             />
           )}
           {tab === 'library' && <LibraryScreen householdId={household.id} />}
@@ -275,19 +291,23 @@ function Shell() {
                 if (el) itemRefs.current.set(t.id, el)
                 else itemRefs.current.delete(t.id)
               }}
-              className="nav__item"
+              className={`nav__item${t.id === 'roulette' ? ' nav__item--roulette' : ''}`}
               aria-current={displayTab === t.id ? 'page' : undefined}
+              aria-label={t.label}
               onClick={() => setTab(t.id)}
             >
+              {/* The roulette button is filled with the wallpaper's colour
+                  (--tint), so it always stands out from the glass bar. */}
+              {t.id === 'roulette' && <span className="nav__tint" aria-hidden="true" />}
               <span className="nav__icon">
-                <Icon name={t.icon} size={21} strokeWidth={displayTab === t.id ? 2.2 : 1.7} />
+                <Icon name={t.icon} size={24} strokeWidth={displayTab === t.id ? 2.2 : 1.7} />
               </span>
-              {t.label}
             </button>
           ))}
         </nav>
       </div>
     </div>
+    </ShellContext.Provider>
   )
 }
 

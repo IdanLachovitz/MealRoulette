@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, save } from '../db/repo'
@@ -7,17 +7,16 @@ import { useApp } from '../state'
 import { CoverDaysChips, Notice, Sheet, Switch } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
+import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl } from '../db/photos'
 import { generateDishRecipe } from '../sync/ai'
-import { addDays, dayName, dayOfMonth, toISODate } from '../engine/dates'
+import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate, toISODate } from '../engine/dates'
 import { stretchSuggestion } from '../engine/stretch'
 import type { StretchSuggestion } from '../engine/stretch'
 import { spreadEvenly } from '../engine/planner'
 import type { Notice as PlanNotice } from '../engine/planner'
-import { buildWeekUnits, planLeftoverCookSwap, planLeftoverSwap, planWeekSwap } from '../engine/weekSwap'
-import type { WeekUnit } from '../engine/weekSwap'
 import {
   currentWeekStart,
   deleteSession,
@@ -26,41 +25,14 @@ import {
   runPlanningWizard,
   setCoversDays,
   setDayRole,
-  swapLeftoverDay,
-  swapWeekBlock,
 } from '../services/week'
 import type { Component, CookDayChoice, CookSession, DaySlot, Dish, PlanningParams, WeekPlan } from '../types'
 
-/** How long the settle/snap-back transition on a drag takes. */
-const DRAG_SETTLE_MS = 200
+/** The one-letter day names on the day strip: א׳ for Sunday through ש׳ for Saturday. */
+const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳']
 
-interface DragInfo {
-  fromDate: string
-  /** True when a lone leftover day (not its cook day) was grabbed. */
-  isLeftoverOnly: boolean
-  /** Every date visually lifted together — just [fromDate] for a lone leftover. */
-  blockDates: string[]
-  pointerId: number
-  startY: number
-  /** window.scrollY when the drag began — the transform has to compensate
-   *  for any page scroll since then (see applyDragVisual), not just the
-   *  pointer's own movement, or auto-scroll makes the card drift away from
-   *  the finger the instant the page starts moving underneath it. */
-  startScrollY: number
-}
-
-interface DragVisual {
-  blockDates: string[]
-  offsetY: number
-  targetDates: string[]
-  phase: 'active' | 'settle' | 'snap'
-}
-
-/** Progress-ring fill for a "count out of target" stat — never over 100%. */
-function ringPct(value: number, target: number): number {
-  if (target <= 0) return 0
-  return Math.min(100, Math.round((value / target) * 100))
-}
+/** How far a finger has to travel sideways on the day card to change the day. */
+const SWIPE_PX = 50
 
 export function WeekScreen({
   householdId,
@@ -71,9 +43,8 @@ export function WeekScreen({
   householdId: string
   /** `date`: the empty day the spin is for, so the roulette can fill it directly. */
   onGoToRoulette: (date?: string) => void
-  /** 0 = the real current week, 1 = next week, -1 = last week, etc. — lifted
-   *  to the app shell so the topbar's centered date can show this same
-   *  changing week instead of always the real current week. */
+  /** 0 = the real current week, 1 = next week, -1 = last week. Lifted to the
+   *  app shell so the week stays put while other tabs are visited. */
   weekOffset: number
   onWeekOffsetChange: (offset: number) => void
 }) {
@@ -85,24 +56,27 @@ export function WeekScreen({
   // change (is_cooked, is_locked, note…) while the sheet is open, and a
   // captured copy would keep showing stale state until the sheet is closed
   // and reopened. Deriving the live row from sessionById on every render
-  // keeps the open sheet in sync with whatever the day list just did.
+  // keeps the open sheet in sync with whatever the card just did.
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [statsOpen, setStatsOpen] = useState(false)
   const [chooserDate, setChooserDate] = useState<string | null>(null)
   const [pickingDate, setPickingDate] = useState<string | null>(null)
   // What opened the dish list, so its back button returns there: the
-  // "spin or pick" chooser for an empty day, or the cooking sheet whose
-  // "pick a different dish" led here.
+  // "spin or pick" chooser, or the cooking sheet whose "pick a different
+  // dish" led here. Null when the day card's own button opened it.
   const [pickingFrom, setPickingFrom] = useState<'chooser' | { sessionId: string } | null>(null)
+  // The day the card shows. Null means "the default": today on the current
+  // week, the first day on any other.
+  const [selDate, setSelDate] = useState<string | null>(null)
 
   const realWeekStart = currentWeekStart(settings)
   const weekStart = addDays(realWeekStart, weekOffset * 7)
-  /** Last week, this week, next week — named, not dated. */
-  const weekOptions = useMemo(() => [-1, 0, 1], [])
 
   useEffect(() => {
     void ensureWeekPlan(householdId, weekStart, settings).then(setPlan)
   }, [householdId, weekStart, settings])
+
+  // A different week starts back on its default day.
+  useEffect(() => setSelDate(null), [weekOffset])
 
   const days = useLiveQuery(
     async () => (plan ? alive(await db.daySlots.where('week_plan_id').equals(plan.id).toArray()) : []),
@@ -198,166 +172,57 @@ export function WeekScreen({
     [sortedSessions, sortedDays, dishById, dismissedStretch],
   )
 
-  const covered = sortedDays.filter((d) => d.role === 'cook' || d.role === 'leftovers').length
-  const totalMinutes = sortedSessions.reduce((sum, s) => sum + s.estimated_minutes, 0)
   const today = toISODate(new Date())
+  const tomorrow = addDays(today, 1)
 
-  // ---- Drag-and-drop reordering (engine/weekSwap.ts has the actual logic) ----
-  const sessionsLike = useMemo(
-    () => sortedSessions.map((s) => ({ id: s.id, is_locked: s.is_locked })),
-    [sortedSessions],
-  )
-  const weekUnits: WeekUnit[] = useMemo(
-    () => buildWeekUnits(sortedDays, sessionsLike),
-    [sortedDays, sessionsLike],
-  )
-  const cardRefs = useRef(new Map<string, HTMLButtonElement>())
-  const dragInfo = useRef<DragInfo | null>(null)
-  const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
-  /** Last known pointer Y, kept live so the auto-scroll loop can recompute
-   *  the drag visuals every frame even between actual pointermove events —
-   *  the page scrolling under a finger that isn't moving is exactly the
-   *  case where no new pointermove fires on its own. */
-  const lastClientY = useRef(0)
-  const autoScrollRaf = useRef<number | null>(null)
+  const selIndex = (() => {
+    const chosen = sortedDays.findIndex((d) => d.date === selDate)
+    if (chosen >= 0) return chosen
+    const todayIndex = sortedDays.findIndex((d) => d.date === today)
+    return todayIndex >= 0 ? todayIndex : 0
+  })()
+  const day: DaySlot | undefined = sortedDays[selIndex]
+  const nextDay: DaySlot | undefined = sortedDays[selIndex + 1]
+  const sessionOf = (d: DaySlot | undefined) =>
+    d?.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
+  const session = sessionOf(day)
+  const pic = pictureFor(session)
+  const nextPic = pictureFor(sessionOf(nextDay))
 
-  /**
-   * Which card is under the pointer right now. `exclude` must be the
-   * dragged block's own dates — those cards are visually translated toward
-   * the pointer while dragging, so without excluding them they can end up
-   * geometrically overlapping (and matching ahead of) whatever real,
-   * unmoving card is actually underneath.
-   */
-  const hoveredDateAt = (clientY: number, exclude: readonly string[]): string | null => {
-    for (const [date, el] of cardRefs.current) {
-      if (exclude.includes(date)) continue
-      const r = el.getBoundingClientRect()
-      if (clientY >= r.top && clientY <= r.bottom) return date
-    }
-    return null
+  // The selected day's dish is the wallpaper; a day with nothing on it gets
+  // the plain gradient.
+  useWallpaper([pic?.imageUrl])
+
+  const goToDay = (index: number) => {
+    const target = sortedDays[Math.max(0, Math.min(sortedDays.length - 1, index))]
+    if (target) setSelDate(target.date)
   }
 
-  /** Null target = invalid drop (matches planWeekSwap/planLeftoverSwap's own null-for-invalid). */
-  const targetDatesFor = (info: DragInfo, hovered: string | null): string[] | null => {
-    if (!hovered || hovered === info.fromDate || info.blockDates.includes(hovered)) return null
-    if (info.isLeftoverOnly) {
-      if (planLeftoverSwap(sortedDays, info.fromDate, hovered)) return [hovered]
-      return planLeftoverCookSwap(sortedDays, sessionsLike, info.fromDate, hovered) ? [hovered] : null
-    }
-    const moves = planWeekSwap(weekUnits, info.fromDate, hovered)
-    if (!moves) return null
-    const unit = weekUnits.find((u) => (u.kind === 'session' ? u.dates.includes(hovered) : u.date === hovered))
-    return unit ? (unit.kind === 'session' ? unit.dates : [unit.date]) : [hovered]
+  // A sideways swipe on the card moves a day. In right-to-left the next day
+  // waits on the left, so pulling the card rightwards brings it in.
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
+  const swiped = useRef(false)
+  const onCardPointerDown = (e: ReactPointerEvent) => {
+    swipeStart.current = { x: e.clientX, y: e.clientY }
+    swiped.current = false
   }
-
-  /** Shared by onGripMove and the auto-scroll loop — both need to re-derive
-   *  the same visuals (offset, hovered target) from "wherever the pointer
-   *  and the page scroll currently are". */
-  const applyDragVisual = (info: DragInfo, clientY: number) => {
-    // The card's transform has to compensate for page scroll too, not just
-    // pointer movement, or it visually drifts away from the pointer the
-    // instant auto-scroll starts moving the page underneath it.
-    const offsetY = clientY - info.startY + (window.scrollY - info.startScrollY)
-    const hovered = hoveredDateAt(clientY, info.blockDates)
-    const targetDates = targetDatesFor(info, hovered) ?? []
-    setDragVisual({ blockDates: info.blockDates, offsetY, targetDates, phase: 'active' })
+  const onCardPointerUp = (e: ReactPointerEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return
+    // The tap zones under the finger would otherwise also take this as a tap.
+    swiped.current = true
+    goToDay(selIndex + (dx > 0 ? 1 : -1))
   }
-
-  const AUTO_SCROLL_ZONE = 70
-  const AUTO_SCROLL_MAX_SPEED = 16
-
-  const stopAutoScroll = () => {
-    if (autoScrollRaf.current != null) {
-      cancelAnimationFrame(autoScrollRaf.current)
-      autoScrollRaf.current = null
-    }
-  }
-
-  useEffect(() => stopAutoScroll, [])
-
-  /** Runs every frame while the pointer sits in the top/bottom edge zone,
-   *  so holding a dragged card near the edge keeps scrolling even though
-   *  the finger itself isn't moving. */
-  const autoScrollTick = () => {
-    const info = dragInfo.current
-    if (!info) {
-      autoScrollRaf.current = null
+  const unlessSwiped = (fn: () => void) => () => {
+    if (swiped.current) {
+      swiped.current = false
       return
     }
-    const y = lastClientY.current
-    const vh = window.innerHeight
-    let speed = 0
-    if (y < AUTO_SCROLL_ZONE) {
-      speed = -AUTO_SCROLL_MAX_SPEED * (1 - y / AUTO_SCROLL_ZONE)
-    } else if (y > vh - AUTO_SCROLL_ZONE) {
-      speed = AUTO_SCROLL_MAX_SPEED * (1 - (vh - y) / AUTO_SCROLL_ZONE)
-    }
-    if (speed !== 0) {
-      window.scrollBy(0, speed)
-      applyDragVisual(info, y)
-    }
-    autoScrollRaf.current = requestAnimationFrame(autoScrollTick)
-  }
-
-  const onGripDown = (e: ReactPointerEvent<HTMLSpanElement>, day: DaySlot) => {
-    e.stopPropagation()
-    const isLeftoverOnly = day.role === 'leftovers'
-    const blockDates = isLeftoverOnly
-      ? [day.date]
-      : sortedDays.filter((d) => d.cook_session_id === day.cook_session_id).map((d) => d.date)
-    dragInfo.current = {
-      fromDate: day.date,
-      isLeftoverOnly,
-      blockDates,
-      pointerId: e.pointerId,
-      startY: e.clientY,
-      startScrollY: window.scrollY,
-    }
-    lastClientY.current = e.clientY
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {
-      // Capture is a nice-to-have; its failure shouldn't sink the drag.
-    }
-    setDragVisual({ blockDates, offsetY: 0, targetDates: [], phase: 'active' })
-    autoScrollRaf.current = requestAnimationFrame(autoScrollTick)
-  }
-
-  const onGripMove = (e: ReactPointerEvent<HTMLSpanElement>) => {
-    const info = dragInfo.current
-    if (!info) return
-    e.preventDefault()
-    lastClientY.current = e.clientY
-    applyDragVisual(info, e.clientY)
-  }
-
-  const onGripUp = (e: ReactPointerEvent<HTMLSpanElement>) => {
-    const info = dragInfo.current
-    dragInfo.current = null
-    stopAutoScroll()
-    if (!info || !plan) {
-      setDragVisual(null)
-      return
-    }
-    const hovered = hoveredDateAt(e.clientY, info.blockDates)
-    const targetDates = targetDatesFor(info, hovered)
-
-    if (!targetDates || !hovered) {
-      // Invalid or outside the list — spring back to the original spot, no data change.
-      setDragVisual((v) => (v ? { ...v, offsetY: 0, targetDates: [], phase: 'snap' } : null))
-      window.setTimeout(() => setDragVisual(null), DRAG_SETTLE_MS)
-      return
-    }
-
-    const planId = plan.id
-    const { fromDate, isLeftoverOnly } = info
-    setDragVisual({ blockDates: info.blockDates, offsetY: 0, targetDates: [], phase: 'settle' })
-    window.setTimeout(() => {
-      void (isLeftoverOnly
-        ? swapLeftoverDay(planId, fromDate, hovered)
-        : swapWeekBlock(planId, fromDate, hovered)
-      ).then(() => setDragVisual(null))
-    }, DRAG_SETTLE_MS)
+    fn()
   }
 
   const runWizard = async (params: PlanningParams) => {
@@ -368,93 +233,142 @@ export function WeekScreen({
     toast(`נוצרו ${result.sessions.length} בישולים`)
   }
 
-  if (!plan) return <div className="muted">טוען…</div>
+  const openPicker = (date: string) => {
+    setPickingFrom(null)
+    setPickingDate(date)
+  }
 
-  const libraryEmpty = (dishes ?? []).filter((d) => !d.deleted_at && d.is_active).length === 0
-
-  return (
-    <div>
-      {/* Centered, not pinned to a side — with just three short options this
-          reads as one balanced control regardless of how wide the screen is,
-          instead of looking stranded against one edge. flex-wrap is a safety
-          net for the narrowest phones, not the expected case. The date for
-          the selected week itself now lives centered in the topbar above,
-          not duplicated here. */}
-      <div
-        className="chips"
-        style={{ marginBottom: 10, justifyContent: 'center', flexWrap: 'wrap', overflow: 'visible' }}
-      >
-        {weekOptions.map((offset) => (
-          <button
-            key={offset}
-            className="chip"
-            aria-pressed={offset === weekOffset}
-            onClick={() => onWeekOffsetChange(offset)}
-          >
-            {offset === 0 ? 'השבוע' : offset < 0 ? 'שבוע שעבר' : 'שבוע הבא'}
-          </button>
-        ))}
-      </div>
-
-      {/* FR-9.5 — the first two stats have a natural "out of": sessions against
-          the week's own cook-day target, covered days against the 7 in a
-          week. Kitchen time doesn't (there's no target to be "out of"), so
-          it stays a plain number. Collapsed by default behind a compact
-          one-line summary — the ring cards are a lot of colour and shadow to
-          put above the actual plan every single time. */}
-      {statsOpen ? (
+  const weekArrows = (
+    <HeaderActions>
       <button
         type="button"
-        className="summary"
-        style={{ width: '100%', textAlign: 'inherit' }}
-        aria-label="הסתרת פרטי השבוע"
-        onClick={() => setStatsOpen(false)}
+        className="btn btn--glass btn--icon"
+        aria-label="שבוע קודם"
+        disabled={weekOffset <= -1}
+        onClick={() => onWeekOffsetChange(weekOffset - 1)}
       >
-        <div className="summary__cell">
-          <div
-            className="summary__ring"
-            style={{ '--pct': `${ringPct(sortedSessions.length, plan.planning_params.cook_days_count)}%` } as CSSProperties}
-          >
-            <span className="summary__num">{sortedSessions.length}</span>
-          </div>
-          <div className="summary__lbl">בישולים</div>
-        </div>
-        <div className="summary__cell">
-          <div className="summary__ring" style={{ '--pct': `${ringPct(covered, 7)}%` } as CSSProperties}>
-            <span className="summary__num">{covered}</span>
-          </div>
-          <div className="summary__lbl">ימים מכוסים</div>
-        </div>
-        <div className="summary__cell">
-          <div className="summary__num">
-            {totalMinutes >= 60
-              ? `${Math.round((totalMinutes / 60) * 10) / 10} ש׳`
-              : `${totalMinutes} דק׳`}
-          </div>
-          <div className="summary__lbl">מטבח השבוע</div>
-        </div>
+        <Icon name="prev" size={22} />
       </button>
-      ) : (
-        <button
-          type="button"
-          className="row row--between"
-          style={{
-            marginBottom: 14,
-            width: '100%',
-            background: 'none',
-            border: 'none',
-            padding: 0,
-            cursor: 'pointer',
-          }}
-          onClick={() => setStatsOpen(true)}
-        >
-          <span className="label">
-            {sortedSessions.length} בישולים · {covered} ימים מכוסים ·{' '}
-            {totalMinutes >= 60 ? `${Math.round((totalMinutes / 60) * 10) / 10} ש׳` : `${totalMinutes} דק׳`} מטבח
-          </span>
-          <span className="label">פרטים ⌄</span>
-        </button>
-      )}
+      <button
+        type="button"
+        className="btn btn--glass btn--icon"
+        aria-label="שבוע הבא"
+        disabled={weekOffset >= 1}
+        onClick={() => onWeekOffsetChange(weekOffset + 1)}
+      >
+        <Icon name="next" size={22} />
+      </button>
+    </HeaderActions>
+  )
+
+  if (!plan || !day) return <>{weekArrows}<div className="muted">טוען…</div></>
+
+  const libraryEmpty = (dishes ?? []).filter((d) => !d.deleted_at && d.is_active).length === 0
+  const cookCount = sortedSessions.length
+  const kind = day.role
+
+  // "היום, ראשון" / "מחר, שני" / "שלישי, שאריות" — the line above the dish name.
+  const when = [
+    day.date === today ? `היום, ${dayName(day.date)}` : day.date === tomorrow ? `מחר, ${dayName(day.date)}` : `${dayName(day.date)} ${dayOfMonth(day.date)}`,
+    kind === 'leftovers' ? 'שאריות' : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+
+  const title =
+    kind === 'none'
+      ? 'לא מבשלים'
+      : kind === 'empty'
+        ? 'עוד לא נבחרה מנה'
+        : describe(session)
+
+  const dayCls = ['day-card']
+  if (pic?.imageUrl) dayCls.push('day-card--photo')
+  else dayCls.push('glass')
+  if (kind === 'leftovers') dayCls.push('day-card--leftovers')
+  if (kind === 'empty') dayCls.push('day-card--open')
+
+  // What the two buttons under the card do, by the kind of day it is.
+  const actions: {
+    primary: string
+    onPrimary: () => void
+    /** The dark, filled button is for cooking; everything else is glass. */
+    strong: boolean
+    secIcon: 'swap' | 'skillet' | 'wheel'
+    secLabel: string
+    onSecondary: () => void
+  } =
+    kind === 'cook'
+      ? {
+          primary: 'התחל לבשל',
+          onPrimary: () => session && setEditingId(session.id),
+          strong: true,
+          secIcon: 'swap',
+          secLabel: 'החלף מנה',
+          onSecondary: () => openPicker(day.date),
+        }
+      : kind === 'leftovers'
+        ? {
+            primary: 'פרטי המנה',
+            onPrimary: () => session && setEditingId(session.id),
+            strong: false,
+            secIcon: 'skillet',
+            secLabel: 'בכל זאת לבשל',
+            // Cooking on a leftovers day: once a dish is on it, the earlier
+            // cook stops covering it (relayoutDays never covers a cook day).
+            onSecondary: () => setChooserDate(day.date),
+          }
+        : kind === 'empty'
+          ? {
+              primary: 'בחר מהמאגר',
+              onPrimary: () => openPicker(day.date),
+              strong: false,
+              secIcon: 'wheel',
+              secLabel: `סובב ל${dayName(day.date)}`,
+              onSecondary: () => onGoToRoulette(day.date),
+            }
+          : {
+              primary: 'בכל זאת לבשל',
+              onPrimary: () => void setDayRole(day, 'empty'),
+              strong: false,
+              secIcon: 'wheel',
+              secLabel: `סובב ל${dayName(day.date)}`,
+              onSecondary: () => {
+                void setDayRole(day, 'empty')
+                onGoToRoulette(day.date)
+              },
+            }
+
+  return (
+    <div className="week">
+      {weekArrows}
+      <HeaderSubtitle>
+        {formatWeekRange(weekStart)}, {cookCount === 1 ? 'בישול אחד' : `${cookCount} בישולים`}
+      </HeaderSubtitle>
+
+      {/* The seven days as one row of tabs. The dot under the date says what
+          kind of day it is: filled for a cook, grey for leftovers, an
+          outline for a day still waiting for a dish, nothing for "לא מבשלים". */}
+      <div className="day-strip glass" role="tablist" aria-label="ימי השבוע">
+        {sortedDays.map((d, i) => {
+          const on = i === selIndex
+          return (
+            <button
+              key={d.id}
+              type="button"
+              role="tab"
+              className={`day-strip__day${d.date === today ? ' day-strip__day--today' : ''}`}
+              aria-selected={on}
+              aria-label={`יום ${dayName(d.date)} ${dayOfMonth(d.date)}`}
+              onClick={() => setSelDate(d.date)}
+            >
+              <span className="day-strip__letter">{DAY_LETTERS[parseISODate(d.date).getDay()]}</span>
+              <span className="day-strip__num">{dayOfMonth(d.date)}</span>
+              <span className={`day-strip__dot day-strip__dot--${d.role}`} />
+            </button>
+          )
+        })}
+      </div>
 
       {notices.map((n) => (
         <Notice
@@ -466,19 +380,19 @@ export function WeekScreen({
         </Notice>
       ))}
 
-      {stretches.map(({ session, date, coversDays }) => (
+      {stretches.map(({ session: s, date, coversDays }) => (
         <Notice
-          key={session.id}
-          onDismiss={() => setDismissedStretch((prev) => new Set(prev).add(session.id))}
+          key={s.id}
+          onDismiss={() => setDismissedStretch((prev) => new Set(prev).add(s.id))}
         >
-          {dishById.get(session.dish_id!)?.name} מספיקה ליותר מיום אחד. אפשר להכין כמות גדולה יותר ב
-          {dayName(session.cook_date)} ולכסות גם את {dayName(date)}.{' '}
+          {dishById.get(s.dish_id!)?.name} מספיקה ליותר מיום אחד. אפשר להכין כמות גדולה יותר ב
+          {dayName(s.cook_date)} ולכסות גם את {dayName(date)}.{' '}
           <button
             type="button"
             className="btn btn--sm btn--primary"
             style={{ marginTop: 6 }}
             onClick={() => {
-              void setCoversDays(session, coversDays, settings)
+              void setCoversDays(s, coversDays, settings)
               toast(`${dayName(date)} מכוסה בשאריות, ורשימת הקניות עודכנה`)
             }}
           >
@@ -487,246 +401,151 @@ export function WeekScreen({
         </Notice>
       ))}
 
+      {/* The selected day as one big card, with the next day peeking out on
+          the left. Tapping the card's right or left edge (or swiping) moves a
+          day; tapping its middle opens the cooking. */}
+      <div className="day-stage">
+        {nextDay && (
+          <div className="day-peek" aria-hidden="true">
+            {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" />}
+          </div>
+        )}
+
+        <div
+          key={day.date}
+          className={dayCls.join(' ')}
+          onPointerDown={onCardPointerDown}
+          onPointerUp={onCardPointerUp}
+          onPointerCancel={() => (swipeStart.current = null)}
+        >
+          {pic?.imageUrl ? (
+            <img className="day-card__img" src={pic.imageUrl} alt={pic.name} />
+          ) : pic ? (
+            <div className="day-card__icon" aria-hidden="true">
+              <Icon name="dish" size={48} />
+            </div>
+          ) : null}
+
+          {kind === 'none' && (
+            <div className="day-card__icon" aria-hidden="true">
+              <Icon name="bedtime" size={48} />
+            </div>
+          )}
+
+          {kind === 'empty' ? (
+            <div className="day-card__open">
+              <button type="button" className="btn btn--glass" onClick={() => openPicker(day.date)}>
+                <Icon name="add" size={20} />
+                הוסף מנה
+              </button>
+              <button type="button" className="link-btn" onClick={() => onGoToRoulette(day.date)}>
+                או סובב ל{dayName(day.date)}
+                <Icon name="wheel" size={20} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="day-card__tap day-card__tap--prev"
+                aria-label="היום הקודם"
+                disabled={selIndex === 0}
+                onClick={unlessSwiped(() => goToDay(selIndex - 1))}
+              />
+              {session && (
+                <button
+                  type="button"
+                  className="day-card__tap day-card__tap--open"
+                  aria-label={`פתיחת ${title}`}
+                  onClick={unlessSwiped(() => setEditingId(session.id))}
+                />
+              )}
+              <button
+                type="button"
+                className="day-card__tap day-card__tap--next"
+                aria-label="היום הבא"
+                disabled={selIndex === sortedDays.length - 1}
+                onClick={unlessSwiped(() => goToDay(selIndex + 1))}
+              />
+            </>
+          )}
+
+          {/* Marking the meal done right from the card, without opening it. */}
+          {session && (kind === 'cook' || kind === 'leftovers') && (
+            <button
+              type="button"
+              className="day-card__check glass"
+              aria-pressed={session.is_cooked}
+              aria-label={session.is_cooked ? 'ביטול סימון בושל' : 'סימון כבושל'}
+              onClick={() => void markCooked(householdId, session, !session.is_cooked)}
+            >
+              <Icon name="check" size={20} strokeWidth={2.4} />
+            </button>
+          )}
+          {session?.is_locked && (
+            <span className="day-card__lock glass" aria-label="בישול נעול">
+              <Icon name="lock" size={16} />
+            </span>
+          )}
+        </div>
+      </div>
+
+      <section className="day-info" aria-live="polite">
+        <p className="day-info__when">{when}</p>
+        <h2 className="day-info__title">{title}</h2>
+        {session && (kind === 'cook' || kind === 'leftovers') && (
+          <div className="meta">
+            <span>
+              <Icon name="people" size={18} />
+              {session.servings}
+            </span>
+            <span>
+              <Icon name="clock" size={18} />
+              {kind === 'leftovers' ? 'רק לחמם' : formatMinutes(session.estimated_minutes)}
+            </span>
+            {kind === 'cook' && session.covers_days > 1 && <span>ל־{session.covers_days} ימים</span>}
+            {session.is_cooked && <span>בושל ✓</span>}
+          </div>
+        )}
+      </section>
+
       {libraryEmpty ? (
         <Notice warn>
-          המאגר ריק, אז אי אפשר לתכנן עדיין. הוסף מנה במסך המאגר — שם וזמן הכנה מספיקים.
+          המאגר ריק, אז אי אפשר לתכנן עדיין. הוסף מנה במסך המאגר, שם וזמן הכנה מספיקים.
         </Notice>
       ) : (
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className="day-actions">
           <button
-            className="btn btn--primary"
-            style={{ flex: 1 }}
-            onClick={() => setWizardOpen(true)}
+            type="button"
+            className={`btn ${actions.strong ? 'btn--primary' : 'btn--glass'} btn--lg`}
+            onClick={actions.onPrimary}
           >
-            תכנן לי את השבוע
+            {actions.primary}
+          </button>
+          <button
+            type="button"
+            className="btn btn--glass btn--icon btn--lg"
+            aria-label={actions.secLabel}
+            title={actions.secLabel}
+            onClick={actions.onSecondary}
+          >
+            <Icon name={actions.secIcon} size={24} />
           </button>
         </div>
       )}
 
-      {/* "What are we cooking today" — today's meal lifted out of the list into
-          its own card, so it's the first thing on the screen. Only on the
-          current week; tapping it does what tapping today's row does. */}
-      {weekOffset === 0 &&
-        (() => {
-          const day = sortedDays.find((d) => d.date === today)
-          if (!day) return null
-          const session = day.cook_session_id ? sessionById.get(day.cook_session_id) : undefined
-          const pic = pictureFor(session)
-          const open = () => {
-            if (session) setEditingId(session.id)
-            else if (day.role !== 'none') setChooserDate(day.date)
-          }
-          return (
-            <button type="button" className="today" onClick={open}>
-              <div className="today__body">
-                <span className="today__badge">מבשלים היום</span>
-                {session ? (
-                  <>
-                    <span className="today__title">{describe(session)}</span>
-                    <span className="today__meta">
-                      {day.role === 'leftovers'
-                        ? 'שאריות, בלי בישול היום'
-                        : `${session.estimated_minutes} דק׳` +
-                          (session.covers_days > 1 ? ` · ל־${session.covers_days} ימים` : '')}
-                      {session.is_cooked && ' · בושל ✓'}
-                    </span>
-                  </>
-                ) : day.role === 'none' ? (
-                  <span className="today__title">היום לא מבשלים</span>
-                ) : (
-                  <>
-                    <span className="today__title">עוד לא נבחרה מנה</span>
-                    <span className="today__meta">הקש כדי לבחור מה לבשל</span>
-                  </>
-                )}
-              </div>
-              {pic && (
-                <DishPicture
-                  className="today__shot"
-                  name={pic.name}
-                  ingredients={pic.ingredients}
-                  imageUrl={pic.imageUrl}
-                />
-              )}
-            </button>
-          )
-        })()}
-
-      <div>
-          {sortedDays.map((day) => {
-            const session = day.cook_session_id ? sessionById.get(day.cook_session_id) : undefined
-
-            // "Not cooking" is deliberately a bare row with no card, so it can never
-            // be confused with a leftovers day at a glance or in greyscale.
-            if (day.role === 'none') {
-              return (
-                <button
-                  key={day.id}
-                  ref={(el) => {
-                    if (el) cardRefs.current.set(day.date, el)
-                    else cardRefs.current.delete(day.date)
-                  }}
-                  className="day day--none"
-                  onClick={() => void setDayRole(day, 'empty')}
-                >
-                  <div className="day__date">
-                    <div className="day__dow">{dayName(day.date)}</div>
-                    <div className="day__num">{dayOfMonth(day.date)}</div>
-                  </div>
-                  <div className="day__body">
-                    <div className="muted">לא מבשלים</div>
-                  </div>
-                </button>
-              )
-            }
-
-            const classes = ['day']
-            if (day.date === today) classes.push('day--today')
-            if (day.role === 'cook') classes.push('day--cook')
-            if (day.role === 'leftovers') classes.push('day--leftovers')
-            if (day.role === 'empty') classes.push('day--empty')
-
-            // A locked session never accepts (or offers) a drag — dropping
-            // on it is always rejected anyway, so there's no point showing
-            // a handle that would only ever spring back.
-            const canDrag = (day.role === 'cook' || day.role === 'leftovers') && !session?.is_locked
-            const isDragMember = dragVisual?.blockDates.includes(day.date) ?? false
-            const isDropTarget = dragVisual?.targetDates.includes(day.date) ?? false
-            if (isDropTarget) classes.push('day--drop-target')
-            if (isDragMember) classes.push(`day--drag-${dragVisual!.phase}`)
-            const dragStyle: CSSProperties | undefined = isDragMember
-              ? {
-                  transform: `translateY(${dragVisual!.offsetY}px)`,
-                  transition:
-                    dragVisual!.phase === 'active' ? 'none' : `transform ${DRAG_SETTLE_MS}ms var(--ease-em)`,
-                }
-              : undefined
-
-            return (
-              <button
-                key={day.id}
-                ref={(el) => {
-                  if (el) cardRefs.current.set(day.date, el)
-                  else cardRefs.current.delete(day.date)
-                }}
-                className={classes.join(' ')}
-                style={dragStyle}
-                onClick={() => {
-                  if (session) setEditingId(session.id)
-                  else setChooserDate(day.date)
-                }}
-              >
-                {/* The dish leads the row: its picture first, then the name, with
-                    the day moved into the line under it. A day with nothing on it
-                    has no picture, so it leads with a date tile instead. */}
-                {(() => {
-                  const pic = pictureFor(session)
-                  return pic ? (
-                    <DishPicture
-                      className="day__shot"
-                      name={pic.name}
-                      ingredients={pic.ingredients}
-                      imageUrl={pic.imageUrl}
-                    />
-                  ) : (
-                    <div className="day__date">
-                      <div className="day__dow">{dayName(day.date)}</div>
-                      <div className="day__num">{dayOfMonth(day.date)}</div>
-                    </div>
-                  )
-                })()}
-                <div className="day__body">
-                  {day.role === 'cook' && (
-                    <>
-                      <div className="day__title">{describe(session)}</div>
-                      {/* Trimmed to the essentials — the tonal card colour and the
-                          "cook" vs "leftovers" position already say what kind of
-                          day this is, so the meta line doesn't need to repeat it
-                          in words too. */}
-                      <div className="day__meta">
-                        <span className="day__when">
-                          {dayName(day.date)} {dayOfMonth(day.date)}
-                        </span>
-                        <span>·</span>
-                        <span>{session?.estimated_minutes} דק׳</span>
-                        {session && session.covers_days > 1 && (
-                          <>
-                            <span>·</span>
-                            <span>ל־{session.covers_days} ימים</span>
-                          </>
-                        )}
-                      </div>
-                    </>
-                  )}
-                  {/* Leftovers keep just the dish name as the title (no "שאריות
-                      מ" prefix eating into the width) — the "שאריות" tag below
-                      it carries that distinction instead. */}
-                  {day.role === 'leftovers' && (
-                    <>
-                      <div className="day__title">{describe(session)}</div>
-                      <div className="day__meta">
-                        <span className="day__when">
-                          {dayName(day.date)} {dayOfMonth(day.date)}
-                        </span>
-                        <span>·</span>
-                        <span className="row" style={{ gap: 3 }}>
-                          <Icon name="refresh" size={13} />
-                          שאריות
-                        </span>
-                      </div>
-                    </>
-                  )}
-                  {day.role === 'empty' && <div className="day__title">אין תוכנית — הקש לשיבוץ</div>}
-                </div>
-                {session?.is_locked && (
-                  <span className="day__badge">
-                    <Icon name="lock" size={15} />
-                  </span>
-                )}
-                {/* Tappable right from the day row, cook or leftover — no
-                    need to open the sheet just to mark the meal done. */}
-                {session && (day.role === 'cook' || day.role === 'leftovers') && (
-                  <span
-                    className="day__badge day__badge--check"
-                    role="button"
-                    aria-pressed={session.is_cooked}
-                    aria-label={session.is_cooked ? 'ביטול סימון בושל' : 'סימון כבושל'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void markCooked(householdId, session, !session.is_cooked)
-                    }}
-                  >
-                    <Icon name="check" size={15} strokeWidth={2.6} />
-                  </span>
-                )}
-                {/* The handle, not the whole card, owns the drag gesture — the
-                    card itself stays a normal tap target, and the page around
-                    it keeps scrolling normally on touch instead of fighting a
-                    gesture that covers the entire row. */}
-                {canDrag && (
-                  <span
-                    className="day__grip"
-                    role="button"
-                    aria-label={
-                      day.role === 'leftovers' ? 'גרירת יום השאריות הזה בלבד' : 'גרירת הבישול ליום אחר'
-                    }
-                    onPointerDown={(e) => onGripDown(e, day)}
-                    onPointerMove={onGripMove}
-                    onPointerUp={onGripUp}
-                    onPointerCancel={onGripUp}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Icon name="grip" size={16} />
-                  </span>
-                )}
-              </button>
-            )
-          })}
-
-          <p className="field__hint" style={{ marginTop: 10 }}>
-            הקשה על יום מכוסה פותחת את הבישול. כדי לסמן יום כ"לא מבשלים", פתח אותו ובחר באפשרות. הקשה
-            על סימון ה-✓ מסמנת שבושל בלי לפתוח את הבישול.
-          </p>
+      <div className="week-links">
+        {kind === 'empty' && (
+          <button type="button" className="link-btn link-btn--quiet" onClick={() => void setDayRole(day, 'none')}>
+            לא מבשלים ביום הזה
+          </button>
+        )}
+        {!libraryEmpty && (
+          <button type="button" className="link-btn" onClick={() => setWizardOpen(true)}>
+            תכנן לי את השבוע
+            <Icon name="sparkle" size={18} />
+          </button>
+        )}
       </div>
 
       {wizardOpen && (
@@ -762,8 +581,8 @@ export function WeekScreen({
         />
       )}
 
-      {/* Tapping an unplanned day asks how to fill it — spin, or pick straight
-          from the library — rather than assuming the wheel is always wanted. */}
+      {/* "בכל זאת לבשל" on a leftovers day asks how to fill it: spin, or
+          pick straight from the library. */}
       {chooserDate && (
         <Sheet title={`מה מבשלים ב${dayName(chooserDate)}?`} onClose={() => setChooserDate(null)}>
           <div className="stack">
@@ -774,7 +593,7 @@ export function WeekScreen({
                 onGoToRoulette(chooserDate)
               }}
             >
-              <Icon name="wheel" size={16} />
+              <Icon name="wheel" size={18} />
               סובב רולטה
             </button>
             <button
@@ -785,7 +604,7 @@ export function WeekScreen({
                 setChooserDate(null)
               }}
             >
-              <Icon name="list" size={16} />
+              <Icon name="list" size={18} />
               בחר מנה מהמאגר
             </button>
           </div>
@@ -818,6 +637,7 @@ export function WeekScreen({
     </div>
   )
 }
+
 
 /** FR-4.1 — the three-question wizard. */
 const PREP_OPTIONS: { label: string; value: number | null }[] = [

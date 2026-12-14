@@ -58,3 +58,10 @@ export function formatWeekRange(weekStart: string): string {
 export function weekDates(weekStart: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 }
+
+/** "40 דק׳", "שעה", "3 שעות": whole hours read as hours, anything else in minutes. */
+export function formatMinutes(minutes: number): string {
+  if (minutes === 60) return 'שעה'
+  if (minutes >= 120 && minutes % 60 === 0) return `${minutes / 60} שעות`
+  return `${minutes} דק׳`
+}

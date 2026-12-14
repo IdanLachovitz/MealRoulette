@@ -45,6 +45,20 @@ export default defineConfig({
         // Push notifications (public/push-sw.js) — kept as a plain file next
         // to sw.js rather than switching the whole worker to injectManifest.
         importScripts: ['push-sw.js'],
+        // The fonts (Rubik and the icon font) come from Google Fonts, not the
+        // build, so they are cached on first use: without this, a phone that
+        // opens the app offline shows icon names as plain words.
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts',
+              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
         // Without these two, a newly-installed worker sits in "waiting" and
         // never takes over a tab that's already open — it only ever controls
         // the *next* fresh navigation. skipWaiting activates it the moment it

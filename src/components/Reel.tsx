@@ -1,0 +1,141 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+
+/**
+ * The roulette's slot reel: a column of dishes that rolls and stops with the
+ * winner in the middle row, under a glass band.
+ *
+ * Like the wheel it replaced, the reel only shows a decision that was already
+ * made: the screen draws the winner (engine/roulette.ts) and hands it over,
+ * and the reel works out how far to roll so that dish lands in the middle.
+ *
+ * The rows are the items repeated end to end. `pos` is the index of the row
+ * in the middle, counted along that endless list; the item in row i is
+ * items[i % n]. Only the rows between where a roll starts and where it ends
+ * are rendered, each placed absolutely, so a library of 60 dishes does not
+ * mean hundreds of images in the page.
+ */
+export interface ReelItem {
+  id: string
+  name: string
+  /** A photo for the row. Rows without one (combo parts) show the name only. */
+  img?: string | null
+}
+
+/** Rows rolled past on every spin, at the least: a short list still spins a while. */
+const MIN_TRAVEL = 24
+
+export function Reel({
+  items,
+  winnerId,
+  spinKey,
+  durationMs,
+  rowHeight = 96,
+  compact = false,
+  ariaLabel,
+}: {
+  items: ReelItem[]
+  winnerId: string | null
+  /** Goes up by one for every spin; a change is what starts a roll. */
+  spinKey: number
+  durationMs: number
+  rowHeight?: number
+  /** Narrow, text-only rows, for the three side-by-side combo reels. */
+  compact?: boolean
+  ariaLabel: string
+}) {
+  const n = items.length
+  const [pos, setPos] = useState(0)
+  const [from, setFrom] = useState(0)
+  const [animating, setAnimating] = useState(false)
+  const posRef = useRef(0)
+  posRef.current = pos
+  const lastKey = useRef(spinKey)
+
+  const reduceMotion =
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+  // Before the first spin, show the winner if there is one (coming back to
+  // the screen), otherwise the first item. Always one whole loop in, so the
+  // row above the middle has a dish in it too.
+  useLayoutEffect(() => {
+    if (n === 0) return
+    const i = winnerId ? Math.max(0, items.findIndex((it) => it.id === winnerId)) : 0
+    setPos(n + i)
+    setFrom(n + i)
+    // Only on the way in and when the list itself changes length.
+  }, [n])
+
+  useEffect(() => {
+    if (spinKey === lastKey.current) return
+    lastKey.current = spinKey
+    if (n === 0 || !winnerId) return
+    const winner = items.findIndex((it) => it.id === winnerId)
+    if (winner < 0) return
+
+    // Restart from the same item near the top of the list, so the numbers
+    // never grow without end. Nothing on screen changes: row (pos % n) shows
+    // the same dish wherever it sits.
+    const start = (posRef.current % n) + n
+    const travel = Math.max(MIN_TRAVEL, n * 3)
+    let target = start + travel
+    target += (winner - (target % n) + n) % n
+
+    if (reduceMotion) {
+      setAnimating(false)
+      setFrom(target)
+      setPos(target)
+      return
+    }
+    // Two steps: first jump (unanimated) to the restart row, then, a frame
+    // later, roll from there. In one render the browser would see only the
+    // final transform and slide there from wherever the reel last stopped.
+    setAnimating(false)
+    setFrom(start)
+    setPos(start)
+    const raf = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        setAnimating(true)
+        setPos(target)
+      }),
+    )
+    return () => cancelAnimationFrame(raf)
+  }, [spinKey])
+
+  // The rows that can be seen during this roll: from one above the start to
+  // one below the end.
+  const lo = Math.max(0, Math.min(from, pos) - 2)
+  const hi = Math.max(from, pos) + 2
+  const rows: number[] = []
+  if (n > 0) for (let i = lo; i <= hi; i++) rows.push(i)
+
+  return (
+    <div
+      className={`reel${compact ? ' reel--compact' : ''}`}
+      style={{ height: rowHeight * 3 }}
+      role="img"
+      aria-label={ariaLabel}
+    >
+      <div className="reel__band glass" style={{ top: rowHeight, height: rowHeight }} />
+      <div className="reel__window">
+        <div
+          className="reel__track"
+          style={{
+            transform: `translateY(${-(pos - 1) * rowHeight}px)`,
+            transition: animating ? `transform ${durationMs}ms cubic-bezier(0.12, 0.75, 0.12, 1)` : 'none',
+          }}
+          onTransitionEnd={() => setAnimating(false)}
+        >
+          {rows.map((i) => {
+            const item = items[i % n]
+            return (
+              <div key={i} className="reel__row" style={{ top: i * rowHeight, height: rowHeight }}>
+                {!compact && item.img && <img className="reel__img" src={item.img} alt="" />}
+                <span className="reel__name">{item.name}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

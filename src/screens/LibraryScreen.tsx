@@ -7,6 +7,7 @@ import { useApp } from '../state'
 import { EmptyState, FavoriteToggle, Field, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
+import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
@@ -15,6 +16,7 @@ import { fetchRealPhoto } from '../services/dishPhotos'
 import { fileToCompressedDataUrl } from '../engine/image'
 import { generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
+import { formatMinutes } from '../engine/dates'
 import type { Component, ComponentType, Dish } from '../types'
 import { COMPONENT_LABEL } from '../types'
 
@@ -58,16 +60,44 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
     (i) => i.is_excluded,
   ).length
 
+  // The wallpaper is a mosaic of the library's own dishes: the first six
+  // with a photo, in the list's order.
+  const mosaic = useMemo(
+    () =>
+      [...(dishes ?? [])]
+        .sort((a, b) => a.name.localeCompare(b.name, 'he'))
+        .map((d) => dishPhotoUrl(d, settings))
+        .filter((u): u is string => !!u)
+        .slice(0, 6),
+    [dishes, settings],
+  )
+  useWallpaper(mosaic)
+
+  const noun = tab === 'dish' ? (visible.length === 1 ? 'מנה' : 'מנות') : visible.length === 1 ? 'פריט' : 'פריטים'
+
   return (
-    <div>
-      <input
-        className="field__input"
-        style={{ marginBottom: 10 }}
-        type="search"
-        value={search}
-        placeholder="חיפוש במאגר"
-        onChange={(e) => setSearch(e.target.value)}
-      />
+    <div className="library">
+      <HeaderActions>
+        <button type="button" className="btn btn--primary btn--sm" onClick={() => setAdding(true)}>
+          <Icon name="add" size={20} />
+          {tab === 'dish' ? 'מנה חדשה' : 'הוספה'}
+        </button>
+      </HeaderActions>
+      <HeaderSubtitle>
+        {visible.length} {noun}
+        {excludedCount > 0 && `, ${excludedCount} מודרים`}
+      </HeaderSubtitle>
+
+      <label className="search glass">
+        <Icon name="search" size={22} />
+        <input
+          type="search"
+          value={search}
+          aria-label="חיפוש במאגר"
+          placeholder="חיפוש מנה או מצרך"
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </label>
 
       {/* Just four fixed tabs that must always read as one row — see
           .chips--fit — rather than the default scrolling `.chips`, which
@@ -94,15 +124,6 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
         }
       />
 
-      <div className="row row--between" style={{ margin: '10px 0' }}>
-        <span className="label">
-          {visible.length} פריטים
-          {excludedCount > 0 && ` · ${excludedCount} מודרים`}
-        </span>
-        <button className="btn btn--sm btn--primary" onClick={() => setAdding(true)}>
-          ＋ הוספה
-        </button>
-      </div>
 
       {visible.length === 0 ? (
         <EmptyState
@@ -120,36 +141,58 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
           }
         />
       ) : (
-        visible.map((item) => (
-          <button
-            key={item.id}
-            className={`list-row${item.is_active && !item.is_excluded ? '' : ' list-row--off'}`}
-            onClick={() =>
-              tab === 'dish'
-                ? setEditingDish(item as Dish)
-                : setEditingComponent(item as Component)
-            }
-          >
-            {tab !== 'dish' && <span className={`dot dot--${tab}`} aria-hidden="true" />}
-            <span className="list-row__name">{item.name}</span>
-            <span className="item__qty">{item.prep_time_minutes} דק׳</span>
-            {(item as Dish).is_favorite && (
-              <span aria-label="מועדפת" style={{ color: 'var(--danger)' }}>
-                ♥
-              </span>
-            )}
-            {item.is_excluded && (
-              <span aria-label="מודר" style={{ color: 'var(--danger)' }}>
-                <Icon name="ban" size={15} />
-              </span>
-            )}
-            {!item.is_active && !item.is_excluded && (
-              <span aria-label="כבוי" style={{ color: 'var(--mut)' }}>
-                <Icon name="moon" size={15} />
-              </span>
-            )}
-          </button>
-        ))
+        <ul className="dish-list">
+          {visible.map((item) => {
+            const dish = tab === 'dish' ? (item as Dish) : null
+            // The one or two ingredients the dish is built around, else its
+            // first few: the line that says what it actually is.
+            const mains = dish
+              ? (dish.ingredients.some((i) => i.is_main)
+                  ? dish.ingredients.filter((i) => i.is_main)
+                  : dish.ingredients.slice(0, 3)
+                ).map((i) => i.name)
+              : []
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={`dish-row glass${dish ? '' : ' dish-row--plain'}${item.is_active && !item.is_excluded ? '' : ' dish-row--off'}`}
+                  onClick={() => (dish ? setEditingDish(dish) : setEditingComponent(item as Component))}
+                >
+                  {dish && (
+                    <DishPicture
+                      className="dish-row__img"
+                      name={dish.name}
+                      imageUrl={dishPhotoUrl(dish, settings)}
+                    />
+                  )}
+                  <span className="dish-row__body">
+                    {dish && dish.tags.length > 0 && <span className="dish-row__tag">{dish.tags.join(', ')}</span>}
+                    <span className="dish-row__name">
+                      {item.name}
+                      {dish?.is_favorite && <Icon name="heart" size={16} filled className="dish-row__fav" aria-label="מועדפת" />}
+                      {item.is_excluded && <Icon name="ban" size={16} aria-label="מודר" />}
+                      {!item.is_active && !item.is_excluded && <Icon name="moon" size={16} aria-label="כבוי" />}
+                    </span>
+                    <span className="meta meta--sm">
+                      {dish && (
+                        <span>
+                          <Icon name="people" size={16} />
+                          {dish.base_servings}
+                        </span>
+                      )}
+                      <span>
+                        <Icon name="clock" size={16} />
+                        {formatMinutes(item.prep_time_minutes)}
+                      </span>
+                    </span>
+                    {mains.length > 0 && <span className="dish-row__mains">{mains.join(', ')}</span>}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       )}
 
       {adding && (
