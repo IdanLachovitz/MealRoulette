@@ -2,6 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles/theme.css'
+import { installViewportHeal } from './viewportHeal'
+
+installViewportHeal()
 
 // iPhones only apply :active styles (a button dimming under the finger, the
 // instant press feedback all over theme.css) on pages that listen for

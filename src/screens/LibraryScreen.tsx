@@ -85,6 +85,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
           type="button"
           className="btn btn--primary btn--icon"
           aria-label={tab === 'dish' ? 'מנה חדשה' : 'הוספה'}
+          title={tab === 'dish' ? 'מנה חדשה' : 'הוספה'}
           onClick={() => setAdding(true)}
         >
           <Icon name="add" size={22} />
