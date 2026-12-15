@@ -783,10 +783,9 @@ function ComboMode({
   const n = activeRings.length
   const spans: [number, number][] = n === 3 ? [[0, 50], [50, 75], [75, 100]] : n === 2 ? [[0, 50], [50, 100]] : [[0, 100]]
   const spots: [number, number][] = n === 3 ? [[70, 50], [31, 68], [31, 32]] : n === 2 ? [[70, 50], [30, 50]] : [[50, 50]]
-  // A thin line of china between the portions, as on a real plate.
-  const gap = n > 1 ? 0.7 : 0
+  // The portions touch, with no line between them (by request).
   const food = `conic-gradient(${activeRings
-    .map((t, i) => `var(--plate-china-lo) ${spans[i][0]}% ${spans[i][0] + gap}%, var(--plate-${t}) ${spans[i][0] + gap}% ${spans[i][1]}%`)
+    .map((t, i) => `var(--plate-${t}) ${spans[i][0]}% ${spans[i][1]}%`)
     .join(', ')})`
   const spinMs = SPIN_MS - 150
   const spinAll = () => {
