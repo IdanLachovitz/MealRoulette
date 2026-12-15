@@ -53,9 +53,6 @@
   --tint-ink: #2b2117;
   --tint-ring: rgba(255, 255, 255, 0.7);
   --tint-drop: 0 8px 18px -8px rgba(80, 60, 30, 0.4);
-  --plate-protein: #e6d5b8;
-  --plate-carb: #f4ecdf;
-  --plate-veg: #d6e6cc;
   --plate-china: #fdfbf7;
   --plate-china-lo: #e6dfd3;
   --plate-edge: #c2b5a1;
@@ -120,9 +117,6 @@
   --tint-ink: #fff4e8;
   --tint-ring: rgba(255, 255, 255, 0.18);
   --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-  --plate-protein: #5c4230;
-  --plate-carb: #3f3229;
-  --plate-veg: #34452f;
   --plate-china: #514a42;
   --plate-china-lo: #2c2824;
   --plate-edge: #141210;
@@ -172,9 +166,6 @@
     --tint-ink: #fff4e8;
     --tint-ring: rgba(255, 255, 255, 0.18);
     --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-    --plate-protein: #5c4230;
-    --plate-carb: #3f3229;
-    --plate-veg: #34452f;
     --plate-china: #514a42;
     --plate-china-lo: #2c2824;
     --plate-edge: #141210;
@@ -1650,24 +1641,45 @@ body {
   );
 }
 
-/* The food, as wedges (the conic-gradient comes from RouletteScreen.tsx). */
-.plate__food {
+/* The meal's AI picture, filling the well once the spin has landed. It
+   sits inside the turning dish, so a new spin takes it round with it until
+   the screen clears it, and it fades in when the new one is ready. */
+.plate__photo {
   position: absolute;
   inset: 11%;
+  width: 78%;
+  height: 78%;
   border-radius: 50%;
-  /* The well the food sits in, a little sunk below the rim. */
+  object-fit: cover;
   box-shadow:
-    inset 0 10px 18px rgba(60, 40, 20, 0.22),
-    inset 0 -4px 10px rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
     0 0 0 3px var(--plate-china-lo);
+  animation: plate-photo-in 0.5s var(--ease-em);
 }
 
-.plate__gloss {
+@keyframes plate-photo-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+/* While the picture is being made: a soft glow breathing in the empty well. */
+.plate__waiting {
   position: absolute;
   inset: 11%;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.45), transparent 42%);
-  pointer-events: none;
+  background: radial-gradient(circle, var(--plate-china) 20%, var(--plate-china-lo) 75%);
+  animation: plate-waiting 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes plate-waiting {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Light from the top left that stays put while the plate turns under it:
@@ -1731,132 +1743,12 @@ body {
   }
 }
 
-.plate__part {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  /* The width comes from RouletteScreen.tsx: what fits inside the part's
-     own portion of the food. */
-  min-height: 44px;
-  padding: 2px;
-  border: 0;
-  border-radius: 16px;
-  background: transparent;
-  /* Plain text on the food, no box (by request): a soft halo in the plate's
-     own colour keeps it readable on any food colour. */
-  text-shadow:
-    0 0 6px var(--plate-china),
-    0 0 2px var(--plate-china);
-  color: inherit;
-  font: inherit;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.plate__part:active:not(:disabled) {
-  transform: translate(-50%, -50%) scale(0.95);
-}
-
-.plate__part:disabled {
-  cursor: default;
-}
-
-.plate__part:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.plate__label {
-  position: relative;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--txt);
-  transition: opacity 0.2s ease;
-}
-
-.plate__name {
-  position: relative;
-  min-height: 1.2em;
-  max-width: 100%;
-  font-size: clamp(13px, 3.6vw, 15px);
-  font-weight: 500;
-  line-height: 1.2;
-  text-align: center;
-  /* A single long word breaks rather than spilling over the portion. */
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  animation: plate-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
-}
-
-.plate__part--one-line {
-  min-height: 40px;
-}
-
-.plate__part--one-line .plate__name {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* During a spin the text fades away; the name pops back in on landing. */
-.plate__part--rolling .plate__label {
-  opacity: 0;
-}
-
-@keyframes plate-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* A part being swapped on its own: a soft ring pulses where it sits while
-   the name is away. During a full spin the turning plate is the motion. */
-.plate__pulse {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 56px;
-  height: 56px;
-  margin: -28px 0 0 -28px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.7), transparent);
-  opacity: 0;
-}
-
-.plate__part--rolling .plate__pulse {
-  animation: plate-pulse 0.7s ease-out infinite;
-}
-
-@keyframes plate-pulse {
-  from {
-    opacity: 0.9;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.6);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .plate__dish--spin,
   .plate__tilt--spin,
   .plate__shadow--spin,
-  .plate__name,
-  .plate__part--rolling .plate__pulse {
+  .plate__photo,
+  .plate__waiting {
     animation: none;
   }
 }
@@ -1873,6 +1765,19 @@ body {
 .combo__result {
   margin-top: 12px;
   min-height: 0;
+}
+
+/* The meal's parts under its name; tapping one swaps only that part. */
+.combo__swap {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+
+.combo__swap .chip {
+  gap: 6px;
 }
 
 .combo__more {
