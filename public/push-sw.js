@@ -13,7 +13,7 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' }
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'מה מבשלים', {
+    self.registration.showNotification(data.title || 'בישולי', {
       body: data.body || '',
       tag: data.tag,
       icon: 'icons/icon-192-v2.png',

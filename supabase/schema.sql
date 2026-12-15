@@ -1,5 +1,5 @@
 -- ============================================================================
---  "מה מבשלים השבוע" — server schema
+--  "בישולי" — server schema
 --
 --  Paste this whole file into the Supabase SQL editor and run it once.
 --  It is idempotent, so re-running it is safe.

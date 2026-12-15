@@ -15,8 +15,8 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icons/icon-192-v2.png', 'icons/icon-512-v2.png', 'icons/apple-touch-icon-v2.png', 'logo-mark.png'],
       manifest: {
-        name: 'מה מבשלים השבוע',
-        short_name: 'מה מבשלים',
+        name: 'בישולי',
+        short_name: 'בישולי',
         description: 'תכנון בישולים שבועי עם רולטת בחירה',
         lang: 'he',
         dir: 'rtl',

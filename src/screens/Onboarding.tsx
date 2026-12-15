@@ -22,7 +22,7 @@ export function Onboarding() {
         {step === 0 && (
           <div>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, lineHeight: 1.4 }}>
-              מה מבשלים השבוע
+              בישולי
             </h1>
             <p style={{ lineHeight: 1.7, color: 'var(--mut)' }}>
               במקום להחליט כל ערב מה מכינים — מחליטים פעם אחת בשבוע. אתה מזין פעם אחת את מה
