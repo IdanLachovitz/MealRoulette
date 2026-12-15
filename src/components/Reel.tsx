@@ -10,10 +10,17 @@ import type { CSSProperties } from 'react'
  * and the reel works out how far to roll so that dish lands in the middle.
  *
  * The rows are the items repeated end to end. `pos` is the index of the row
- * in the middle, counted along that endless list; the item in row i is
- * items[i % n]. Only the rows between where a roll starts and where it ends
- * are rendered, each placed absolutely, so a library of 60 dishes does not
- * mean hundreds of images in the page.
+ * in the middle, counted along that endless list. Only the rows between
+ * where a roll starts and where it ends are rendered, each placed absolutely.
+ *
+ * Every roll is the same short distance (TRAVEL rows), however big the
+ * library: the item in row i is items[(i + offset) % n], and a roll picks a
+ * new offset for the rows past its first few so that the winner is exactly
+ * TRAVEL rows down. Rolling until the winner came round in the plain order
+ * meant up to three loops plus most of a fourth, which for 76 dishes was
+ * some 300 rows, each with a photo, created the moment spin was pressed;
+ * that's what made the start of a spin stutter. Nobody can read the order
+ * of rows going past at that speed, so nothing is lost.
  */
 export interface ReelItem {
   id: string
@@ -22,8 +29,10 @@ export interface ReelItem {
   img?: string | null
 }
 
-/** Rows rolled past on every spin, at the least: a short list still spins a while. */
-const MIN_TRAVEL = 24
+/** Rows rolled past on every spin. */
+const TRAVEL = 28
+/** Rows after the start that keep the old order, so nothing on screen changes as a roll begins. */
+const KEEP = 3
 
 export function Reel({
   items,
@@ -48,6 +57,8 @@ export function Reel({
   const [pos, setPos] = useState(0)
   const [from, setFrom] = useState(0)
   const [animating, setAnimating] = useState(false)
+  // Row i shows items[(i + offset) % n], or (i + next) from row `split` on.
+  const [order, setOrder] = useState({ offset: 0, next: 0, split: Infinity })
   const posRef = useRef(0)
   posRef.current = pos
   const lastKey = useRef(spinKey)
@@ -63,6 +74,7 @@ export function Reel({
     const i = winnerId ? Math.max(0, items.findIndex((it) => it.id === winnerId)) : 0
     setPos(n + i)
     setFrom(n + i)
+    setOrder({ offset: 0, next: 0, split: Infinity })
     // Only on the way in and when the list itself changes length.
   }, [n])
 
@@ -77,16 +89,18 @@ export function Reel({
     // never grow without end. Nothing on screen changes: row (pos % n) shows
     // the same dish wherever it sits.
     const start = (posRef.current % n) + n
-    const travel = Math.max(MIN_TRAVEL, n * 3)
-    let target = start + travel
-    target += (winner - (target % n) + n) % n
+    const target = start + TRAVEL
+    const offset = order.split === Infinity ? order.offset : order.next
+    const next = (((winner - target) % n) + n) % n
 
     if (reduceMotion) {
       setAnimating(false)
+      setOrder({ offset: next, next, split: Infinity })
       setFrom(target)
       setPos(target)
       return
     }
+    setOrder({ offset, next, split: start + KEEP })
     // Two steps: first jump (unanimated) to the restart row, then, a frame
     // later, roll from there. In one render the browser would see only the
     // final transform and slide there from wherever the reel last stopped.
@@ -124,13 +138,20 @@ export function Reel({
             transform: `translateY(${-(pos - 1) * rowHeight}px)`,
             transition: animating ? `transform ${durationMs}ms cubic-bezier(0.12, 0.75, 0.12, 1)` : 'none',
           }}
-          onTransitionEnd={() => setAnimating(false)}
+          onTransitionEnd={() => {
+            // Settle: the rows around the winner already use the new order,
+            // so the whole reel can switch to it, and only they stay mounted.
+            setAnimating(false)
+            setFrom(pos)
+            setOrder((o) => ({ offset: o.split === Infinity ? o.offset : o.next, next: 0, split: Infinity }))
+          }}
         >
           {rows.map((i) => {
-            const item = items[i % n]
+            const shift = i >= order.split ? order.next : order.offset
+            const item = items[(i + shift) % n]
             return (
               <div key={i} className="reel__row" style={{ top: i * rowHeight, height: rowHeight }}>
-                {!compact && item.img && <img className="reel__img" src={item.img} alt="" />}
+                {!compact && item.img && <img className="reel__img" src={item.img} alt="" decoding="async" />}
                 <span className="reel__name">{item.name}</span>
               </div>
             )

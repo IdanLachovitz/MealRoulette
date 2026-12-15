@@ -51,6 +51,40 @@ const GLYPHS = {
 
 export type IconName = keyof typeof GLYPHS
 
+/**
+ * The roulette's die, drawn as a cube seen from a corner (one, two and three
+ * pips on its three faces) instead of Material's flat die face, so it reads as
+ * a die you throw. Shaded with currentColor at three strengths, so it follows
+ * the text colour in both themes like the font icons do.
+ */
+function Die3D({ size, className, style, ...rest }: { size: number } & HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      className={`icon icon--svg${className ? ` ${className}` : ''}`}
+      aria-hidden={rest['aria-label'] ? undefined : true}
+      role={rest['aria-label'] ? 'img' : undefined}
+      style={{ width: size, height: size, ...style }}
+      {...rest}
+    >
+      <svg viewBox="0 0 24 24" width={size} height={size} fill="none">
+        <g stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round">
+          <path d="M12 2.6 20.4 7.1 12 11.6 3.6 7.1Z" fill="currentColor" fillOpacity={0.1} />
+          <path d="M3.6 7.1 12 11.6V21.4L3.6 16.9Z" fill="currentColor" fillOpacity={0.24} />
+          <path d="M12 11.6 20.4 7.1V16.9L12 21.4Z" fill="currentColor" fillOpacity={0.42} />
+        </g>
+        <g fill="currentColor">
+          <ellipse cx={12} cy={7.1} rx={1.6} ry={0.95} />
+          <ellipse cx={6.1} cy={11.3} rx={0.95} ry={1.2} />
+          <ellipse cx={9.5} cy={17.1} rx={0.95} ry={1.2} />
+          <ellipse cx={14.1} cy={13} rx={0.95} ry={1.2} />
+          <ellipse cx={16.2} cy={14.3} rx={0.95} ry={1.2} />
+          <ellipse cx={18.3} cy={15.6} rx={0.95} ry={1.2} />
+        </g>
+      </svg>
+    </span>
+  )
+}
+
 export function Icon({
   name,
   size = 20,
@@ -67,6 +101,7 @@ export function Icon({
   /** The solid version of the glyph (a filled heart, a lit selected tab). */
   filled?: boolean
 } & HTMLAttributes<HTMLSpanElement>) {
+  if (name === 'wheel') return <Die3D size={size} className={className} style={style} {...rest} />
   const weight = strokeWidth >= 2.4 ? 500 : strokeWidth >= 2 ? 400 : 300
   const css: CSSProperties = {
     fontSize: size,

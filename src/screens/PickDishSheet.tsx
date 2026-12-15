@@ -127,7 +127,10 @@ export function PickDishSheet({
           className="field__input"
           style={{ flex: 1 }}
           type="search"
-          autoFocus
+          // Straight into typing with a mouse and keyboard. Not on a phone:
+          // there the keyboard sprang up over half the sheet the moment it
+          // opened, before anyone had asked to search.
+          autoFocus={window.matchMedia('(pointer: fine)').matches}
           value={search}
           placeholder="חיפוש במאגר"
           onChange={(e) => setSearch(e.target.value)}
@@ -145,6 +148,9 @@ export function PickDishSheet({
         </button>
       </div>
 
+      {/* A steady height, so the sheet doesn't drop down the screen as a
+          search narrows the list to a dish or two. */}
+      <div style={{ minHeight: 'min(45vh, 360px)' }}>
       {visible.length === 0 ? (
         <EmptyState
           icon="🍲"
@@ -166,6 +172,7 @@ export function PickDishSheet({
           ))}
         </div>
       )}
+      </div>
     </Sheet>
   )
 }

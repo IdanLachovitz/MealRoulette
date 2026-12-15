@@ -252,6 +252,33 @@ export function Sheet({
   }, [])
 
   /**
+   * Keeps the sheet above the on-screen keyboard. Android shrinks the page
+   * when the keyboard opens, so there this does nothing; an iPhone leaves the
+   * page full height and slides the keyboard over it, so the sheet (pinned to
+   * the page's bottom) ended up behind the keyboard and the view jumped down
+   * to the text field. The gap between the bottom of what's visible and the
+   * bottom of the page is the keyboard; the backdrop is padded by that much,
+   * and the sheet capped to what's left.
+   */
+  useEffect(() => {
+    const vv = window.visualViewport
+    const sheet = ref.current
+    const backdrop = sheet?.parentElement
+    if (!vv || !sheet || !backdrop) return
+    const fit = () => {
+      const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+      backdrop.style.paddingBottom = keyboard ? `${keyboard}px` : ''
+      sheet.style.maxHeight = keyboard ? `${Math.round(vv.height * 0.92)}px` : ''
+    }
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+    }
+  }, [])
+
+  /**
    * With a mouse there's no touch gesture, so the grip strip is the drag
    * handle (wheel scrolling is native). The pointer is only captured once a
    * drag is under way: capturing on pointerdown would retarget a plain

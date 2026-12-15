@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { AppProvider, useApp, useSyncStatus } from './state'
 import { WeekScreen } from './screens/WeekScreen'
 import { RouletteScreen } from './screens/RouletteScreen'
@@ -10,7 +10,7 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
-import { ShellContext, Wallpaper, barColorFor, tintFor, useGlidingColor, useImageSample } from './components/shell'
+import { ShellContext, Wallpaper, barColorFor, useGlidingColor, useImageSample } from './components/shell'
 import { dayName } from './engine/dates'
 import { usePushSchedule } from './sync/push'
 
@@ -48,7 +48,6 @@ function Shell() {
   const setWallpaper = useCallback((urls: string[]) => setWallpaperState(urls), [])
   const dark = resolvedTheme === 'dark'
   const sample = useImageSample(wallpaper[0])
-  const tint = sample ? tintFor(sample, dark) : null
   // The phone's status bar takes the colour of the top of the wallpaper, so
   // the screen reads as one picture up to the very edge instead of having a
   // solid strip across the top. Both theme-color tags get it (see index.html
@@ -195,14 +194,10 @@ function Shell() {
     settings: 'הגדרות',
   }
   const title = titles[tab]
-  // `--tint` is left unset until the photo has been read, so the stylesheet's
-  // fixed tone shows meanwhile (and for good, if the photo can't be read).
-  const appStyle = tint ? ({ '--tint': tint } as CSSProperties) : undefined
-
   return (
     <ShellContext.Provider value={shell}>
     <Wallpaper urls={wallpaper} />
-    <div className="app" style={appStyle}>
+    <div className="app">
       <header className="topbar">
         <div className="topbar__text">
           <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>

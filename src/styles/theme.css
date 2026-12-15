@@ -2,8 +2,8 @@
    screen sits on a blurred photo of the food it's about, with frosted-glass
    surfaces over it; one typeface, Rubik, with big light titles; the strong
    colour is the ink itself (a near-black pill in light mode, an off-white one
-   in dark), and the one coloured thing is the roulette button, filled with
-   the wallpaper's own colour (--tint, set from the photo in App.tsx).
+   in dark), and the one coloured thing is the roulette button: beige in
+   light mode, brown in dark (--tint).
    The glass is a web approximation (backdrop-filter plus layered edges), not
    Apple's own material; it falls back to a solid fill for anyone who asks for
    less transparency. */
@@ -39,15 +39,17 @@
   /* The wallpaper: how the photo is blurred, and the veil over it that keeps
      text readable. --wall-empty is for a screen with no photo. */
   --wall-filter: blur(40px) brightness(1.08) saturate(1.15);
+  /* The colour half of --wall-filter alone, for a photo that's already been
+     blurred ahead of time (WallPhoto in shell.tsx). */
+  --wall-tone: brightness(1.08) saturate(1.15);
   --veil: linear-gradient(to bottom, rgba(240, 244, 244, 0.74), rgba(240, 244, 244, 0.52) 45%, rgba(240, 244, 244, 0.82));
   --wall-empty: radial-gradient(circle at 70% 30%, #d2f5fa, #eef1f1 65%);
 
-  /* The roulette buttons. --tint is replaced by the photo's colour once it's
-     been read; this pale teal is what shows until then. */
-  --tint: #bfe9ef;
-  --tint-ink: #141414;
-  --tint-ring: rgba(255, 255, 255, 0.9);
-  --tint-drop: 0 8px 18px -8px rgba(30, 45, 55, 0.4);
+  /* The roulette buttons: a solid beige here, brown in dark mode. */
+  --tint: #e6d5b8;
+  --tint-ink: #2b2117;
+  --tint-ring: rgba(255, 255, 255, 0.7);
+  --tint-drop: 0 8px 18px -8px rgba(80, 60, 30, 0.4);
 
   --shadow: var(--glass-shadow);
   --shadow-lift: 0 4px 10px rgba(20, 20, 20, 0.08), 0 16px 36px rgba(20, 20, 20, 0.12);
@@ -97,11 +99,12 @@
   --glass-shadow: 0 18px 40px -14px rgba(4, 6, 20, 0.55);
   --glass-solid: rgba(24, 26, 34, 0.95);
   --wall-filter: blur(40px) brightness(0.42) saturate(1.25);
+  --wall-tone: brightness(0.42) saturate(1.25);
   --veil: linear-gradient(to bottom, rgba(14, 15, 19, 0.4), rgba(14, 15, 19, 0.15) 45%, rgba(14, 15, 19, 0.6));
   --wall-empty: radial-gradient(circle at 70% 30%, #17414a, #0e0f13 65%);
-  --tint: #1e4f58;
-  --tint-ink: #ffffff;
-  --tint-ring: rgba(255, 255, 255, 0.35);
+  --tint: #5c4230;
+  --tint-ink: #fff4e8;
+  --tint-ring: rgba(255, 255, 255, 0.18);
   --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
   --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.45);
   --glow-saf: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
@@ -139,11 +142,12 @@
     --glass-shadow: 0 18px 40px -14px rgba(4, 6, 20, 0.55);
     --glass-solid: rgba(24, 26, 34, 0.95);
     --wall-filter: blur(40px) brightness(0.42) saturate(1.25);
+    --wall-tone: brightness(0.42) saturate(1.25);
     --veil: linear-gradient(to bottom, rgba(14, 15, 19, 0.4), rgba(14, 15, 19, 0.15) 45%, rgba(14, 15, 19, 0.6));
     --wall-empty: radial-gradient(circle at 70% 30%, #17414a, #0e0f13 65%);
-    --tint: #1e4f58;
-    --tint-ink: #ffffff;
-    --tint-ring: rgba(255, 255, 255, 0.35);
+    --tint: #5c4230;
+    --tint-ink: #fff4e8;
+    --tint-ring: rgba(255, 255, 255, 0.18);
     --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
     --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.45);
     --glow-saf: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
@@ -168,6 +172,52 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+/* Thin, quiet scrollbars: a rounded thumb, no arrow buttons, no grey
+   trough. They only matter with a mouse; phones overlay their own. Chrome
+   and Safari get the drawn one below. The standard properties are for
+   Firefox only, because once they're set, Chrome ignores the drawn one and
+   on Windows keeps the arrow buttons. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--txt) 26%, transparent) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--txt) 42%, transparent);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--txt) 28%, transparent) transparent;
+  }
+}
+
+/* On a touch screen every text field is at least 16px: iPhones zoom the
+   whole page in on a smaller one as soon as it gets focus, which shifted the
+   dish picker half off the screen. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
 }
 
 button {
@@ -280,6 +330,10 @@ body {
   filter: var(--wall-filter);
 }
 
+.wall__img--soft {
+  filter: var(--wall-tone);
+}
+
 .wall__mosaic {
   position: absolute;
   inset: -80px;
@@ -302,6 +356,20 @@ body {
   background: var(--wall-empty);
 }
 
+/* Glass that only ever sits on the wallpaper keeps the colour lift but not
+   the blur: the wallpaper is already a blur, so blurring it again looked the
+   same, and it had to be redone on every frame while the wallpaper faded
+   from one dish to the next. Glass over sharp things (the dish photo, the
+   library list under the nav) keeps its full blur. */
+.day-strip,
+.segmented,
+.topbar .btn--glass,
+.day-actions .btn--glass,
+.reel__band {
+  -webkit-backdrop-filter: saturate(170%);
+  backdrop-filter: saturate(170%);
+}
+
 .wall__veil {
   position: absolute;
   inset: 0;
@@ -321,17 +389,7 @@ body {
 
 /* ---- App shell ------------------------------------------------------------- */
 
-/* Registered as colours so they can transition: a plain custom property
-   swaps in one step. The roulette buttons' tint glides with the wallpaper
-   this way; the status bar (--bar) glides in App.tsx. */
-@property --tint {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #bfe9ef;
-}
-
 .app {
-  transition: --tint 0.6s ease;
   position: relative;
   z-index: 1;
   display: flex;
@@ -455,9 +513,6 @@ body {
   .tab-panel,
   .wall__layer {
     animation: none;
-  }
-  .app {
-    transition: none;
   }
 }
 
@@ -1158,6 +1213,15 @@ body {
 /* Dealing between days (see WeekScreen): toward a later day the new card
    comes in from the left, where the next day was peeking, and the old one
    leaves to the right; toward an earlier day, the other way round. */
+.day-card--in-next,
+.day-card--in-prev,
+.day-card--out-next,
+.day-card--out-prev {
+  /* Its own layer for the length of the deal, so the slide is only moved,
+     never repainted. */
+  will-change: transform, opacity;
+}
+
 .day-card--in-next {
   animation: deal-in-next 0.45s var(--ease-out);
 }

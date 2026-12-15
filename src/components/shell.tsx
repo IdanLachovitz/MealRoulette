@@ -71,7 +71,7 @@ export function Wallpaper({ urls }: { urls: string[] }) {
         {urls.length === 0 ? (
           <div className="wall__empty" />
         ) : urls.length === 1 ? (
-          <img className="wall__img" src={urls[0]} alt="" />
+          <WallPhoto url={urls[0]} />
         ) : (
           <div className="wall__mosaic">
             {urls.slice(0, 6).map((u, i) => (
@@ -86,8 +86,9 @@ export function Wallpaper({ urls }: { urls: string[] }) {
 }
 
 /**
- * The wallpaper photo's average colour, for two things drawn to match it: the
- * roulette buttons (see tintFor) and the phone's status bar (see barColorFor).
+ * The wallpaper photo's average colour, for the phone's status bar to match
+ * (see barColorFor). The roulette buttons used to take it too; they're a fixed
+ * beige or brown now, by request.
  * The photo is shrunk to 8x8 pixels and averaged, which is close to what the
  * 40px blur on screen shows anyway.
  *
@@ -157,33 +158,6 @@ function average(px: Uint8ClampedArray): Rgb {
 }
 
 /**
- * The roulette buttons' colour: the photo's hue at a fixed lightness, pale in
- * light mode and deep in dark mode, so the dark or white icon and label on top
- * always stay readable.
- */
-export function tintFor([r255, g255, b255]: Rgb, dark: boolean): string {
-  const r = r255 / 255
-  const g = g255 / 255
-  const b = b255 / 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const d = max - min
-  const l = (max + min) / 2
-  let h = 0
-  let s = 0
-  if (d) {
-    s = d / (1 - Math.abs(2 * l - 1))
-    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-    h *= 60
-    if (h < 0) h += 360
-  }
-  // A grey photo would give a grey button; a little colour is kept even then,
-  // and a loud one is calmed down.
-  s = Math.min(0.7, Math.max(0.3, s * 1.4))
-  return `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${dark ? 34 : 74}%)`
-}
-
-/**
  * The colour at the very top of the screen, for the phone's status bar to
  * blend into: the photo as the wallpaper dims or brightens it (--wall-filter's
  * brightness), under the top of the veil (--veil's first stop). Keep these
@@ -240,4 +214,78 @@ export function useGlidingColor(target: string, ms = 600): string {
 function hexToRgb(hex: string): Rgb | null {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
   return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null
+}
+
+/**
+ * One wallpaper photo, blurred ahead of time. The live CSS blur (40px over a
+ * screen-sized picture) had to be redrawn on every frame of the fade between
+ * two wallpapers, which is what made switching days and the end of a spin
+ * stutter on phones. Instead the photo is drawn once into a 48px-wide canvas,
+ * softened there, and shown stretched to the screen: stretching a picture
+ * that small is itself a smooth blur, and it costs nothing to fade. Only the
+ * cheap colour part of the look (--wall-tone) stays in CSS.
+ *
+ * A photo whose pixels can't be read (another site without CORS headers)
+ * keeps the old live blur.
+ */
+function WallPhoto({ url }: { url: string }) {
+  const soft = useSoftenedPhoto(url)
+  if (soft === undefined) return null
+  return soft ? (
+    <img className="wall__img wall__img--soft" src={soft} alt="" />
+  ) : (
+    <img className="wall__img" src={url} alt="" />
+  )
+}
+
+const softCache = new Map<string, string | null>()
+
+/** A tiny pre-blurred copy of the photo, null if it can't be made, undefined while it's being made. */
+function useSoftenedPhoto(url: string): string | null | undefined {
+  const [soft, setSoft] = useState<string | null | undefined>(() => softCache.get(url))
+
+  useEffect(() => {
+    if (softCache.has(url)) {
+      setSoft(softCache.get(url))
+      return
+    }
+    setSoft(undefined)
+    let cancelled = false
+    const done = (result: string | null) => {
+      softCache.set(url, result)
+      if (!cancelled) setSoft(result)
+    }
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const w = 48
+        const h = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w))
+        // Two steps down, so even without canvas filters (older Safari) the
+        // result is soft rather than blocky.
+        const small = document.createElement('canvas')
+        small.width = 16
+        small.height = Math.max(1, Math.round(h / 3))
+        small.getContext('2d')!.drawImage(img, 0, 0, small.width, small.height)
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')!
+        ctx.imageSmoothingQuality = 'high'
+        if ('filter' in ctx) ctx.filter = 'blur(1.5px)'
+        ctx.drawImage(small, 0, 0, w, h)
+        canvas.toBlob((blob) => done(blob ? URL.createObjectURL(blob) : null), 'image/png')
+      } catch {
+        // A tainted canvas (no CORS) throws here.
+        done(null)
+      }
+    }
+    img.onerror = () => done(null)
+    img.src = url
+    return () => {
+      cancelled = true
+    }
+  }, [url])
+
+  return soft
 }
