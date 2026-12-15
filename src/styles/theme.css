@@ -1825,7 +1825,39 @@ body {
   }
 }
 
+/* The 3D plate (components/Plate3D.tsx): a WebGL canvas, with the meal's
+   picture laid over its well. As tall as the flat plate, so nothing below
+   moves when it takes over; wider, since it's seen at an angle. */
+.plate3d {
+  position: relative;
+  width: min(84vw, clamp(200px, calc(100dvh - 450px), 320px));
+  aspect-ratio: 1 / 0.84;
+  margin: 0 auto;
+}
+
+.plate3d__photo,
+.plate3d__waiting {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.plate3d__photo {
+  object-fit: cover;
+  /* A thin shade where the picture meets the glaze, as food sitting in the
+     well rather than a sticker on top. */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), inset 0 2px 6px rgba(0, 0, 0, 0.18);
+  animation: plate-photo-in 0.5s var(--ease-em);
+}
+
+.plate3d__waiting {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--plate-speck) 16%, transparent), transparent);
+  animation: plate-waiting 1.4s ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .plate3d__photo,
+  .plate3d__waiting,
   .plate__dish--spin,
   .plate__tilt--spin,
   .plate__shadow--spin,

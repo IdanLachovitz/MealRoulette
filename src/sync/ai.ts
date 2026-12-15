@@ -115,6 +115,44 @@ function loadImage(url: string, timeoutMs: number): Promise<boolean> {
 }
 
 /**
+ * Pollinations' free tier draws one picture every 45 seconds per network.
+ * Ask sooner and it still answers with a picture, of a bee saying "Free
+ * limit reached", at the requested size and with no way for the page to
+ * tell (the response can't be read from a web page). So the phone keeps to
+ * the limit itself: the time of its last request is kept here, shared by
+ * every tab.
+ */
+const PHONE_GAP_MS = 46_000
+const PHONE_LAST_KEY = 'pollinations-last-request'
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      resolve()
+    })
+  })
+
+/** The first answer that isn't null, or null once every one of them is. */
+function firstNonNull<T>(tries: Promise<T | null>[]): Promise<T | null> {
+  return new Promise((resolve) => {
+    let left = tries.length
+    for (const t of tries) {
+      void t.then(
+        (v) => {
+          if (v !== null) resolve(v)
+          else if (--left === 0) resolve(null)
+        },
+        () => {
+          if (--left === 0) resolve(null)
+        },
+      )
+    }
+  })
+}
+
+/**
  * The roulette's quick meal picture, in a few seconds instead of up to two
  * minutes. The server only writes the English prompt (about a second); the
  * picture itself is loaded by the phone straight from Pollinations, as an
@@ -127,29 +165,58 @@ function loadImage(url: string, timeoutMs: number): Promise<boolean> {
  * address is stable (same prompt and seed, same picture, cached on their
  * side), so it can be kept and shown again later.
  *
- * Falls back to the server rendering the whole picture, and a server that
- * predates `prompt_only` answers with a whole picture anyway.
+ * When the phone asked less than 45 seconds ago (a quick re-spin), the
+ * server renders it from its own network meanwhile, and the phone asks as
+ * soon as its turn comes; whichever comes first is used. `signal` is
+ * aborted when the meal is swapped away, so a request nobody waits for
+ * doesn't use up the phone's turn. A server that predates `prompt_only`
+ * answers with a whole picture, which is used as is.
  */
-export async function quickMealPicture(name: string, ingredients: string[]): Promise<string | null> {
+export async function quickMealPicture(
+  name: string,
+  ingredients: string[],
+  signal?: AbortSignal,
+): Promise<string | null> {
   if (!isSyncConfigured) return null
   const client = await getSupabase()
   if (!client) return null
 
+  let prompt: string | null = null
   try {
     const { data, error } = await client.functions.invoke('generate-dish-image', {
       body: { name, ingredients, prompt_only: true, square: true },
     })
     if (!error && typeof data?.image_data_url === 'string') return data.image_data_url
-    if (!error && typeof data?.prompt === 'string') {
-      const url =
-        `https://image.pollinations.ai/prompt/${encodeURIComponent(data.prompt)}` +
-        `?width=512&height=512&seed=${seedFor(name)}&nologo=true`
-      if (await loadImage(url, 45_000)) return url
-    }
+    if (!error && typeof data?.prompt === 'string') prompt = data.prompt
   } catch {
-    // Falls through to the server rendering it.
+    // The server renders it instead, below.
   }
-  return generateDishImageWithAi(name, ingredients, { square: true })
+  if (signal?.aborted) return null
+  if (!prompt) return generateDishImageWithAi(name, ingredients, { square: true })
+
+  // It's shown inside the plate's well, so its own plate or bowl would
+  // read as a plate inside a plate: the food fills the frame instead.
+  const full = `${prompt} Overhead close-up, the food fills the whole frame edge to edge, no plate, bowl or table visible.`
+  const url =
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}` +
+    `?width=512&height=512&seed=${seedFor(name)}&nologo=true`
+  const fromPhone = async () => {
+    const wait = Number(localStorage.getItem(PHONE_LAST_KEY) ?? 0) + PHONE_GAP_MS - Date.now()
+    if (wait > 0) await sleep(wait, signal)
+    // Another spin may have taken the turn meanwhile.
+    if (signal?.aborted || Number(localStorage.getItem(PHONE_LAST_KEY) ?? 0) + PHONE_GAP_MS > Date.now()) {
+      return null
+    }
+    localStorage.setItem(PHONE_LAST_KEY, String(Date.now()))
+    return (await loadImage(url, 45_000)) ? url : null
+  }
+  const phoneFree = Number(localStorage.getItem(PHONE_LAST_KEY) ?? 0) + PHONE_GAP_MS <= Date.now()
+  if (phoneFree) {
+    const got = await fromPhone()
+    if (got || signal?.aborted) return got
+    return generateDishImageWithAi(name, ingredients, { square: true })
+  }
+  return firstNonNull([fromPhone(), generateDishImageWithAi(name, ingredients, { square: true })])
 }
 
 export interface CandidateDish {
