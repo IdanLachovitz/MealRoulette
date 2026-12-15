@@ -10,7 +10,7 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
-import { ShellContext, Wallpaper, barColorFor, tintFor, useImageSample } from './components/shell'
+import { ShellContext, Wallpaper, barColorFor, tintFor, useGlidingColor, useImageSample } from './components/shell'
 import { dayName } from './engine/dates'
 import { usePushSchedule } from './sync/push'
 
@@ -53,7 +53,7 @@ function Shell() {
   // the screen reads as one picture up to the very edge instead of having a
   // solid strip across the top. Both theme-color tags get it (see index.html
   // for why there are two).
-  const barColor = barColorFor(sample, dark)
+  const barColor = useGlidingColor(barColorFor(sample, dark))
   useEffect(() => {
     for (const id of ['theme-color-light', 'theme-color-dark']) {
       document.getElementById(id)?.setAttribute('content', barColor)

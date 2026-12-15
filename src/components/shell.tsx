@@ -13,7 +13,7 @@
  * as React nodes in state would re-render the shell with a new node on every
  * screen render, and loop.
  */
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -197,4 +197,47 @@ export function barColorFor(sample: Rgb | null, dark: boolean): string {
   const photo = sample ? (sample.map((c) => Math.min(255, c * brightness)) as Rgb) : empty
   const mix = photo.map((c, i) => Math.round(veil[i] * alpha + c * (1 - alpha)))
   return `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * A hex colour that glides to each new value over `ms` instead of jumping,
+ * for the status bar: the browser repaints it from the theme-color tag on
+ * every change, so stepping the tag through the colours in between is what
+ * makes the bar fade along with the wallpaper. A change that comes mid-glide
+ * starts from wherever the colour is now. Reduced motion jumps straight there.
+ */
+export function useGlidingColor(target: string, ms = 600): string {
+  const [shown, setShown] = useState(target)
+  const current = useRef(target)
+
+  useEffect(() => {
+    const from = hexToRgb(current.current)
+    const to = hexToRgb(target)
+    if (!from || !to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      current.current = target
+      setShown(target)
+      return
+    }
+    const start = performance.now()
+    let frame = 0
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms)
+      // Ease out, like the wallpaper's own fade.
+      const e = 1 - Math.pow(1 - t, 3)
+      const mix = from.map((c, i) => Math.round(c + (to[i] - c) * e))
+      const hex = `#${mix.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+      current.current = hex
+      setShown(hex)
+      if (t < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [target, ms])
+
+  return shown
+}
+
+function hexToRgb(hex: string): Rgb | null {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null
 }
