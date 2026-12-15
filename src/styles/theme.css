@@ -481,6 +481,18 @@ body {
   display: flex;
   flex-direction: column;
   padding: 16px 16px calc(84px + var(--dock-gap));
+  /* What scrolls up under the header fades out over the top 16px (the
+     padding, so nothing is faded at rest) instead of ending in a hard,
+     cut-off edge. The mask is on the scroller's box, so the fade stays put
+     while the content moves through it. Sheets, modals and the toast are
+     portaled outside .app__main, so the mask never touches them. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px);
+}
+
+/* No bottom bar on the settings screen, so no room kept for it. */
+.app__main--no-nav {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
 
 /* Switching tabs remounts the panel (see App.tsx); this is its entrance.
@@ -597,6 +609,16 @@ body {
   z-index: 30;
   display: flex;
   justify-content: center;
+  transition:
+    transform 0.32s var(--ease-em, cubic-bezier(0.2, 0, 0, 1)),
+    opacity 0.24s ease;
+}
+
+/* The settings screen has no bottom bar: it slides down out of sight. */
+.nav-dock--away {
+  transform: translateY(calc(100% + var(--dock-gap) + 12px));
+  opacity: 0;
+  pointer-events: none;
 }
 
 .nav {
