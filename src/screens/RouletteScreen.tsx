@@ -947,7 +947,7 @@ function ComboMode({
  * One part of the meal on the plate. Tapping it re-draws just that part.
  *
  * The draw itself has already happened (the winner is in `winner` by the time
- * spinKey changes). While it "rolls", the name is hidden and the plate does
+ * spinKey changes). While it "rolls", its text is hidden and the plate does
  * the moving: the whole dish turns on a full spin, and a single swapped part
  * pulses where it sits. The new name pops in when it lands.
  */
@@ -998,10 +998,15 @@ function PlatePart({
       onClick={onSpin}
     >
       <span className="plate__pulse" aria-hidden="true" />
+      {/* Just text on the food, no box and no "?" before the first draw.
+          While the plate turns all of it fades away, and it comes back,
+          with the new name, once the plate stops. */}
       <span className="plate__label">{label}</span>
-      <span key={rolling ? 'rolling' : (winner ?? '')} className={`plate__name${winner ? '' : ' plate__name--empty'}`}>
-        {rolling ? '' : (winner ?? '?')}
-      </span>
+      {winner && !rolling && (
+        <span key={winner} className="plate__name">
+          {winner}
+        </span>
+      )}
     </button>
   )
 }

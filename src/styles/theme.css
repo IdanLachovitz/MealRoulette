@@ -63,7 +63,6 @@
   --plate-edge: #c2b5a1;
   --plate-light: rgba(255, 255, 255, 0.55);
   --plate-shade: rgba(70, 48, 26, 0.16);
-  --plate-tag: rgba(253, 251, 247, 0.86);
 
   --shadow: var(--glass-shadow);
   --shadow-lift: 0 4px 10px rgba(20, 20, 20, 0.08), 0 16px 36px rgba(20, 20, 20, 0.12);
@@ -131,7 +130,6 @@
   --plate-edge: #141210;
   --plate-light: rgba(255, 255, 255, 0.2);
   --plate-shade: rgba(0, 0, 0, 0.3);
-  --plate-tag: rgba(32, 28, 24, 0.8);
   --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.45);
   --glow-saf: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
   --pill-glow: rgba(0, 0, 0, 0.5);
@@ -184,7 +182,6 @@
     --plate-edge: #141210;
     --plate-light: rgba(255, 255, 255, 0.2);
     --plate-shade: rgba(0, 0, 0, 0.3);
-    --plate-tag: rgba(32, 28, 24, 0.8);
     --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.45);
     --glow-saf: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
     --pill-glow: rgba(0, 0, 0, 0.5);
@@ -1756,14 +1753,17 @@ body {
 .plate__part {
   position: absolute;
   transform: translate(-50%, -50%);
-  max-width: 42%;
+  width: 40%;
   min-height: 44px;
-  padding: 3px 10px;
+  padding: 4px;
   border: 0;
   border-radius: 16px;
-  /* A small frosted tag, so the name reads on any food colour. */
-  background: var(--plate-tag);
-  box-shadow: 0 2px 8px rgba(40, 26, 12, 0.18);
+  background: transparent;
+  /* Plain text on the food, no box (by request): a soft halo in the plate's
+     own colour keeps it readable on any food colour. */
+  text-shadow:
+    0 0 6px var(--plate-china),
+    0 0 2px var(--plate-china);
   color: inherit;
   font: inherit;
   display: flex;
@@ -1791,8 +1791,10 @@ body {
 
 .plate__label {
   position: relative;
-  font-size: 11px;
-  color: var(--mut);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--txt);
+  transition: opacity 0.2s ease;
 }
 
 .plate__name {
@@ -1809,8 +1811,9 @@ body {
   animation: plate-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 
-.plate__name--empty {
-  color: var(--mut);
+/* During a spin the text fades away; the name pops back in on landing. */
+.plate__part--rolling .plate__label {
+  opacity: 0;
 }
 
 @keyframes plate-pop {
