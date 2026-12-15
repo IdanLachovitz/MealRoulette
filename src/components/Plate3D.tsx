@@ -204,6 +204,10 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     // PCF's edge stayed hard and read as a second plate beside the first.
     renderer.shadowMap.type = THREE.VSMShadowMap
     renderer.domElement.style.display = 'block'
+    // Faded in once the first frame is drawn (see draw), so the plate never
+    // shows half set up.
+    renderer.domElement.style.opacity = '0'
+    renderer.domElement.style.transition = 'opacity 0.25s ease'
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
     host.prepend(renderer.domElement)
@@ -284,6 +288,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
         }
       }
       renderer.render(scene, camera)
+      renderer.domElement.style.opacity = '1'
     }
     const requestDraw = () => {
       if (!frame) frame = requestAnimationFrame(draw)

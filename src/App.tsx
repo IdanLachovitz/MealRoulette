@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { AppProvider, useApp, useSyncStatus } from './state'
 import { WeekScreen } from './screens/WeekScreen'
-import { RouletteScreen } from './screens/RouletteScreen'
+import { loadPlate3D, RouletteScreen } from './screens/RouletteScreen'
 import { LibraryScreen } from './screens/LibraryScreen'
 import { FridgeScreen } from './screens/FridgeScreen'
 import { ShoppingScreen } from './screens/ShoppingScreen'
@@ -47,6 +47,12 @@ function Shell() {
   // Every dish photo loads in the background on open, so the library never
   // shows empty frames on its first scroll.
   usePreloadDishPhotos(household?.id)
+  // The roulette's 3D plate (Three.js, in its own file), fetched once the
+  // app has settled, so the flat plate never shows first.
+  useEffect(() => {
+    const id = setTimeout(() => void loadPlate3D(), 2500)
+    return () => clearTimeout(id)
+  }, [])
   const sync = useSyncStatus()
 
   // The photo behind everything, set by whichever screen is showing (see
