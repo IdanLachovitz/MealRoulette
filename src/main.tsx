@@ -6,6 +6,11 @@ import { installViewportHeal } from './viewportHeal'
 
 installViewportHeal()
 
+// iPhones only apply :active styles (a button dimming under the finger, the
+// instant press feedback all over theme.css) on pages that listen for
+// touches at all. An empty listener is enough to switch that on.
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

@@ -38,6 +38,21 @@ export function dishPhotoUrl(dish: PhotoDish, settings: Pick<HouseholdSettings, 
   return dish.image_url
 }
 
+/**
+ * The small (300px) copy of a bundled photo, for places that show a dish at
+ * thumbnail size: the library list and the roulette reel. The bundled photos
+ * are 800x600, and an <img> is decoded at its full size whatever size it's
+ * drawn at, so a library of ~75 rows held ~75 full-size bitmaps in memory
+ * while scrolling, which is a lot of what made the list stutter on iPhones.
+ * The copies live in a thumbs/ folder beside each photo (made with
+ * `sips -Z 300`; a new bundled photo needs its copy too). AI, uploaded and
+ * online photos have no copy and are returned unchanged.
+ */
+export function thumbUrl(url: string | null): string | null {
+  if (!url || /^(https?:|data:|blob:)/.test(url)) return url
+  return url.replace(/(^|\/)(dish-photos(?:-real)?)\/([^/]+\.jpg)$/, '$1$2/thumbs/$3')
+}
+
 /** "CC BY 2.0", "CC0", "Public domain" — how the license reads in a credit line. */
 export function licenseLabel(photo: PhotoCredit): string {
   if (photo.license === 'pdm') return 'Public domain'

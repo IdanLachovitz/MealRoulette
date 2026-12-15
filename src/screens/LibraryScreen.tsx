@@ -11,7 +11,7 @@ import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
-import { dishPhotoUrl, licenseLabel, realPhotoOf } from '../db/photos'
+import { dishPhotoUrl, licenseLabel, realPhotoOf, thumbUrl } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
 import { fileToCompressedDataUrl } from '../engine/image'
 import { generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
@@ -66,7 +66,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
     () =>
       [...(dishes ?? [])]
         .sort((a, b) => a.name.localeCompare(b.name, 'he'))
-        .map((d) => dishPhotoUrl(d, settings))
+        .map((d) => thumbUrl(dishPhotoUrl(d, settings)))
         .filter((u): u is string => !!u)
         .slice(0, 6),
     [dishes, settings],
@@ -78,9 +78,9 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   return (
     <div className="library">
       <HeaderActions>
-        {/* Icon only, the same size as the theme and settings buttons next
-            to it: with a text label the three buttons were wider than the
-            room beside the title on a phone, and "המאגר" slid underneath. */}
+        {/* A round "+" like the other header buttons. With its label ("מנה
+            חדשה") it was wider than the room beside the title and sat on
+            top of it. */}
         <button
           type="button"
           className="btn btn--primary btn--icon"
@@ -164,14 +164,15 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
               <li key={item.id}>
                 <button
                   type="button"
-                  className={`dish-row glass${dish ? '' : ' dish-row--plain'}${item.is_active && !item.is_excluded ? '' : ' dish-row--off'}`}
+                  className={`dish-row${dish ? '' : ' dish-row--plain'}${item.is_active && !item.is_excluded ? '' : ' dish-row--off'}`}
                   onClick={() => (dish ? setEditingDish(dish) : setEditingComponent(item as Component))}
                 >
                   {dish && (
                     <DishPicture
                       className="dish-row__img"
                       name={dish.name}
-                      imageUrl={dishPhotoUrl(dish, settings)}
+                      imageUrl={thumbUrl(dishPhotoUrl(dish, settings))}
+                      lazy
                     />
                   )}
                   <span className="dish-row__body">
