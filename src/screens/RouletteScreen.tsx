@@ -782,7 +782,18 @@ function ComboMode({
   // the rest share the left. With one part it fills the plate.
   const n = activeRings.length
   const spans: [number, number][] = n === 3 ? [[0, 50], [50, 75], [75, 100]] : n === 2 ? [[0, 50], [50, 100]] : [[0, 100]]
-  const spots: [number, number][] = n === 3 ? [[70, 50], [31, 68], [31, 32]] : n === 2 ? [[70, 50], [30, 50]] : [[50, 50]]
+  // Each part's text sits at the centre of mass of its own portion, and is
+  // only as wide as fits inside it, so a long name wraps (and is cut after
+  // two lines) instead of running off the food onto the rim. The food is a
+  // circle of radius 35 (it's inset 15% in a 100-wide plate); the centre of
+  // a half or a quarter of a circle is 4r/3π ≈ 0.42r from the middle.
+  const c = 35 * 0.4244
+  // The two quarters are short, so their texts sit a little further out
+  // than the centre of mass, and their names get one line each (cut with
+  // "…"; the full meal is written out under the plate anyway).
+  const spots: [number, number][] =
+    n === 3 ? [[50 + c, 50], [50 - 17, 50 + 16], [50 - 17, 50 - 16]] : n === 2 ? [[50 + c, 50], [50 - c, 50]] : [[50, 50]]
+  const widths = n === 3 ? [30, 30, 30] : n === 2 ? [30, 30] : [56]
   // The portions touch, with no line between them (by request).
   const food = `conic-gradient(${activeRings
     .map((t, i) => `var(--plate-${t}) ${spans[i][0]}% ${spans[i][1]}%`)
@@ -841,6 +852,8 @@ function ComboMode({
             spinKey={spinKeys[type]}
             durationMs={spinMs}
             spot={spots[i]}
+            width={widths[i]}
+            oneLine={n === 3 && i > 0}
             disabled={spinning}
             onSpin={() => onSpinRing(type)}
           />
@@ -957,6 +970,8 @@ function PlatePart({
   spinKey,
   durationMs,
   spot,
+  width,
+  oneLine,
   disabled,
   onSpin,
 }: {
@@ -965,6 +980,10 @@ function PlatePart({
   spinKey: number
   durationMs: number
   spot: [number, number]
+  /** As a percentage of the plate's width. */
+  width: number
+  /** A quarter of the plate: room for one line of name only. */
+  oneLine: boolean
   disabled: boolean
   onSpin: () => void
 }) {
@@ -991,8 +1010,8 @@ function PlatePart({
   return (
     <button
       type="button"
-      className={`plate__part${rolling ? ' plate__part--rolling' : ''}`}
-      style={{ left: `${spot[0]}%`, top: `${top}%` }}
+      className={`plate__part${rolling ? ' plate__part--rolling' : ''}${oneLine ? ' plate__part--one-line' : ''}`}
+      style={{ left: `${spot[0]}%`, top: `${top}%`, width: `${width}%` }}
       disabled={disabled}
       aria-label={winner ? `${label}: ${winner}. להחליף רק את ה${label}` : `להגריל ${label}`}
       onClick={onSpin}

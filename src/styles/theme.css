@@ -1753,9 +1753,10 @@ body {
 .plate__part {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 40%;
+  /* The width comes from RouletteScreen.tsx: what fits inside the part's
+     own portion of the food. */
   min-height: 44px;
-  padding: 4px;
+  padding: 2px;
   border: 0;
   border-radius: 16px;
   background: transparent;
@@ -1800,15 +1801,28 @@ body {
 .plate__name {
   position: relative;
   min-height: 1.2em;
-  font-size: clamp(14px, 4vw, 16px);
+  max-width: 100%;
+  font-size: clamp(13px, 3.6vw, 15px);
   font-weight: 500;
   line-height: 1.2;
   text-align: center;
+  /* A single long word breaks rather than spilling over the portion. */
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   animation: plate-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.plate__part--one-line {
+  min-height: 40px;
+}
+
+.plate__part--one-line .plate__name {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* During a spin the text fades away; the name pops back in on landing. */
