@@ -267,8 +267,14 @@ export function Sheet({
       return sheet.scrollTop <= 0
     }
 
+    // The pinned header (grip and title) closes the sheet from anywhere:
+    // with the content scrolled far down, pulling the header moves the
+    // whole sheet, so a long form doesn't have to be scrolled back up first.
+    const onHead = (target: EventTarget | null) =>
+      target instanceof Node && !!sheet.querySelector('.sheet__head')?.contains(target)
+
     const onStart = (e: TouchEvent) => {
-      tracking = e.touches.length === 1 && atTop(e.target)
+      tracking = e.touches.length === 1 && (onHead(e.target) || atTop(e.target))
       dragging = false
       if (tracking) startY = e.touches[0].clientY
     }
@@ -384,28 +390,30 @@ export function Sheet({
         aria-label={title}
         tabIndex={-1}
       >
-        <div
-          className="sheet__grip-area"
-          onPointerDown={onGripDown}
-          onPointerMove={onGripMove}
-          onPointerUp={onGripUp}
-          onPointerCancel={onGripUp}
-        >
-          <div className="sheet__grip" />
-        </div>
-        <div className="row row--between" style={{ marginBottom: 12 }}>
-          <div className="row" style={{ gap: 8, minWidth: 0 }}>
-            {/* RTL: "back" points right, toward where the flow started. */}
-            {onBack && (
-              <button className="btn btn--ghost btn--icon btn--sm" onClick={onBack} aria-label="חזרה">
-                →
-              </button>
-            )}
-            <h2 className="sheet__title">{title}</h2>
+        <div className="sheet__head">
+          <div
+            className="sheet__grip-area"
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+          >
+            <div className="sheet__grip" />
           </div>
-          <button className="btn btn--ghost btn--icon btn--sm" onClick={close} aria-label="סגירה">
-            ✕
-          </button>
+          <div className="row row--between" style={{ paddingBottom: 12 }}>
+            <div className="row" style={{ gap: 8, minWidth: 0 }}>
+              {/* RTL: "back" points right, toward where the flow started. */}
+              {onBack && (
+                <button className="btn btn--ghost btn--icon btn--sm" onClick={onBack} aria-label="חזרה">
+                  →
+                </button>
+              )}
+              <h2 className="sheet__title">{title}</h2>
+            </div>
+            <button className="btn btn--ghost btn--icon btn--sm" onClick={close} aria-label="סגירה">
+              ✕
+            </button>
+          </div>
         </div>
         {children}
       </div>

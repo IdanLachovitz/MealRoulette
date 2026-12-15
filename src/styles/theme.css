@@ -928,6 +928,70 @@ body {
   transform: scale(0.95);
 }
 
+.chip--sm {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* ---- Ingredients editor (IngredientsEditor) -------------------------------- */
+.ing-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  font-size: 19px;
+}
+
+.ing-count {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--saf);
+  color: var(--saf-ink);
+  font-family: var(--font-label);
+  font-size: 12px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.ing-summary {
+  margin: 6px 0 2px;
+  padding: 0 18px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.ing {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  margin-top: 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--txt) 5%, transparent);
+  border: 1px solid var(--line);
+}
+
+.ing__fields {
+  display: grid;
+  grid-template-columns: 0.8fr 1fr 1.3fr;
+  gap: 6px;
+}
+
+.ing__field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ing__field .field__input,
+.ing__field .field__select {
+  width: 100%;
+  min-width: 0;
+}
+
 .chip:disabled {
   opacity: 0.45;
 }
@@ -2498,6 +2562,22 @@ body {
    it — a real thumb needs more than 4px of height to reliably grab. touch-
    action: none stops the browser's own scroll/pull-to-refresh gesture from
    competing with the drag on touch devices. */
+/* The grip and the title row stay pinned to the top of the sheet while its
+   content scrolls, so it can be pulled down to close from anywhere, without
+   scrolling all the way back up first (see the Sheet component). The negative
+   margins cancel the sheet's own padding so the strip covers the content
+   scrolling under it edge to edge. touch-action: none makes a pull on it move
+   the sheet only, never scroll the content at the same time. */
+.sheet__head {
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  margin: -10px -18px 0;
+  padding: 10px 18px 0;
+  background: var(--bg);
+  touch-action: none;
+}
+
 .sheet__grip-area {
   padding: 6px 0 12px;
   touch-action: none;

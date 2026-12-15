@@ -239,6 +239,51 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   )
 }
 
+/**
+ * "Active" (a temporary off switch) and "don't suggest this" (excluded) used
+ * to be two switches side by side, and they did the same thing from where
+ * the user stands: either way the dish stops coming up. They're one switch
+ * now. Turning it off marks the item excluded, so it shows in Settings'
+ * excluded list and can be brought back from there; turning it on clears
+ * both flags, so an item switched off the old way comes back too.
+ */
+const offered = (item: { is_active: boolean; is_excluded: boolean }) => item.is_active && !item.is_excluded
+const offerPatch = (on: boolean) => (on ? { is_active: true, is_excluded: false } : { is_excluded: true })
+
+/**
+ * A number box that can be emptied while typing. Bound straight to the
+ * number, clearing it to type a new value snapped right back to the
+ * fallback (0 minutes, 1 diner) with the cursor stuck behind it. It keeps
+ * its own text instead, saves each valid number as it's typed, and only
+ * puts the last saved value back if it's left empty or invalid.
+ */
+function NumberInput({
+  value,
+  min,
+  onCommit,
+}: {
+  value: number
+  min: number
+  onCommit: (n: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+  return (
+    <input
+      className="field__input"
+      type="number"
+      inputMode="numeric"
+      min={min}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = Math.round(Number(e.target.value))
+        if (e.target.value.trim() !== '' && Number.isFinite(n) && n >= min) onCommit(n)
+      }}
+      onBlur={() => setText(String(value))}
+    />
+  )
+}
+
 function DishSheet({
   dish,
   householdId,
@@ -368,22 +413,17 @@ function DishSheet({
 
       <div className="row" style={{ gap: 10 }}>
         <Field label="זמן הכנה (דק׳)">
-          <input
-            className="field__input"
-            type="number"
-            inputMode="numeric"
+          <NumberInput
             value={draft.prep_time_minutes}
-            onChange={(e) => patch({ prep_time_minutes: Number(e.target.value) || 0 })}
+            min={0}
+            onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
           />
         </Field>
         <Field label="לכמה סועדים כתובה">
-          <input
-            className="field__input"
-            type="number"
-            inputMode="numeric"
-            min={1}
+          <NumberInput
             value={draft.base_servings}
-            onChange={(e) => patch({ base_servings: Math.max(1, Number(e.target.value) || 1) })}
+            min={1}
+            onCommit={(base_servings) => patch({ base_servings })}
           />
         </Field>
       </div>
@@ -435,7 +475,7 @@ function DishSheet({
         )}
       </div>
 
-      <Field label="תמונה (אופציונלי)" hint="תמונה אמיתית של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה/גלריה/קישור.">
+      <Field label="תמונה (אופציונלי)" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
         <div className="row" style={{ gap: 8 }}>
           <button
             type="button"
@@ -482,16 +522,6 @@ function DishSheet({
           style={{ display: 'none' }}
           onChange={(e) => void onPickPhoto(e)}
         />
-        <input
-          className="field__input"
-          type="url"
-          dir="ltr"
-          placeholder="או הדבק קישור לתמונה — https://…"
-          style={{ marginTop: 8 }}
-          value={draft.image_url?.startsWith('data:') ? '' : (draft.image_url ?? '')}
-          onChange={(e) => setDraft({ ...draft, image_url: e.target.value || null })}
-          onBlur={() => patch({ image_url: draft.image_url?.trim() || null })}
-        />
       </Field>
 
       <IngredientsEditor
@@ -522,29 +552,16 @@ function DishSheet({
         </button>
       </div>
 
-      <div className="card" style={{ marginTop: 14 }}>
-        <div className="row row--between" style={{ marginBottom: 10 }}>
-          <div>
-            <div style={{ fontSize: 14 }}>פעילה</div>
-            <div className="field__hint">כיבוי זמני, בלי למחוק.</div>
-          </div>
-          <Switch
-            checked={draft.is_active}
-            onChange={(v) => patch({ is_active: v })}
-            label="מנה פעילה"
-          />
+      <div className="card row row--between" style={{ marginTop: 14 }}>
+        <div>
+          <div style={{ fontSize: 14 }}>להציע לי את המנה</div>
+          <div className="field__hint">כבויה, היא נשארת במאגר ולא נכנסת לתכנון ולהגרלות.</div>
         </div>
-        <div className="row row--between">
-          <div>
-            <div style={{ fontSize: 14 }}>לא להציע לי את זה</div>
-            <div className="field__hint">נשארת במאגר, לא נכנסת להגרלות אף פעם.</div>
-          </div>
-          <Switch
-            checked={draft.is_excluded}
-            onChange={(v) => patch({ is_excluded: v })}
-            label="הדרה"
-          />
-        </div>
+        <Switch
+          checked={offered(draft)}
+          onChange={(v) => patch(offerPatch(v))}
+          label="להציע לי את המנה"
+        />
       </div>
 
       {confirmDelete ? (
@@ -633,22 +650,17 @@ function ComponentSheet({
 
       <div className="row" style={{ gap: 10 }}>
         <Field label="זמן הכנה (דק׳)">
-          <input
-            className="field__input"
-            type="number"
-            inputMode="numeric"
+          <NumberInput
             value={draft.prep_time_minutes}
-            onChange={(e) => patch({ prep_time_minutes: Number(e.target.value) || 0 })}
+            min={0}
+            onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
           />
         </Field>
         <Field label="לכמה סועדים">
-          <input
-            className="field__input"
-            type="number"
-            inputMode="numeric"
-            min={1}
+          <NumberInput
             value={draft.base_servings}
-            onChange={(e) => patch({ base_servings: Math.max(1, Number(e.target.value) || 1) })}
+            min={1}
+            onCommit={(base_servings) => patch({ base_servings })}
           />
         </Field>
       </div>
@@ -658,19 +670,16 @@ function ComponentSheet({
         onChange={(ingredients) => patch({ ingredients })}
       />
 
-      <div className="card" style={{ marginTop: 14 }}>
-        <div className="row row--between" style={{ marginBottom: 10 }}>
-          <span style={{ fontSize: 14 }}>פעיל</span>
-          <Switch checked={draft.is_active} onChange={(v) => patch({ is_active: v })} label="פעיל" />
+      <div className="card row row--between" style={{ marginTop: 14 }}>
+        <div>
+          <div style={{ fontSize: 14 }}>להציע לי את הרכיב</div>
+          <div className="field__hint">כבוי, הוא נשאר במאגר ולא עולה בהרכבת ארוחה.</div>
         </div>
-        <div className="row row--between">
-          <span style={{ fontSize: 14 }}>לא להציע לי את זה</span>
-          <Switch
-            checked={draft.is_excluded}
-            onChange={(v) => patch({ is_excluded: v })}
-            label="הדרה"
-          />
-        </div>
+        <Switch
+          checked={offered(draft)}
+          onChange={(v) => patch(offerPatch(v))}
+          label="להציע לי את הרכיב"
+        />
       </div>
 
       <button

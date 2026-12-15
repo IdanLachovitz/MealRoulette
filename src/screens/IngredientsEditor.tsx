@@ -1,13 +1,28 @@
 import { useState } from 'react'
 import { AISLES, UNITS } from '../types'
 import type { Aisle, Ingredient, Unit } from '../types'
+import { Icon } from '../components/Icon'
 
 /** A dish is built around one or two things — more than that and nothing is "main". */
 const MAX_MAINS = 2
 
+/** "500 גרם עוף", "2 בצל", "מלח" — how an ingredient reads in a recipe. */
+function describe(ing: Ingredient) {
+  const amount = [ing.quantity ?? '', ing.unit ?? ''].join(' ').trim()
+  return [amount, ing.name.trim() || 'מצרך בלי שם'].filter(Boolean).join(' ')
+}
+
 /**
  * Ingredients are optional everywhere — a dish with none still plans and still
  * appears on the shopping list, marked as having none (FR-1.2 acceptance).
+ *
+ * Each ingredient used to be a bare name box, three unlabelled dropdowns and
+ * two long checkbox sentences, so it wasn't clear which box was the amount
+ * and which the aisle, or what "main" and "fixed" meant. Now every ingredient
+ * is its own small card: the name with a remove button, then amount, unit and
+ * aisle each under its own label, then the two options as toggle chips, with
+ * one short line at the top explaining them. Closed, the card lists the
+ * ingredients the way a recipe does, so they can be read without opening it.
  */
 export function IngredientsEditor({
   ingredients,
@@ -35,108 +50,123 @@ export function IngredientsEditor({
     <div className="card" style={{ marginTop: 4 }}>
       <button
         className="row row--between"
-        style={{ width: '100%', minHeight: 40 }}
+        style={{ width: '100%', minHeight: 44 }}
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-        <span style={{ fontSize: 14 }}>
-          מצרכים {ingredients.length > 0 && `(${ingredients.length})`}
+        <span className="ing-title">
+          מצרכים
+          {ingredients.length > 0 && <span className="ing-count">{ingredients.length}</span>}
         </span>
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
       </button>
 
+      {!open && ingredients.length > 0 && (
+        <ul className="ing-summary">
+          {ingredients.map((ing, i) => (
+            <li key={i}>{describe(ing)}</li>
+          ))}
+        </ul>
+      )}
+
       {open && (
-        <div style={{ marginTop: 10 }}>
-          {ingredients.length === 0 && (
-            <p className="field__hint" style={{ marginTop: 0 }}>
-              בלי מצרכים המנה עדיין נכנסת לתכנון — היא פשוט לא תוסיף כלום לרשימת הקניות.
-            </p>
-          )}
+        <div style={{ marginTop: 8 }}>
+          <p className="field__hint" style={{ marginTop: 0 }}>
+            {ingredients.length === 0
+              ? 'בלי מצרכים המנה עדיין נכנסת לתכנון — היא פשוט לא תוסיף כלום לרשימת הקניות.'
+              : `"עיקרי" הוא מה שהמנה בנויה סביבו (עד ${MAX_MAINS}). "כמות קבועה" לא גדלה כשמבשלים ליותר סועדים, כמו מלח ושמן.`}
+          </p>
 
           {ingredients.map((ing, i) => (
-            <div
-              key={i}
-              style={{
-                borderTop: i === 0 ? 'none' : '1px solid var(--line)',
-                paddingTop: i === 0 ? 0 : 10,
-                marginTop: i === 0 ? 0 : 10,
-              }}
-            >
-              <input
-                className="field__input"
-                style={{ marginBottom: 6 }}
-                value={ing.name}
-                placeholder="שם המצרך"
-                onChange={(e) => update(i, { name: e.target.value })}
-              />
-              <div className="row" style={{ gap: 6, marginBottom: 6 }}>
+            <div key={i} className="ing">
+              <div className="row" style={{ gap: 6 }}>
                 <input
                   className="field__input"
-                  style={{ flex: 1 }}
-                  type="number"
-                  inputMode="decimal"
-                  placeholder="כמות"
-                  value={ing.quantity ?? ''}
-                  onChange={(e) =>
-                    update(i, { quantity: e.target.value ? Number(e.target.value) : null })
-                  }
+                  style={{ flex: 1, fontWeight: 600 }}
+                  value={ing.name}
+                  placeholder="שם המצרך, למשל עגבניות"
+                  aria-label="שם המצרך"
+                  onChange={(e) => update(i, { name: e.target.value })}
                 />
-                <select
-                  className="field__select"
-                  style={{ flex: 1 }}
-                  value={ing.unit ?? ''}
-                  onChange={(e) => update(i, { unit: (e.target.value || null) as Unit | null })}
-                >
-                  <option value="">יחידה</option>
-                  {UNITS.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="field__select"
-                  style={{ flex: 1 }}
-                  value={ing.aisle}
-                  onChange={(e) => update(i, { aisle: e.target.value as Aisle })}
-                >
-                  {AISLES.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <label className="field__hint" style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={!!ing.is_main}
-                  disabled={!ing.is_main && mainCount >= MAX_MAINS}
-                  onChange={(e) => update(i, { is_main: e.target.checked })}
-                />
-                מצרך עיקרי (עד {MAX_MAINS} למנה)
-              </label>
-              <div className="row row--between">
-                <label className="field__hint" style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={!ing.is_scalable}
-                    onChange={(e) => update(i, { is_scalable: !e.target.checked })}
-                  />
-                  כמות קבועה (מלח, שמן, תבלינים — לא מוכפל לפי סועדים)
-                </label>
                 <button
-                  className="btn btn--sm btn--danger"
+                  type="button"
+                  className="btn btn--ghost btn--icon btn--sm"
+                  aria-label={`הסרת ${ing.name || 'המצרך'}`}
                   onClick={() => onChange(ingredients.filter((_, x) => x !== i))}
                 >
-                  הסרה
+                  <Icon name="close" size={18} />
+                </button>
+              </div>
+
+              <div className="ing__fields">
+                <label className="ing__field">
+                  <span className="label">כמות</span>
+                  <input
+                    className="field__input"
+                    type="number"
+                    inputMode="decimal"
+                    placeholder="—"
+                    value={ing.quantity ?? ''}
+                    onChange={(e) =>
+                      update(i, { quantity: e.target.value ? Number(e.target.value) : null })
+                    }
+                  />
+                </label>
+                <label className="ing__field">
+                  <span className="label">יחידה</span>
+                  <select
+                    className="field__select"
+                    value={ing.unit ?? ''}
+                    onChange={(e) => update(i, { unit: (e.target.value || null) as Unit | null })}
+                  >
+                    <option value="">בלי</option>
+                    {UNITS.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="ing__field">
+                  <span className="label">מחלקה בסופר</span>
+                  <select
+                    className="field__select"
+                    value={ing.aisle}
+                    onChange={(e) => update(i, { aisle: e.target.value as Aisle })}
+                  >
+                    {AISLES.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="chip chip--sm"
+                  aria-pressed={!!ing.is_main}
+                  disabled={!ing.is_main && mainCount >= MAX_MAINS}
+                  onClick={() => update(i, { is_main: !ing.is_main })}
+                >
+                  מצרך עיקרי
+                </button>
+                <button
+                  type="button"
+                  className="chip chip--sm"
+                  aria-pressed={!ing.is_scalable}
+                  onClick={() => update(i, { is_scalable: !ing.is_scalable })}
+                >
+                  כמות קבועה
                 </button>
               </div>
             </div>
           ))}
 
           <button className="btn btn--sm btn--ghost btn--block" style={{ marginTop: 10 }} onClick={add}>
-            ＋ מצרך
+            ＋ הוספת מצרך
           </button>
         </div>
       )}

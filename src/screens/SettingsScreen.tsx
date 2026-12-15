@@ -749,10 +749,10 @@ function HistorySection({ householdId }: { householdId: string }) {
                   onClick={async () => {
                     if (item.kind === 'dish') {
                       const dish = (dishes ?? []).find((d) => d.id === item.id)
-                      if (dish) await save('dishes', { ...dish, is_excluded: false })
+                      if (dish) await save('dishes', { ...dish, is_excluded: false, is_active: true })
                     } else {
                       const comp = (components ?? []).find((c) => c.id === item.id)
-                      if (comp) await save('components', { ...comp, is_excluded: false })
+                      if (comp) await save('components', { ...comp, is_excluded: false, is_active: true })
                     }
                   }}
                 >
