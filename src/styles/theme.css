@@ -308,6 +308,17 @@ body {
   background: var(--veil);
 }
 
+/* The top of the wallpaper melts into the status bar's colour (--bar, set
+   in App.tsx to the same value as the theme-color tags), so the bar reads
+   as part of the background instead of a strip laid over it. */
+.wall::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(env(safe-area-inset-top) + 72px);
+  background: linear-gradient(var(--bar, transparent), transparent);
+}
+
 /* ---- App shell ------------------------------------------------------------- */
 
 .app {

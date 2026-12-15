@@ -58,6 +58,10 @@ function Shell() {
     for (const id of ['theme-color-light', 'theme-color-dark']) {
       document.getElementById(id)?.setAttribute('content', barColor)
     }
+    // The same colour for the page's own top edge (.wall::after), so the
+    // bar and the wallpaper meet without a seam even where the estimate
+    // above is a few shades off the real blurred photo.
+    document.documentElement.style.setProperty('--bar', barColor)
   }, [barColor])
   // Callback refs into state, not plain refs: the slots only exist once the
   // header has mounted, and the screens' portals need a re-render to see them.
