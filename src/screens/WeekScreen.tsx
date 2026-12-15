@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, save } from '../db/repo'
@@ -11,7 +11,6 @@ import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell
 import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl } from '../db/photos'
-import { project, rubberband, velocityOf } from '../engine/spring'
 import { generateDishRecipe } from '../sync/ai'
 import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate, toISODate } from '../engine/dates'
 import { stretchSuggestion } from '../engine/stretch'
@@ -197,42 +196,36 @@ export function WeekScreen({
   })()
   const day: DaySlot | undefined = sortedDays[selIndex]
   const nextDay: DaySlot | undefined = sortedDays[selIndex + 1]
-  const prevDay: DaySlot | undefined = sortedDays[selIndex - 1]
   const sessionOf = (d: DaySlot | undefined) =>
     d?.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
   const session = sessionOf(day)
   const pic = pictureFor(session)
   const nextPic = pictureFor(sessionOf(nextDay))
-  const prevPic = pictureFor(sessionOf(prevDay))
 
   // The selected day's dish is the wallpaper; a day with nothing on it gets
   // the plain gradient.
   useWallpaper([pic?.imageUrl])
 
-  // Moving between days slides the cards along: the new one comes in from
-  // the side it was peeking out of (the next day waits on the left, the
-  // previous one on the right), and a copy of the old one slides out the
-  // other way, to where it will peek from. A card let go of mid-drag leaves
-  // from where the finger left it (fromX), not from the middle. The direction is
+  // Moving between days deals the cards: the new one comes in from the side
+  // you're moving toward (the next day waits on the left, where it peeks
+  // in), and a copy of the old one slides out the other way. The direction is
   // worked out during render, from the index the card showed last time, so
   // the new card's very first frame already has its entrance; a later effect
   // would let it flash in place first.
   const shown = useRef<{ date: string; index: number; img: string | null } | null>(null)
   const dealDir = useRef<'next' | 'prev' | null>(null)
-  const leaving = useRef<{ date: string; img: string | null; dir: 'next' | 'prev'; fromX: number } | null>(null)
-  const dragFrom = useRef(0)
+  const leaving = useRef<{ date: string; img: string | null; dir: 'next' | 'prev' } | null>(null)
   const [, clearLeaving] = useState(0)
   if (day && shown.current?.date !== day.date) {
     const last = shown.current
     // A different week starts fresh rather than dealing from the old week.
     if (last && sortedDays.some((d) => d.date === last.date)) {
       dealDir.current = selIndex > last.index ? 'next' : 'prev'
-      leaving.current = { date: last.date, img: last.img, dir: dealDir.current, fromX: dragFrom.current }
+      leaving.current = { date: last.date, img: last.img, dir: dealDir.current }
     } else {
       dealDir.current = null
       leaving.current = null
     }
-    dragFrom.current = 0
     shown.current = { date: day.date, index: selIndex, img: pic?.imageUrl ?? null }
   } else if (day && shown.current) {
     // Same day, but its photo may have just loaded or changed.
@@ -252,81 +245,24 @@ export function WeekScreen({
     if (target) setSelDate(target.date)
   }
 
-  // Dragging the card sideways moves a day. In right-to-left the next day
+  // A sideways swipe on the card moves a day. In right-to-left the next day
   // waits on the left, so pulling the card rightwards brings it in.
-  //
-  // The card follows the finger the whole way (written straight onto the
-  // element, no re-render per frame), not just at the end: it used to sit
-  // still until the finger lifted, which gave no sign a swipe was being
-  // read. Past the first or last day it still gives, but resists. Letting
-  // go decides by where the throw was headed (its speed projected forward),
-  // so a short quick flick turns the page and a slow drag has to pass
-  // SWIPE_PX. Up-and-down movement is left to the page's own scrolling.
-  const swipe = useRef<{
-    x: number
-    y: number
-    dragging: boolean
-    offset: number
-    samples: { t: number; y: number }[]
-  } | null>(null)
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(false)
   const onCardPointerDown = (e: ReactPointerEvent) => {
-    swipe.current = { x: e.clientX, y: e.clientY, dragging: false, offset: 0, samples: [] }
+    swipeStart.current = { x: e.clientX, y: e.clientY }
     swiped.current = false
   }
-  const onCardPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const sw = swipe.current
-    if (!sw) return
-    const dx = e.clientX - sw.x
-    const dy = e.clientY - sw.y
-    const el = e.currentTarget
-    if (!sw.dragging) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-      // Mostly vertical: a scroll, not ours.
-      if (Math.abs(dx) < Math.abs(dy)) {
-        swipe.current = null
-        return
-      }
-      sw.dragging = true
-      try {
-        el.setPointerCapture(e.pointerId)
-      } catch {
-        // Only keeps tracking when the finger strays off the card.
-      }
-      // Whatever entrance was still playing, the finger takes over from it.
-      el.style.animation = 'none'
-      el.style.transition = 'none'
-      // The neighbours ride along (--drag, see .day-peek), without easing.
-      el.parentElement?.setAttribute('data-dragging', '')
-    }
-    const hasDay = dx > 0 ? selIndex < sortedDays.length - 1 : selIndex > 0
-    sw.offset = hasDay ? dx : rubberband(dx, 240)
-    sw.samples.push({ t: performance.now(), y: sw.offset })
-    if (sw.samples.length > 8) sw.samples.shift()
-    el.style.transform = `translateX(${sw.offset}px)`
-    el.parentElement?.style.setProperty('--drag', `${sw.offset}px`)
-  }
-  const onCardPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const sw = swipe.current
-    swipe.current = null
-    if (!sw?.dragging) return
-    const el = e.currentTarget
-    el.parentElement?.removeAttribute('data-dragging')
-    el.parentElement?.style.setProperty('--drag', '0px')
-    // The tap zones under the finger would otherwise also take this as a
-    // tap; the flag clears itself in case no click ever comes.
+  const onCardPointerUp = (e: ReactPointerEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return
+    // The tap zones under the finger would otherwise also take this as a tap.
     swiped.current = true
-    window.setTimeout(() => (swiped.current = false), 350)
-    const landing = sw.offset + project(velocityOf(sw.samples))
-    const step = landing > 0 ? 1 : -1
-    const target = sortedDays[selIndex + step]
-    if (e.type !== 'pointercancel' && target && Math.abs(landing) > SWIPE_PX) {
-      dragFrom.current = sw.offset
-      setSelDate(target.date)
-      return
-    }
-    el.style.transition = 'transform 0.4s cubic-bezier(0.32, 0.72, 0, 1)'
-    el.style.transform = ''
+    goToDay(selIndex + (dx > 0 ? 1 : -1))
   }
   const unlessSwiped = (fn: () => void) => () => {
     if (swiped.current) {
@@ -514,37 +450,12 @@ export function WeekScreen({
         </Notice>
       ))}
 
-      {/* Each role has its own key prefix (peek-, card-, out-). With the bare
-          date as the key, a swipe made React reuse the peek's element as the
-          new card and the old card's element as the new peek, since all three
-          are divs in one parent, and the inline transform the drag wrote
-          onto the card (which React never clears, not having set it) came
-          along: the peek sat off to the side, and swiping back brought a
-          card that stayed stuck half way. */}
-      {/* The selected day as one big card in the middle, with a sliver of
-          its neighbours showing at both edges, the previous day on the right
-          and the next on the left, which is what says the card can be pulled
-          either way. Dragging the card, tapping its right or left edge, or
-          tapping a neighbour moves a day; tapping its middle opens the
-          cooking. */}
+      {/* The selected day as one big card, with the next day peeking out on
+          the left. Tapping the card's right or left edge (or swiping) moves a
+          day; tapping its middle opens the cooking. */}
       <div className="day-stage">
-        {prevDay && (
-          <div
-            key={`peek-${prevDay.date}`}
-            className="day-peek day-peek--prev"
-            aria-hidden="true"
-            onClick={() => goToDay(selIndex - 1)}
-          >
-            {prevPic?.imageUrl && <img src={prevPic.imageUrl} alt="" />}
-          </div>
-        )}
         {nextDay && (
-          <div
-            key={`peek-${nextDay.date}`}
-            className="day-peek day-peek--next"
-            aria-hidden="true"
-            onClick={() => goToDay(selIndex + 1)}
-          >
+          <div key={nextDay.date} className="day-peek" aria-hidden="true">
             {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" decoding="async" />}
           </div>
         )}
@@ -553,7 +464,6 @@ export function WeekScreen({
           <div
             key={`out-${gone.date}`}
             className={`day-card day-card--out-${gone.dir}${gone.img ? ' day-card--photo' : ' glass'}`}
-            style={{ '--from-x': `${gone.fromX}px` } as CSSProperties}
             aria-hidden="true"
           >
             {gone.img && <img className="day-card__img" src={gone.img} alt="" decoding="async" />}
@@ -561,12 +471,11 @@ export function WeekScreen({
         )}
 
         <div
-          key={`card-${day.date}`}
+          key={day.date}
           className={dayCls.join(' ')}
           onPointerDown={onCardPointerDown}
-          onPointerMove={onCardPointerMove}
           onPointerUp={onCardPointerUp}
-          onPointerCancel={onCardPointerUp}
+          onPointerCancel={() => (swipeStart.current = null)}
         >
           {pic?.imageUrl ? (
             <img className="day-card__img" src={pic.imageUrl} alt={pic.name} decoding="async" />

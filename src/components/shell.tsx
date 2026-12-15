@@ -116,9 +116,9 @@ function WallLayer({
   entering: boolean
   onShown: () => void
 }) {
-  // Photos have to be softened and loaded first (WallPhoto says when); the
-  // empty background is ready at once.
-  const [ready, setReady] = useState(urls.length === 0)
+  // Only a single photo has to load first; the empty background and the
+  // mosaic are ready at once.
+  const [ready, setReady] = useState(urls.length !== 1)
 
   // With reduced motion there is no fade, so no animationend to wait for.
   useEffect(() => {
@@ -136,8 +136,14 @@ function WallLayer({
     >
       {urls.length === 0 ? (
         <div className="wall__empty" />
+      ) : urls.length === 1 ? (
+        <WallPhoto url={urls[0]} onReady={() => setReady(true)} />
       ) : (
-        <WallPhoto urls={urls.slice(0, 6)} onReady={() => setReady(true)} />
+        <div className="wall__mosaic">
+          {urls.slice(0, 6).map((u, i) => (
+            <img key={i} src={u} alt="" decoding="async" />
+          ))}
+        </div>
       )}
     </div>
   )
@@ -278,44 +284,27 @@ function hexToRgb(hex: string): Rgb | null {
 }
 
 /**
- * The wallpaper, blurred ahead of time: one photo, or several as a 2x3
- * mosaic (the library). The live CSS blur (40px over a screen-sized picture)
- * had to be redrawn on every frame of the fade between two wallpapers, which
- * is what made switching days, tabs and the end of a spin stutter on phones.
- * Instead the photos are drawn once into a 48px-wide canvas, softened there,
- * and shown stretched to the screen: stretching a picture that small is
- * itself a smooth blur, and it costs nothing to fade. Only the cheap colour
- * part of the look (--wall-tone) stays in CSS.
+ * One wallpaper photo, blurred ahead of time. The live CSS blur (40px over a
+ * screen-sized picture) had to be redrawn on every frame of the fade between
+ * two wallpapers, which is what made switching days and the end of a spin
+ * stutter on phones. Instead the photo is drawn once into a 48px-wide canvas,
+ * softened there, and shown stretched to the screen: stretching a picture
+ * that small is itself a smooth blur, and it costs nothing to fade. Only the
+ * cheap colour part of the look (--wall-tone) stays in CSS.
  *
- * Photos whose pixels can't be read (another site without CORS headers) keep
- * the old live blur.
+ * A photo whose pixels can't be read (another site without CORS headers)
+ * keeps the old live blur.
  */
-function WallPhoto({ urls, onReady }: { urls: string[]; onReady: () => void }) {
-  const soft = useSoftenedPhoto(urls)
-  // Several photos that couldn't be softened are shown as they are, as a
-  // mosaic of separate pictures: nothing to wait for, so the fade may start.
-  const mosaic = soft === null && urls.length > 1
-  useEffect(() => {
-    if (mosaic) onReady()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mosaic])
+function WallPhoto({ url, onReady }: { url: string; onReady: () => void }) {
+  const soft = useSoftenedPhoto(url)
   if (soft === undefined) return null
-  if (mosaic) {
-    return (
-      <div className="wall__mosaic">
-        {urls.map((u, i) => (
-          <img key={i} src={u} alt="" decoding="async" />
-        ))}
-      </div>
-    )
-  }
   // decoding="async" keeps decoding the photo off the main thread; onLoad
   // fires once it's decoded enough to draw, which is when the fade may start.
   // A photo that fails still counts as ready, so the layer isn't stuck hidden.
   return (
     <img
       className={soft ? 'wall__img wall__img--soft' : 'wall__img'}
-      src={soft ?? urls[0]}
+      src={soft ?? url}
       alt=""
       decoding="async"
       onLoad={onReady}
@@ -326,58 +315,33 @@ function WallPhoto({ urls, onReady }: { urls: string[]; onReady: () => void }) {
 
 const softCache = new Map<string, string | null>()
 
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => resolve(img)
-    img.onerror = reject
-    img.src = url
-  })
-}
-
-/** A tiny pre-blurred copy of the photos, null if it can't be made, undefined while it's being made. */
-function useSoftenedPhoto(urls: string[]): string | null | undefined {
-  const key = urls.join('\n')
-  const [soft, setSoft] = useState<string | null | undefined>(() => softCache.get(key))
+/** A tiny pre-blurred copy of the photo, null if it can't be made, undefined while it's being made. */
+function useSoftenedPhoto(url: string): string | null | undefined {
+  const [soft, setSoft] = useState<string | null | undefined>(() => softCache.get(url))
 
   useEffect(() => {
-    if (softCache.has(key)) {
-      setSoft(softCache.get(key))
+    if (softCache.has(url)) {
+      setSoft(softCache.get(url))
       return
     }
     setSoft(undefined)
     let cancelled = false
     const done = (result: string | null) => {
-      softCache.set(key, result)
+      softCache.set(url, result)
       if (!cancelled) setSoft(result)
     }
-    const list = key.split('\n')
-    Promise.all(list.map(loadImage))
-      .then((imgs) => {
-        // One photo keeps its own shape; a mosaic is a 2x3 grid of 4:3
-        // cells, like the old CSS grid, so roughly portrait.
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
         const w = 48
-        const first = imgs[0]
-        const h =
-          imgs.length === 1
-            ? Math.max(1, Math.round((first.naturalHeight / first.naturalWidth) * w))
-            : 72
+        const h = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w))
         // Two steps down, so even without canvas filters (older Safari) the
         // result is soft rather than blocky.
         const small = document.createElement('canvas')
         small.width = 16
         small.height = Math.max(1, Math.round(h / 3))
-        const sctx = small.getContext('2d')!
-        if (imgs.length === 1) {
-          sctx.drawImage(first, 0, 0, small.width, small.height)
-        } else {
-          const cw = small.width / 2
-          const ch = small.height / 3
-          imgs.forEach((img, i) => {
-            sctx.drawImage(img, (i % 2) * cw, Math.floor(i / 2) * ch, cw, ch)
-          })
-        }
+        small.getContext('2d')!.drawImage(img, 0, 0, small.width, small.height)
         const canvas = document.createElement('canvas')
         canvas.width = w
         canvas.height = h
@@ -386,13 +350,17 @@ function useSoftenedPhoto(urls: string[]): string | null | undefined {
         if ('filter' in ctx) ctx.filter = 'blur(1.5px)'
         ctx.drawImage(small, 0, 0, w, h)
         canvas.toBlob((blob) => done(blob ? URL.createObjectURL(blob) : null), 'image/png')
-      })
-      // A photo that won't load, or a tainted canvas (no CORS), lands here.
-      .catch(() => done(null))
+      } catch {
+        // A tainted canvas (no CORS) throws here.
+        done(null)
+      }
+    }
+    img.onerror = () => done(null)
+    img.src = url
     return () => {
       cancelled = true
     }
-  }, [key])
+  }, [url])
 
   return soft
 }

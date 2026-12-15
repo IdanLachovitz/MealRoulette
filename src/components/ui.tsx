@@ -4,7 +4,6 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Icon } from './Icon'
 import { backStack } from './backStack'
 import type { TimeFilter } from '../types'
-import { project, rubberband, velocityOf } from '../engine/spring'
 
 /**
  * Hands the phone's back button to this sheet or popup while it's open (see
@@ -111,16 +110,13 @@ export function Modal({
   )
 }
 
-/**
- * A sheet let go of closes if it was headed past this far down: where the
- * drag would come to rest given the finger's speed, not just where it
- * stopped. So a quick flick closes it from near the top, and a slow drag
- * has to really mean it.
- */
-const SHEET_CLOSE_THRESHOLD = 140
-/** The curve iOS sheets move on: quick off the mark, long soft landing. */
-const SHEET_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
-const SHEET_OUT_MS = 280
+/** Drag the grip down past this and the sheet closes, same as tapping the ✕. */
+const SHEET_CLOSE_THRESHOLD = 90
+/** How long a closing sheet takes to slide away. */
+const SHEET_OUT_MS = 220
+
+const prefersReducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function Sheet({
   title,
@@ -154,42 +150,56 @@ export function Sheet({
   }, [onClose])
 
   /**
-   * Closes the sheet the way it came: it slides back down off the bottom
-   * while the dimming fades, and only then is the caller told, so the sheet
-   * is still there to animate. It starts from wherever the sheet is on
-   * screen at that moment (half dragged, or still on its way in), never
-   * from where it's "supposed" to be, so there is no jump. A sheet the
-   * caller closes by itself (after a save, say) is simply removed.
+   * Every way of closing (✕, a tap outside, a pull down, Esc, the phone's
+   * back button) comes through here: the sheet slides down and fades out,
+   * and only then is the caller told. It used to vanish in a single frame,
+   * which was the most abrupt moment in the app, worst after a pull down,
+   * where it disappeared from under the finger.
+   * The styles go straight onto the elements so closing doesn't re-render
+   * the sheet's contents. If the caller keeps the sheet open after all, the
+   * styles are reset so it isn't left invisible.
    */
   const closing = useRef(false)
-  const dismiss = useCallback(() => {
-    if (closing.current) return
-    closing.current = true
+  const close = useCallback(() => {
     const sheet = ref.current
     const backdrop = sheet?.parentElement
-    if (!sheet || !backdrop || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (closing.current) return
+    if (!sheet || !backdrop || prefersReducedMotion()) {
       onCloseRef.current()
       return
     }
-    // Freeze the entrance animation, if it's still running, at its current frame.
-    const now = getComputedStyle(sheet).transform
+    closing.current = true
+    // A sheet closed while still rising: its rise animation would otherwise
+    // keep overriding the transform below.
     sheet.style.animation = 'none'
-    sheet.style.transition = 'none'
-    sheet.style.transform = now === 'none' ? 'translateY(0)' : now
-    void sheet.offsetHeight
-    sheet.style.transition = `transform ${SHEET_OUT_MS}ms ${SHEET_EASE}`
+    sheet.style.transition = `transform ${SHEET_OUT_MS}ms cubic-bezier(0.4, 0, 1, 1)`
     sheet.style.transform = 'translateY(100%)'
-    backdrop.classList.add('sheet-backdrop--out')
-    window.setTimeout(() => onCloseRef.current(), SHEET_OUT_MS - 20)
+    backdrop.style.animation = 'none'
+    backdrop.style.transition = `opacity ${SHEET_OUT_MS}ms ease`
+    backdrop.style.opacity = '0'
+    backdrop.style.pointerEvents = 'none'
+    window.setTimeout(() => {
+      onCloseRef.current()
+      requestAnimationFrame(() => {
+        if (!sheet.isConnected) return
+        closing.current = false
+        for (const el of [sheet, backdrop]) {
+          el.style.transition = ''
+          el.style.transform = ''
+          el.style.opacity = ''
+          el.style.pointerEvents = ''
+        }
+      })
+    }, SHEET_OUT_MS)
   }, [])
 
   // The phone's back button does what the in-app → does, or closes the
   // sheet when this is the first step.
-  usePhoneBack(onBack ?? dismiss)
+  usePhoneBack(onBack ?? close)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss()
+      if (e.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
@@ -199,7 +209,7 @@ export function Sheet({
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
-  }, [dismiss])
+  }, [close])
 
   /**
    * Pulling down from the top of the sheet closes it, while every touch
@@ -228,21 +238,18 @@ export function Sheet({
     let tracking = false
     let dragging = false
     let offset = 0
-    let samples: { t: number; y: number }[] = []
 
     const place = (y: number) => {
       offset = y
       sheet.style.transform = y ? `translateY(${y}px)` : ''
+      sheet.style.opacity = y ? String(Math.max(0.5, 1 - y / 300)) : ''
     }
     const release = () => {
       if (dragging) {
-        // Decided by where the drag was going: its speed projected forward,
-        // like a scroll throw. A finger already moving back up means "stay".
-        const v = velocityOf(samples)
-        if (v > -200 && offset + project(v) > SHEET_CLOSE_THRESHOLD) {
-          dismiss()
+        if (offset > SHEET_CLOSE_THRESHOLD) {
+          close()
         } else {
-          sheet.style.transition = `transform 0.36s ${SHEET_EASE}`
+          sheet.style.transition = 'transform 0.2s ease, opacity 0.2s ease'
           place(0)
         }
       }
@@ -276,16 +283,9 @@ export function Sheet({
         }
         if (dy < 4) return
         dragging = true
-        samples = []
-        // The entrance may still be running; the finger takes over from it.
-        sheet.style.animation = 'none'
         sheet.style.transition = 'none'
       }
-      // Pushed back up past its resting place, it gives a little and resists.
-      const y = dy < 0 ? rubberband(dy, 240) : dy
-      samples.push({ t: performance.now(), y })
-      if (samples.length > 8) samples.shift()
-      place(y)
+      place(Math.max(0, dy))
     }
 
     const passive = { passive: true }
@@ -299,7 +299,7 @@ export function Sheet({
       sheet.removeEventListener('touchend', release)
       sheet.removeEventListener('touchcancel', release)
     }
-  }, [dismiss])
+  }, [close])
 
   /**
    * Keeps the sheet above the on-screen keyboard. Android shrinks the page
@@ -359,8 +359,8 @@ export function Sheet({
     const sheet = ref.current
     mouseDrag.current = null
     if (!drag || !sheet) return
-    if (drag.offset > SHEET_CLOSE_THRESHOLD) return dismiss()
-    sheet.style.transition = `transform 0.36s ${SHEET_EASE}`
+    if (drag.offset > SHEET_CLOSE_THRESHOLD) return close()
+    sheet.style.transition = 'transform 0.2s ease'
     sheet.style.transform = ''
   }
 
@@ -373,7 +373,7 @@ export function Sheet({
     <div
       className="sheet-backdrop"
       onClick={(e) => {
-        if (e.target === e.currentTarget) dismiss()
+        if (e.target === e.currentTarget) close()
       }}
     >
       <div
@@ -403,7 +403,7 @@ export function Sheet({
             )}
             <h2 className="sheet__title">{title}</h2>
           </div>
-          <button className="btn btn--ghost btn--icon btn--sm" onClick={dismiss} aria-label="סגירה">
+          <button className="btn btn--ghost btn--icon btn--sm" onClick={close} aria-label="סגירה">
             ✕
           </button>
         </div>

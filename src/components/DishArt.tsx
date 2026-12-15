@@ -24,14 +24,11 @@ export function DishPicture({
   name,
   imageUrl,
   className,
-  lazy,
 }: {
   name: string
   ingredients?: string[]
   imageUrl?: string | null
   className?: string
-  /** For rows in a long list: the browser only fetches and decodes it as it nears the screen. */
-  lazy?: boolean
 }) {
   // A URL that 404s (or a corrupt data URL) should fall back to the
   // placeholder, not a broken image.
@@ -39,12 +36,15 @@ export function DishPicture({
 
   if (imageUrl && !broken) {
     return (
+      // Lazy, so a long library list only fetches the photos coming into
+      // view; async decoding keeps a big photo from stalling a scroll or an
+      // animation while it decodes.
       <img
         className={className}
         src={imageUrl}
         alt={name}
+        loading="lazy"
         decoding="async"
-        loading={lazy ? 'lazy' : undefined}
         onError={() => setBroken(true)}
       />
     )

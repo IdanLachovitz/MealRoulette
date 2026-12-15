@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 
 /**
- * The roulette's slot reel: a window onto a column of dishes that rolls and
- * stops with the winner in the middle row, on the payline. It is only ever
- * watched, never dragged; the lever beside it (Lever.tsx) is what starts it.
+ * The roulette's slot reel: a column of dishes that rolls and stops with the
+ * winner in the middle row, under a glass band.
  *
  * Like the wheel it replaced, the reel only shows a decision that was already
  * made: the screen draws the winner (engine/roulette.ts) and hands it over,
@@ -30,12 +29,8 @@ export interface ReelItem {
   img?: string | null
 }
 
-/**
- * Rows rolled past on every spin. Enough that it starts as a blur: with the
- * curve below, a seven-second spin covers about thirty rows in its first
- * second.
- */
-const TRAVEL = 110
+/** Rows rolled past on every spin. */
+const TRAVEL = 28
 /** Rows after the start that keep the old order, so nothing on screen changes as a roll begins. */
 const KEEP = 3
 
@@ -130,28 +125,18 @@ export function Reel({
 
   return (
     <div
-      className={`reel${compact ? ' reel--compact' : ''}${animating ? ' reel--spinning' : ''}`}
+      className={`reel${compact ? ' reel--compact' : ''}`}
       style={{ height: rowHeight * 3, '--row': `${rowHeight}px` } as CSSProperties}
       role="img"
       aria-label={ariaLabel}
     >
-      {/* The payline: two hairlines and a pointer at each side, marking the
-          row the winner stops on. It used to be a glass band, which with the
-          rows sliding under it looked like a picker you scroll by hand. */}
-      <div className="reel__payline" style={{ top: rowHeight, height: rowHeight }} />
+      <div className="reel__band glass" style={{ top: rowHeight, height: rowHeight }} />
       <div className="reel__window">
         <div
           className="reel__track"
           style={{
             transform: `translateY(${-(pos - 1) * rowHeight}px)`,
-            // Flat out from the first frame and slowing down evenly the
-            // whole way (a plain quadratic ease-out), so it's still visibly
-            // rolling, a couple of rows a second, right up to the moment it
-            // stops. A steeper curve crawled through its last two seconds,
-            // and nobody could tell when a reel had actually stopped; with
-            // three reels stopping a second apart, that read as one long
-            // smear instead of one, two, three.
-            transition: animating ? `transform ${durationMs}ms cubic-bezier(0.33, 0.67, 0.67, 1)` : 'none',
+            transition: animating ? `transform ${durationMs}ms cubic-bezier(0.12, 0.75, 0.12, 1)` : 'none',
           }}
           onTransitionEnd={() => {
             // Settle: the rows around the winner already use the new order,
@@ -166,11 +151,7 @@ export function Reel({
             const item = items[(i + shift) % n]
             return (
               <div key={i} className="reel__row" style={{ top: i * rowHeight, height: rowHeight }}>
-                {/* Decoded in step with the frame, not "async": the photos
-                    are small and already loaded (RouletteScreen preloads
-                    them), and async decoding left rows blank as they rolled
-                    past at speed. */}
-                {!compact && item.img && <img className="reel__img" src={item.img} alt="" decoding="sync" />}
+                {!compact && item.img && <img className="reel__img" src={item.img} alt="" decoding="async" />}
                 <span className="reel__name">{item.name}</span>
               </div>
             )
