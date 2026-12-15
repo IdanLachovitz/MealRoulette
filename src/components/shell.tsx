@@ -167,7 +167,7 @@ function average(px: Uint8ClampedArray): Rgb {
  * A photo that couldn't be read still falls back to the old estimate below.
  */
 export function barColorFor(sample: Rgb | null, dark: boolean, noPhoto = false): string {
-  if (noPhoto) return dark ? '#463023' : '#f0e4ce'
+  if (noPhoto) return dark ? '#2c1e14' : '#f3ede3'
   const [veil, alpha, brightness, empty]: [Rgb, number, number, Rgb] = dark
     ? [[14, 15, 19], 0.4, 0.42, [22, 52, 62]]
     : [[240, 244, 244], 0.74, 1.08, [223, 242, 244]]
