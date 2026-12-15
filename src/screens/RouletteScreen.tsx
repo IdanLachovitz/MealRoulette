@@ -340,11 +340,12 @@ export function RouletteScreen({
       if (!url) {
         const byId = new Map((components ?? []).map((c) => [c.id, c]))
         const ingredients = comboParts.flatMap((p) => (p ? (byId.get(p.id)?.ingredients ?? []) : []).map((i) => i.name))
-        // The picture service turns away requests that come too close
-        // together, so a failure is retried a couple of times while this
-        // meal is still on the plate.
-        for (let attempt = 0; attempt < 3 && !url && !cancelled; attempt++) {
-          if (attempt > 0) await new Promise((r) => setTimeout(r, 15_000))
+        // The free picture service allows one picture per 45 seconds for
+        // the whole network the server shares with other apps, so it turns
+        // requests away often; a failure is retried for about two minutes
+        // while this meal is still on the plate.
+        for (let attempt = 0; attempt < 5 && !url && !cancelled; attempt++) {
+          if (attempt > 0) await new Promise((r) => setTimeout(r, 25_000))
           if (cancelled) break
           url = await generateDishImageWithAi(comboName, ingredients)
         }
