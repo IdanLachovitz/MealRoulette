@@ -60,6 +60,18 @@ export default defineConfig({
         // build, so they are cached on first use: without this, a phone that
         // opens the app offline shows icon names as plain words.
         runtimeCaching: [
+          // The dish photos (jpg/webp, not precached: there are a lot of
+          // them) are kept after their first load, so the library shows them
+          // at once on later visits, offline too.
+          {
+            urlPattern: ({ url }) => /\/dish-photos(-real)?\//.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'dish-photos',
+              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,
             handler: 'CacheFirst',

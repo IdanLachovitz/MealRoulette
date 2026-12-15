@@ -28,6 +28,17 @@ const corsHeaders = {
 interface RequestBody {
   name: string
   ingredients?: string[]
+  /**
+   * Only write the English prompt and return it, without rendering. The app
+   * renders the picture from the phone itself (see generateDishImageWithAi
+   * in src/sync/ai.ts): Pollinations' free tier limits each network to about
+   * one picture per 45 seconds, and this server's network is shared with
+   * many other apps, so pictures rendered here were turned away again and
+   * again. The phone's own network is not.
+   */
+  prompt_only?: boolean
+  /** 512×512 instead of 800×600: for the roulette's round plate, and quicker. */
+  square?: boolean
 }
 
 async function fetchWithTimeout(url: string, ms: number, init?: RequestInit): Promise<Response> {
@@ -46,7 +57,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { name, ingredients } = (await req.json()) as RequestBody
+    const { name, ingredients, prompt_only, square } = (await req.json()) as RequestBody
     if (!name?.trim()) {
       return new Response(JSON.stringify({ error: 'name is required' }), {
         status: 400,
@@ -121,6 +132,11 @@ Deno.serve(async (req: Request) => {
     // Fall back to the raw name if Groq's reply didn't parse — still a valid
     // (if weaker) prompt, better than failing the whole picture outright.
     const finalPrompt = imagePrompt?.trim() || `professional appetizing food photography of ${name}`
+    if (prompt_only) {
+      return new Response(JSON.stringify({ prompt: finalPrompt }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
 
     // Step 2 — Pollinations renders it, authenticated. A seed derived from
     // the dish name keeps a re-run deterministic instead of drawing a
@@ -135,7 +151,7 @@ Deno.serve(async (req: Request) => {
     // retries when it's turned away). gen.pollinations.ai would use the
     // API key and has no such limit, but it charges per picture ($0.002)
     // and the account has no balance, so there every picture fails.
-    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?width=800&height=600&seed=${seed}&nologo=true`
+    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?width=${square ? 512 : 800}&height=${square ? 512 : 600}&seed=${seed}&nologo=true`
 
     let imgRes: Response
     try {

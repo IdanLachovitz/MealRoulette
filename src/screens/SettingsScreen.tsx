@@ -19,7 +19,7 @@ import {
 } from '../sync/push'
 import type { PushPrefs } from '../sync/push'
 import { REMINDER_HOUR } from '../engine/reminders'
-import { realPhotoOf } from '../db/photos'
+import { licenseLabel, realPhotoOf } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
 import { daysBetween, toISODate } from '../engine/dates'
 import type { Component, CookHistory, Dish, Household } from '../types'
@@ -260,8 +260,10 @@ function NotificationsSection() {
 }
 
 /**
- * AI photos or real ones. The real photos' credits (CC BY / BY-SA) are shown
- * under each photo on its dish's page in the library, not listed here.
+ * AI photos or real ones. The real photos' credits (CC BY / BY-SA licenses
+ * require one) are listed here, folded away under "קרדיטים לתמונות". They
+ * used to sit under each photo on its dish's page, where they read as
+ * clutter on every dish.
  */
 function PhotoSourceSection({ householdId, onToast }: { householdId: string; onToast: (msg: string) => void }) {
   const { settings, updateSettings } = useApp()
@@ -333,7 +335,34 @@ function PhotoSourceSection({ householdId, onToast }: { householdId: string; onT
             : `חיפוש תמונות אמיתיות ל־${withoutReal.length} מנות 🔎`}
         </button>
       )}
+      <PhotoCredits dishes={dishes ?? []} />
     </div>
+  )
+}
+
+/** Who took each real photo in the library and under which license, behind a fold. */
+function PhotoCredits({ dishes }: { dishes: Dish[] }) {
+  const credits = dishes
+    .map((d) => ({ dish: d.name, photo: realPhotoOf(d) }))
+    .filter((c): c is { dish: string; photo: NonNullable<ReturnType<typeof realPhotoOf>> } => !!c.photo)
+    .sort((a, b) => a.dish.localeCompare(b.dish, 'he'))
+  if (credits.length === 0) return null
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary className="field__hint" style={{ cursor: 'pointer' }}>
+        קרדיטים לתמונות האמיתיות ({credits.length})
+      </summary>
+      <ul className="field__hint" style={{ margin: '6px 0 0', paddingInlineStart: 18, lineHeight: 1.7 }}>
+        {credits.map(({ dish, photo }) => (
+          <li key={dish}>
+            {dish}: {photo.credit.creator ?? 'צלם לא ידוע'},{' '}
+            <a href={photo.credit.landing} target="_blank" rel="noreferrer">
+              {licenseLabel(photo.credit)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 

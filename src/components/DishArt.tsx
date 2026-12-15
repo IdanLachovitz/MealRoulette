@@ -36,15 +36,21 @@ export function DishPicture({
 
   if (imageUrl && !broken) {
     return (
-      // Lazy, so a long library list only fetches the photos coming into
-      // view; async decoding keeps a big photo from stalling a scroll or an
+      // Not lazy: the app loads every dish photo in the background when it
+      // opens (services/preloadPhotos.ts), and a lazy image still waited to
+      // come near the screen before showing even a photo already loaded,
+      // so the library's first scroll showed empty frames filling in.
+      // Async decoding keeps a big photo from stalling a scroll or an
       // animation while it decodes.
       <img
         className={className}
         src={imageUrl}
         alt={name}
-        loading="lazy"
         decoding="async"
+        // A meal saved from the roulette can keep its picture as a
+        // Pollinations address (see quickMealPicture), served to a plain
+        // image with no referrer.
+        referrerPolicy="no-referrer"
         onError={() => setBroken(true)}
       />
     )

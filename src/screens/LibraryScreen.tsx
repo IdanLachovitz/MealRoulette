@@ -11,7 +11,7 @@ import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
-import { dishPhotoUrl, licenseLabel, realPhotoOf } from '../db/photos'
+import { dishPhotoUrl, realPhotoOf } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
 import { fileToCompressedDataUrl } from '../engine/image'
 import { generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
@@ -298,7 +298,6 @@ function DishSheet({
   const { toast, settings } = useApp()
   const [draft, setDraft] = useState<Dish>(dish)
   const realPhoto = realPhotoOf(draft)
-  const showingReal = settings.photo_source === 'real' ? realPhoto?.credit : null
   const [realBusy, setRealBusy] = useState(false)
   // Photo pages already shown for this dish, so "another" never repeats one.
   const [triedReal, setTriedReal] = useState<string[]>(() => (realPhoto ? [realPhoto.credit.landing] : []))
@@ -464,15 +463,6 @@ function DishSheet({
 
       <div style={{ marginBottom: 10 }}>
         <DishPicture className="dish-shot" name={draft.name} imageUrl={dishPhotoUrl(draft, settings)} />
-        {showingReal && (
-          <p className="field__hint" style={{ margin: '6px 0 0' }}>
-            תמונה אמיתית: {showingReal.creator ?? 'צלם לא ידוע'} ·{' '}
-            <a href={showingReal.landing} target="_blank" rel="noreferrer">
-              {licenseLabel(showingReal)}
-            </a>
-            . התמונה שלמטה מוצגת כשבהגדרות נבחר "תמונות AI".
-          </p>
-        )}
       </div>
 
       <Field label="תמונה (אופציונלי)" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">

@@ -13,6 +13,7 @@ import type { IconName } from './components/Icon'
 import { ShellContext, Wallpaper, barColorFor, useGlidingColor, useImageSample } from './components/shell'
 import { dayName } from './engine/dates'
 import { usePushSchedule } from './sync/push'
+import { usePreloadDishPhotos } from './services/preloadPhotos'
 
 type Tab = 'week' | 'roulette' | 'library' | 'fridge' | 'shopping' | 'settings'
 
@@ -43,6 +44,9 @@ function Shell() {
   }, [tab])
   // Keeps this phone's 18:00 cooking reminders in step with the plan.
   usePushSchedule(household?.id)
+  // Every dish photo loads in the background on open, so the library never
+  // shows empty frames on its first scroll.
+  usePreloadDishPhotos(household?.id)
   const sync = useSyncStatus()
 
   // The photo behind everything, set by whichever screen is showing (see

@@ -62,22 +62,17 @@ export async function generateRecipeWithAi(dish: AiDish, servings: number): Prom
 /**
  * One-time picture generation for a dish with no photo yet (see
  * supabase/functions/generate-dish-image): Groq writes an English
- * food-photography prompt from the Hebrew name, an authenticated
- * Pollinations.ai request renders it, and the function hands back a ready
- * data URL — same shape as a manually uploaded photo, so it drops straight
- * into Dish.image_url.
- *
- * This used to fetch the image from the browser instead of here, because
- * Pollinations' *anonymous* tier is rate-limited per source and Supabase
- * Edge Functions share egress IPs across unrelated projects — that shared
- * anonymous pool was saturated well beyond anything our own traffic caused.
- * Now that the function authenticates with a real Pollinations API key
- * (POLLINATIONS_API_KEY), quota is tracked by account, not by source IP, so
- * that workaround is no longer needed.
+ * food-photography prompt from the Hebrew name, Pollinations.ai renders it,
+ * and the function hands back a ready data URL, the same shape as a
+ * manually uploaded photo, so it drops straight into Dish.image_url and
+ * stays with the dish. Slow at busy times: the server's network is shared
+ * with other apps, and Pollinations' free tier allows each network about
+ * one picture per 45 seconds. `square` (512×512) is for the round plate.
  */
 export async function generateDishImageWithAi(
   name: string,
   ingredients: string[],
+  { square = false }: { square?: boolean } = {},
 ): Promise<string | null> {
   if (!isSyncConfigured) return null
   const client = await getSupabase()
@@ -85,13 +80,76 @@ export async function generateDishImageWithAi(
 
   try {
     const { data, error } = await client.functions.invoke('generate-dish-image', {
-      body: { name, ingredients },
+      body: { name, ingredients, square },
     })
     if (error || typeof data?.image_data_url !== 'string') return null
     return data.image_data_url
   } catch {
     return null
   }
+}
+
+/** Pollinations' seed limit is a signed 32-bit int; the same name always draws the same picture. */
+function seedFor(name: string) {
+  let seed = 0
+  for (let i = 0; i < name.length; i++) seed = ((seed * 31 + name.charCodeAt(i)) >>> 0) & 0x7fffffff
+  return seed
+}
+
+/** Resolves once the picture has loaded (true) or failed or taken too long (false). */
+function loadImage(url: string, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+    img.referrerPolicy = 'no-referrer'
+    img.onload = () => {
+      clearTimeout(timer)
+      resolve(img.naturalWidth > 0)
+    }
+    img.onerror = () => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    img.src = url
+  })
+}
+
+/**
+ * The roulette's quick meal picture, in a few seconds instead of up to two
+ * minutes. The server only writes the English prompt (about a second); the
+ * picture itself is loaded by the phone straight from Pollinations, as an
+ * ordinary image, so it counts against the phone's own network and not the
+ * server's busy shared one.
+ *
+ * It comes back as the picture's address, not its bytes: Pollinations
+ * refuses scripted requests from web pages (fetch, which could read the
+ * bytes, gets "Missing Turnstile token"), but serves a plain <img>. The
+ * address is stable (same prompt and seed, same picture, cached on their
+ * side), so it can be kept and shown again later.
+ *
+ * Falls back to the server rendering the whole picture, and a server that
+ * predates `prompt_only` answers with a whole picture anyway.
+ */
+export async function quickMealPicture(name: string, ingredients: string[]): Promise<string | null> {
+  if (!isSyncConfigured) return null
+  const client = await getSupabase()
+  if (!client) return null
+
+  try {
+    const { data, error } = await client.functions.invoke('generate-dish-image', {
+      body: { name, ingredients, prompt_only: true, square: true },
+    })
+    if (!error && typeof data?.image_data_url === 'string') return data.image_data_url
+    if (!error && typeof data?.prompt === 'string') {
+      const url =
+        `https://image.pollinations.ai/prompt/${encodeURIComponent(data.prompt)}` +
+        `?width=512&height=512&seed=${seedFor(name)}&nologo=true`
+      if (await loadImage(url, 45_000)) return url
+    }
+  } catch {
+    // Falls through to the server rendering it.
+  }
+  return generateDishImageWithAi(name, ingredients, { square: true })
 }
 
 export interface CandidateDish {
