@@ -783,8 +783,10 @@ function ComboMode({
   const n = activeRings.length
   const spans: [number, number][] = n === 3 ? [[0, 50], [50, 75], [75, 100]] : n === 2 ? [[0, 50], [50, 100]] : [[0, 100]]
   const spots: [number, number][] = n === 3 ? [[70, 50], [31, 68], [31, 32]] : n === 2 ? [[70, 50], [30, 50]] : [[50, 50]]
+  // A thin line of china between the portions, as on a real plate.
+  const gap = n > 1 ? 0.7 : 0
   const food = `conic-gradient(${activeRings
-    .map((t, i) => `var(--plate-${t}) ${spans[i][0]}% ${spans[i][1]}%`)
+    .map((t, i) => `var(--plate-china-lo) ${spans[i][0]}% ${spans[i][0] + gap}%, var(--plate-${t}) ${spans[i][0] + gap}% ${spans[i][1]}%`)
     .join(', ')})`
   const spinMs = SPIN_MS - 150
   const spinAll = () => {
@@ -805,22 +807,32 @@ function ComboMode({
       </p>
 
       <div className="plate">
-        <div className="plate__shadow" aria-hidden="true" />
+        <div
+          key={`shadow${plateSpin}`}
+          className={`plate__shadow${plateSpin > 0 ? ' plate__shadow--spin' : ''}`}
+          style={{ animationDuration: `${spinMs}ms` }}
+          aria-hidden="true"
+        />
         {/* Squashed on the vertical axis to look like a plate on a table seen
             from above at an angle; the edge underneath gives it thickness.
             The dish inside turns on "הגרל ארוחה" (keyed by plateSpin, so the
             CSS animation starts over), and the squash makes the turn read as
             a plate spinning on the table. */}
-        <div className="plate__tilt" aria-hidden="true">
+        <div
+          key={`tilt${plateSpin}`}
+          className={`plate__tilt${plateSpin > 0 ? ' plate__tilt--spin' : ''}`}
+          style={{ animationDuration: `${spinMs}ms` }}
+          aria-hidden="true"
+        >
           <div className="plate__edge" />
           <div
-            key={plateSpin}
             className={`plate__dish${plateSpin > 0 ? ' plate__dish--spin' : ''}`}
             style={{ animationDuration: `${spinMs}ms` }}
           >
             <div className="plate__food" style={{ background: food }} />
-            <div className="plate__gloss" />
           </div>
+          {/* Outside the spinning dish, so the light stays where it is. */}
+          <div className="plate__light" />
         </div>
         {activeRings.map((type, i) => (
           <PlatePart
