@@ -178,6 +178,15 @@ body,
   height: 100%;
 }
 
+/* How far the floating bottom bar sits above the screen's bottom edge. On a
+   phone with a home indicator it overlaps the 34pt home-indicator area the
+   way iOS's own tab bars do, ending just above the indicator line, instead
+   of stacking 20px on top of the whole area (that read as "too high"). With
+   no inset (Android, desktop) it stays 20px. */
+:root {
+  --dock-gap: max(20px, calc(env(safe-area-inset-bottom) - 8px));
+}
+
 /* iOS lays the installed (home-screen) app out shorter than the screen, with
    the status bar's height missing at the bottom as a blank band. A root that
    is 100vh tall, which in standalone is the whole screen, makes iOS grow the
@@ -450,7 +459,7 @@ body {
   overscroll-behavior-y: contain;
   display: flex;
   flex-direction: column;
-  padding: 16px 16px calc(104px + env(safe-area-inset-bottom));
+  padding: 16px 16px calc(84px + var(--dock-gap));
 }
 
 /* Switching tabs remounts the panel (see App.tsx); this is its entrance.
@@ -562,7 +571,7 @@ body {
 
 .nav-dock {
   position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom) - var(--vp-gap, 0px));
+  bottom: calc(var(--dock-gap) - var(--vp-gap, 0px));
   inset-inline: 20px;
   z-index: 30;
   display: flex;
@@ -2364,7 +2373,7 @@ body {
 .toast {
   position: fixed;
   inset-inline: 14px;
-  bottom: calc(96px + env(safe-area-inset-bottom) - var(--vp-gap, 0px));
+  bottom: calc(76px + var(--dock-gap) - var(--vp-gap, 0px));
   z-index: 70;
   max-width: 532px;
   margin: 0 auto;
