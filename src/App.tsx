@@ -206,7 +206,7 @@ function Shell() {
       <header className="topbar">
         <div className="topbar__text">
           <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>
-            {/* The app's own MR mark, the same as its home-screen icon. */}
+            {/* The app's own logo, the same as its home-screen icon. */}
             <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
             <span className="topbar__title-text">{title}</span>
           </h1>
