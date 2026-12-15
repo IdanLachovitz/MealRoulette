@@ -785,9 +785,9 @@ function ComboMode({
   // Each part's text sits at the centre of mass of its own portion, and is
   // only as wide as fits inside it, so a long name wraps (and is cut after
   // two lines) instead of running off the food onto the rim. The food is a
-  // circle of radius 35 (it's inset 15% in a 100-wide plate); the centre of
+  // circle of radius 39 (it's inset 11% in a 100-wide plate); the centre of
   // a half or a quarter of a circle is 4r/3π ≈ 0.42r from the middle.
-  const c = 35 * 0.4244
+  const c = 39 * 0.4244
   // The two quarters are short, so their texts sit a little further out
   // than the centre of mass, and their names get one line each (cut with
   // "…"; the full meal is written out under the plate anyway).
@@ -840,6 +840,7 @@ function ComboMode({
             style={{ animationDuration: `${spinMs}ms` }}
           >
             <div className="plate__food" style={{ background: food }} />
+            <div className="plate__gloss" />
           </div>
           {/* Outside the spinning dish, so the light stays where it is. */}
           <div className="plate__light" />

@@ -53,11 +53,9 @@
   --tint-ink: #2b2117;
   --tint-ring: rgba(255, 255, 255, 0.7);
   --tint-drop: 0 8px 18px -8px rgba(80, 60, 30, 0.4);
-  /* The plate: food in real food colours (roast, golden starch, greens)
-     so it reads as a meal and stands apart from the white china. */
-  --plate-protein: #c98a5c;
-  --plate-carb: #e8c47e;
-  --plate-veg: #8cb56e;
+  --plate-protein: #e6d5b8;
+  --plate-carb: #f4ecdf;
+  --plate-veg: #d6e6cc;
   --plate-china: #fdfbf7;
   --plate-china-lo: #e6dfd3;
   --plate-edge: #c2b5a1;
@@ -122,9 +120,9 @@
   --tint-ink: #fff4e8;
   --tint-ring: rgba(255, 255, 255, 0.18);
   --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-  --plate-protein: #7d4f31;
-  --plate-carb: #8c6c34;
-  --plate-veg: #4b6b3b;
+  --plate-protein: #5c4230;
+  --plate-carb: #3f3229;
+  --plate-veg: #34452f;
   --plate-china: #514a42;
   --plate-china-lo: #2c2824;
   --plate-edge: #141210;
@@ -174,9 +172,9 @@
     --tint-ink: #fff4e8;
     --tint-ring: rgba(255, 255, 255, 0.18);
     --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-    --plate-protein: #7d4f31;
-    --plate-carb: #8c6c34;
-    --plate-veg: #4b6b3b;
+    --plate-protein: #5c4230;
+    --plate-carb: #3f3229;
+    --plate-veg: #34452f;
     --plate-china: #514a42;
     --plate-china-lo: #2c2824;
     --plate-edge: #141210;
@@ -1652,35 +1650,28 @@ body {
   );
 }
 
-/* The food, as wedges (the conic-gradient comes from RouletteScreen.tsx),
-   with a speckle so it looks like food rather than paint; the speckle also
-   makes the turning visible while the plate spins. */
+/* The food, as wedges (the conic-gradient comes from RouletteScreen.tsx). */
 .plate__food {
   position: absolute;
-  inset: 15%;
+  inset: 11%;
   border-radius: 50%;
-  box-shadow: inset 0 0 12px rgba(50, 30, 10, 0.28);
+  /* The well the food sits in, a little sunk below the rim. */
+  box-shadow:
+    inset 0 10px 18px rgba(60, 40, 20, 0.22),
+    inset 0 -4px 10px rgba(255, 255, 255, 0.35),
+    0 0 0 3px var(--plate-china-lo);
 }
 
-.plate__food::after {
-  content: '';
+.plate__gloss {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  /* Three dot grids of unrelated sizes, so together they look scattered
-     rather than like a pattern, plus a soft rise in the middle. */
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, 0.2) 0.8px, transparent 1.4px),
-    radial-gradient(circle, rgba(60, 30, 10, 0.13) 1.1px, transparent 1.7px),
-    radial-gradient(circle, rgba(255, 255, 255, 0.12) 1.6px, transparent 2.4px),
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16), transparent 62%);
-  background-size: 7px 11px, 13px 9px, 23px 19px, 100% 100%;
-  background-position: 0 0, 5px 3px, 11px 7px, 0 0;
+  inset: 11%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.45), transparent 42%);
+  pointer-events: none;
 }
 
 /* Light from the top left that stays put while the plate turns under it:
-   a shine on the near rim, shade on the far side, and the well's shadow
-   falling from the rim onto the food. */
+   a shine on the near rim and shade on the far side. */
 .plate__light {
   position: absolute;
   inset: 0;
@@ -1689,16 +1680,6 @@ body {
   background:
     radial-gradient(ellipse 46% 26% at 32% 14%, var(--plate-light), transparent 70%),
     linear-gradient(155deg, transparent 45%, var(--plate-shade));
-}
-
-.plate__light::after {
-  content: '';
-  position: absolute;
-  inset: 15%;
-  border-radius: 50%;
-  box-shadow:
-    inset 0 9px 14px var(--plate-shade),
-    inset 0 -3px 8px rgba(255, 255, 255, 0.12);
 }
 
 /* While it spins the plate lifts a little off the table, and its shadow
