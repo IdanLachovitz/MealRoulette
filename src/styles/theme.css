@@ -371,11 +371,32 @@ body {
 }
 
 .topbar__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   font-weight: 300;
   font-size: clamp(36px, 11vw, 44px);
   line-height: 1;
   letter-spacing: -0.5px;
+}
+
+.topbar__logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.topbar__title-text {
+  min-width: 0;
+}
+
+.topbar__title--long .topbar__logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
 }
 
 .topbar__title--long {

@@ -201,7 +201,11 @@ function Shell() {
     <div className="app" style={appStyle}>
       <header className="topbar">
         <div className="topbar__text">
-          <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>{title}</h1>
+          <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>
+            {/* The app's own MR mark, the same as its home-screen icon. */}
+            <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
+            <span className="topbar__title-text">{title}</span>
+          </h1>
           <p className="topbar__sub">
             <span ref={setSubtitleSlot} className="topbar__sub-slot" />
             {sync.state === 'offline' && (

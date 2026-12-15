@@ -13,7 +13,7 @@ export default defineConfig({
       // Registered by hand in main.tsx instead of the auto-injected script, so we
       // can poll for updates on an interval — see the comment there for why.
       injectRegister: false,
-      includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'],
+      includeAssets: ['icons/icon-192-v2.png', 'icons/icon-512-v2.png', 'icons/apple-touch-icon-v2.png', 'logo-mark.png'],
       manifest: {
         name: 'מה מבשלים השבוע',
         short_name: 'מה מבשלים',
@@ -35,10 +35,16 @@ export default defineConfig({
         // undefined rather than left out, because vite-plugin-pwa fills in
         // its own default for a missing key.
         theme_color: undefined,
+        // A new icon gets new file names (-v2, -v3, …), not just new bytes
+        // under the old ones. Chrome refreshes an installed app's home-screen
+        // icon on its own only when it notices the manifest changed, on a
+        // launch, about once a day; a changed icon URL makes the change plain
+        // in the manifest itself, and no cache anywhere can hand back the old
+        // picture under a name it has never seen.
         icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/icon-192-v2.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512-v2.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-512-maskable-v2.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
