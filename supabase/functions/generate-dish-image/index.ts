@@ -44,8 +44,15 @@ interface RequestBody {
   square?: boolean
 }
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+/**
+ * Why each service that was tried didn't give a picture, sent back with the
+ * answer, so a failing service shows up in the app's network log instead of
+ * only in the server's.
+ */
+let errors: string[] = []
+
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(errors.length ? { ...body, errors } : body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
 async function fetchWithTimeout(url: string, ms: number, init?: RequestInit): Promise<Response> {
   const controller = new AbortController()
@@ -106,7 +113,7 @@ async function viaGemini(name: string, ingredients: string[], square: boolean): 
       },
     )
     if (!res.ok) {
-      console.error('gemini', res.status, (await res.text()).slice(0, 300))
+      errors.push(`gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
       return null
     }
     const data = await res.json()
@@ -114,7 +121,7 @@ async function viaGemini(name: string, ingredients: string[], square: boolean): 
     const image = parts.find((p: { inlineData?: { data?: string } }) => p.inlineData?.data)?.inlineData
     return image ? `data:${image.mimeType || 'image/png'};base64,${image.data}` : null
   } catch (err) {
-    console.error('gemini', String(err))
+    errors.push(`gemini: ${String(err)}`)
     return null
   }
 }
@@ -167,7 +174,7 @@ function seedFor(name: string) {
   return seed
 }
 
-async function viaCloudflare(prompt: string, name: string): Promise<string | null> {
+async function viaCloudflare(prompt: string): Promise<string | null> {
   const account = Deno.env.get('CF_ACCOUNT_ID')
   const token = Deno.env.get('CF_API_TOKEN')
   if (!account || !token) return null
@@ -179,18 +186,20 @@ async function viaCloudflare(prompt: string, name: string): Promise<string | nul
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, steps: 6, seed: seedFor(name) }),
+        // flux-1-schnell takes no seed (it rejects the field); steps 1–8.
+        body: JSON.stringify({ prompt, steps: 6 }),
       },
     )
     if (!res.ok) {
-      console.error('cloudflare', res.status, (await res.text()).slice(0, 300))
+      errors.push(`cloudflare ${res.status}: ${(await res.text()).slice(0, 300)}`)
       return null
     }
     const data = await res.json()
     const image = data?.result?.image as string | undefined
+    if (!image) errors.push(`cloudflare: no image in ${JSON.stringify(data).slice(0, 200)}`)
     return image ? `data:image/jpeg;base64,${image}` : null
   } catch (err) {
-    console.error('cloudflare', String(err))
+    errors.push(`cloudflare: ${String(err)}`)
     return null
   }
 }
@@ -202,12 +211,12 @@ async function viaPollinations(prompt: string, name: string, square: boolean): P
     const res = await fetchWithTimeout(url, 30_000)
     const type = res.headers.get('content-type') || ''
     if (!res.ok || !type.startsWith('image/')) {
-      console.error('pollinations', res.status, (await res.text().catch(() => '')).slice(0, 200))
+      errors.push(`pollinations ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
       return null
     }
     return `data:${type};base64,${encodeBase64(new Uint8Array(await res.arrayBuffer()))}`
   } catch (err) {
-    console.error('pollinations', String(err))
+    errors.push(`pollinations: ${String(err)}`)
     return null
   }
 }
@@ -217,6 +226,7 @@ Deno.serve(async (req: Request) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
+  errors = []
   try {
     const { name, ingredients = [], prompt_only = false, square = false } = (await req.json()) as RequestBody
     if (!name?.trim()) return json({ error: 'name is required' }, 400)
@@ -228,7 +238,7 @@ Deno.serve(async (req: Request) => {
     const hasCloudflare = !!(Deno.env.get('CF_ACCOUNT_ID') && Deno.env.get('CF_API_TOKEN'))
     if (prompt_only && !hasCloudflare) return json({ prompt })
 
-    const flux = await viaCloudflare(prompt, name)
+    const flux = await viaCloudflare(prompt)
     if (flux) return json({ image_data_url: flux, provider: 'cloudflare', prompt })
     // The roulette renders Pollinations from the phone instead (faster).
     if (prompt_only) return json({ prompt })
