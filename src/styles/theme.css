@@ -2485,3 +2485,18 @@ body {
     margin-top: 10px;
   }
 }
+
+/* The "אחר" day counter under the cover-days chips (CoverDaysChips). */
+.counter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.counter__value {
+  min-width: 72px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 500;
+}

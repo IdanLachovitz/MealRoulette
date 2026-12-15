@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Icon } from './Icon'
@@ -490,7 +490,14 @@ export function CoverDaysChips({
   /** "יום" instead of "יום אחד", where the row is tight. */
   shortOne?: boolean
 }) {
+  // The chips offer what the dish is set up for; "אחר" opens a counter for
+  // any length up to a whole week, for the time it's a bigger pot than usual.
+  // The week's layout already copes with any length: the leftovers stop at
+  // the next cooking day or the end of the week.
   const limit = Math.min(4, Math.max(1, max))
+  const [custom, setCustom] = useState(value > limit)
+  const showCounter = custom || value > limit
+  const label = (n: number) => (n === 1 ? (shortOne ? 'יום' : 'יום אחד') : `${n} ימים`)
   return (
     <>
       <div className="chips">
@@ -499,24 +506,66 @@ export function CoverDaysChips({
             key={n}
             type="button"
             className="chip"
-            aria-pressed={value === n}
-            onClick={() => onChange(n)}
+            aria-pressed={!showCounter && value === n}
+            onClick={() => {
+              setCustom(false)
+              onChange(n)
+            }}
           >
-            {n === 1 ? (shortOne ? 'יום' : 'יום אחד') : `${n} ימים`}
+            {label(n)}
           </button>
         ))}
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={showCounter}
+          onClick={() => {
+            setCustom(true)
+            if (value <= limit) onChange(Math.min(MAX_COVER_DAYS, limit + 1))
+          }}
+        >
+          אחר
+        </button>
       </div>
-      {limit < 4 && (
+      {showCounter && (
+        <div className="counter" role="group" aria-label="מספר ימים">
+          <button
+            type="button"
+            className="btn btn--glass btn--icon"
+            aria-label="יום אחד פחות"
+            disabled={value <= 1}
+            onClick={() => onChange(value - 1)}
+          >
+            −
+          </button>
+          <span className="counter__value" aria-live="polite">
+            {label(value)}
+          </span>
+          <button
+            type="button"
+            className="btn btn--glass btn--icon"
+            aria-label="יום אחד יותר"
+            disabled={value >= MAX_COVER_DAYS}
+            onClick={() => onChange(value + 1)}
+          >
+            +
+          </button>
+        </div>
+      )}
+      {limit < 4 && !showCounter && (
         <span className="field__hint">
           {limit === 1
             ? 'המנה הזו מוגדרת כמספיקה ליום אחד.'
             : `המנה הזו מוגדרת כמספיקה לעד ${limit} ימים.`}{' '}
-          אפשר לשנות במסך המנה.
+          לבישול גדול יותר בחר ״אחר״.
         </span>
       )}
     </>
   )
 }
+
+/** The longest a meal can be set to cover by hand: a whole week. */
+const MAX_COVER_DAYS = 7
 
 /**
  * ♥ on a dish — a favorite comes up more often in the roulette and the
