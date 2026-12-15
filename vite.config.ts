@@ -22,7 +22,15 @@ export default defineConfig({
         dir: 'rtl',
         start_url: '.',
         scope: '.',
-        display: 'standalone',
+        // Full screen, so the wallpaper reaches every edge of the phone.
+        // Chrome on Android still paints solid bars over an installed app in
+        // 'standalone' (the status bar and the gesture bar), and no page code
+        // can draw under them. Full screen hides both while the app is open;
+        // a swipe from the edge brings them back for a moment. iOS has no full
+        // screen for web apps and falls back to standalone, where
+        // black-translucent (index.html) already lets the page run under the
+        // status bar.
+        display: 'fullscreen',
         orientation: 'portrait',
         // The splash screen's colour.
         background_color: '#0E0F13',
