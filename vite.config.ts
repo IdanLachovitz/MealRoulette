@@ -29,15 +29,15 @@ export default defineConfig({
         orientation: 'portrait',
         // The splash screen's colour.
         background_color: '#0E0F13',
-        // No theme_color on purpose. Chrome paints an installed app's bottom
-        // navigation bar with it, fixed at install: it was '#ffffff', and the
-        // bar stayed white in dark mode (measured off a phone screenshot).
-        // Without it Chrome falls back to its own bar, which follows the
-        // phone's light or dark mode. The status bar at the top doesn't need
-        // it: the theme-color meta tags drive that live (see App.tsx).
-        // undefined rather than left out, because vite-plugin-pwa fills in
-        // its own default for a missing key.
-        theme_color: undefined,
+        // Chrome paints an installed app's bottom navigation bar with this,
+        // one fixed colour that the page can't change while it runs (it was
+        // '#ffffff' once, and a phone screenshot measured the bar at exactly
+        // that). So it's fixed to the dark page colour, and the page's own
+        // bottom edge fades into this same colour (.wall::before in theme.css),
+        // which makes the bar read as the bottom of the
+        // background in both themes. Keep the two in step. The status bar at
+        // the top follows the wallpaper live instead (App.tsx).
+        theme_color: '#0E0F13',
         // A new icon gets new file names (-v2, -v3, …), not just new bytes
         // under the old ones. Chrome refreshes an installed app's home-screen
         // icon on its own only when it notices the manifest changed, on a
