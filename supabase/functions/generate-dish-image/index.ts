@@ -131,11 +131,11 @@ Deno.serve(async (req: Request) => {
     // producing a seed the API rejects outright.
     let seed = 0
     for (let i = 0; i < name.length; i++) seed = ((seed * 31 + name.charCodeAt(i)) >>> 0) & 0x7fffffff
-    // gen.pollinations.ai is the authenticated API. The old
-    // image.pollinations.ai address ignored the key and put every request
-    // on the shared free tier ("1 image every 45 seconds per network"), so
-    // pictures failed whenever two were asked for close together.
-    const imageUrl = `https://gen.pollinations.ai/image/${encodeURIComponent(finalPrompt)}?model=flux&width=800&height=600&seed=${seed}&nologo=true`
+    // The free address: one picture per 45 seconds per network (the app
+    // retries when it's turned away). gen.pollinations.ai would use the
+    // API key and has no such limit, but it charges per picture ($0.002)
+    // and the account has no balance, so there every picture fails.
+    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}?width=800&height=600&seed=${seed}&nologo=true`
 
     let imgRes: Response
     try {
