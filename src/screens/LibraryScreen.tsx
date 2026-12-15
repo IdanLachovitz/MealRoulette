@@ -78,9 +78,17 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   return (
     <div className="library">
       <HeaderActions>
-        <button type="button" className="btn btn--primary btn--sm" onClick={() => setAdding(true)}>
-          <Icon name="add" size={20} />
-          {tab === 'dish' ? 'מנה חדשה' : 'הוספה'}
+        {/* Icon only, the same size as the theme and settings buttons next
+            to it: with a text label the three buttons were wider than the
+            room beside the title on a phone, and "המאגר" slid underneath. */}
+        <button
+          type="button"
+          className="btn btn--primary btn--icon"
+          aria-label={tab === 'dish' ? 'מנה חדשה' : 'הוספה'}
+          title={tab === 'dish' ? 'מנה חדשה' : 'הוספה'}
+          onClick={() => setAdding(true)}
+        >
+          <Icon name="add" size={22} />
         </button>
       </HeaderActions>
       <HeaderSubtitle>
