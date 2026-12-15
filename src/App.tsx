@@ -25,9 +25,37 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'shopping', label: 'קניות', icon: 'cart' },
 ]
 
+// Where each screen sits from right to left, for the direction of the slide
+// between two of them. Settings counts as past the last tab: it's opened
+// from the header, on the far (left) side.
+const TAB_ORDER: Tab[] = ['week', 'library', 'roulette', 'fridge', 'shopping', 'settings']
+
 function Shell() {
   const { household, ready, resolvedTheme, setTheme } = useApp()
   const [tab, setTab] = useState<Tab>('week')
+  /**
+   * Every change of screen goes through here, so it can animate: the new
+   * screen slides in from the side its tab is on (data-dir, read by
+   * .tab-panel in theme.css).
+   *
+   * The browser's View Transitions were tried here, to slide the old screen
+   * out as well. They freeze the whole page for a frame or two while the
+   * old screen is photographed, and that landed exactly while the nav
+   * bar's pill was gliding to the new tab, so the pill visibly jumped. A
+   * smooth nav bar matters more than the old screen's exit.
+   *
+   * tabRef is set straight away, not on the next render: a tap on the nav
+   * bar ends in both a pointerup and a click, and the second call must see
+   * that the switch is already under way.
+   */
+  const tabRef = useRef<Tab>(tab)
+  const goTo = useCallback((next: Tab) => {
+    const prev = tabRef.current
+    if (next === prev) return
+    tabRef.current = next
+    document.documentElement.dataset.dir = TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(prev) ? 'fwd' : 'back'
+    setTab(next)
+  }, [])
   // Lifted out of WeekScreen so the topbar's centered date can track the
   // same this/last/next week choice as WeekScreen's own chips.
   const [weekOffset, setWeekOffset] = useState(0)
@@ -89,7 +117,6 @@ function Shell() {
   // equal-width flex items), only on a resize, so it doesn't need to be
   // part of the animated path at all.
   const [pillRect, setPillRect] = useState<{ offset: number; width: number } | null>(null)
-  const [pillSettling, setPillSettling] = useState(false)
   const dragPointerId = useRef<number | null>(null)
   // Which tab a finger is currently over mid-drag — separate from `tab`
   // itself so the pill (and the icon colour) can chase the finger live
@@ -151,11 +178,9 @@ function Shell() {
   // chasing it the whole way, the same gesture an iOS segmented control
   // uses. Only dragTab moves during the drag itself; the screen underneath
   // stays put until the finger actually lifts, which is what "picks" the
-  // tab it's over at that moment — committed to `tab` with a little
-  // settle-bounce on the pill, never mid-drag.
+  // tab it's over at that moment, never mid-drag.
   const onNavPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     dragPointerId.current = e.pointerId
-    setPillSettling(false)
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {
@@ -176,11 +201,18 @@ function Shell() {
   const onNavPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
     if (dragPointerId.current !== e.pointerId) return
     dragPointerId.current = null
-    if (dragTabRef.current) setTab(dragTabRef.current)
+    if (dragTabRef.current) goTo(dragTabRef.current)
     dragTabRef.current = null
     setDragTab(null)
-    setPillSettling(true)
   }
+
+  // Each screen starts at its top: the scroller is shared between them, so
+  // without this a screen opened after a long scroll through the library
+  // would open scrolled down too.
+  const mainRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0
+  }, [tab])
 
   if (!ready) return <div className="app" />
   if (!household) return <Onboarding />
@@ -236,23 +268,23 @@ function Shell() {
           className="btn btn--glass btn--icon"
           aria-label="הגדרות"
           aria-pressed={tab === 'settings'}
-          onClick={() => setTab(tab === 'settings' ? 'week' : 'settings')}
+          onClick={() => goTo(tab === 'settings' ? 'week' : 'settings')}
         >
           <Icon name="gear" size={20} />
         </button>
       </header>
 
-      <main className="app__main">
+      <main ref={mainRef} className="app__main">
         {/* Keyed by tab so React remounts (not patches) the panel on every
-            switch — that's what makes the fade/rise-in animation below
-            replay every time, instead of only on first load. */}
+            switch: that's what replays the panel's slide-in every time
+            (see goTo above), instead of only on first load. */}
         <div key={tab} className="tab-panel">
           {tab === 'week' && (
             <WeekScreen
               householdId={household.id}
               onGoToRoulette={(date) => {
                 setRouletteDate(date ?? null)
-                setTab('roulette')
+                goTo('roulette')
               }}
               weekOffset={weekOffset}
               onWeekOffsetChange={setWeekOffset}
@@ -261,9 +293,9 @@ function Shell() {
           {tab === 'roulette' && (
             <RouletteScreen
               householdId={household.id}
-              onGoToLibrary={() => setTab('library')}
+              onGoToLibrary={() => goTo('library')}
               targetDate={rouletteDate}
-              onTargetDone={() => setTab('week')}
+              onTargetDone={() => goTo('week')}
             />
           )}
           {tab === 'library' && <LibraryScreen householdId={household.id} />}
@@ -288,15 +320,7 @@ function Shell() {
               className="nav__pill"
               style={{ width: pillRect.width, transform: `translateX(${pillRect.offset}px)` }}
             >
-              {/* Position (outer, transform) and the settle squash (inner)
-                  animate separately on purpose — both are transforms, and
-                  one element can't run two independent transform animations
-                  (an inline translateX plus a keyframe's scaleX) at once
-                  without one silently overwriting the other. */}
-              <div
-                className={`nav__pill-fill${pillSettling ? ' nav__pill-fill--settle' : ''}`}
-                onAnimationEnd={() => setPillSettling(false)}
-              />
+              <div className="nav__pill-fill" />
             </div>
           )}
           {TABS.map((t) => (
@@ -309,7 +333,7 @@ function Shell() {
               className={`nav__item${t.id === 'roulette' ? ' nav__item--roulette' : ''}`}
               aria-current={displayTab === t.id ? 'page' : undefined}
               aria-label={t.label}
-              onClick={() => setTab(t.id)}
+              onClick={() => goTo(t.id)}
             >
               {/* The roulette button is filled with the wallpaper's colour
                   (--tint), so it always stands out from the glass bar. */}

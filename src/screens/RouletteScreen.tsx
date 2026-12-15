@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, save } from '../db/repo'
@@ -6,9 +6,10 @@ import { useApp } from '../state'
 import { EmptyState, Field, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { Reel } from '../components/Reel'
+import { Lever } from '../components/Lever'
 import type { ReelItem } from '../components/Reel'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
-import { dishPhotoUrl } from '../db/photos'
+import { dishPhotoUrl, thumbUrl } from '../db/photos'
 import { blankDish } from '../db/seed'
 import {
   applyCooldown,
@@ -33,7 +34,15 @@ import { SaveToLibraryButton } from './AiRecipeSheet'
 
 type Mode = 'dish' | 'combo'
 const RING_ORDER: ComponentType[] = ['protein', 'carb', 'veg']
-const SPIN_MS = 3000
+// From letting go of the lever to the result: seven seconds, by request.
+// The reels start at full speed and spend most of that time slowing down
+// (see the curve in Reel.tsx).
+const SPIN_MS = 7000
+// Build-a-meal: the reels stop one after the other, this far apart, the last
+// of them at SPIN_MS.
+const STAGGER_MS = 1000
+/** The reel's own roll ends a moment before the screen calls the spin over. */
+const REEL_MS = SPIN_MS - 150
 
 interface Slot {
   slices: Drawable[]
@@ -71,6 +80,15 @@ export function RouletteScreen({
   // one spun on its own) never rolls when it's unlocked later.
   const [spinKey, setSpinKey] = useState(0)
   const [ringKeys, setRingKeys] = useState<Record<ComponentType, number>>({ protein: 0, carb: 0, veg: 0 })
+  // How long each combo reel rolls this spin: the first one spinning stops
+  // first, the next a second later, and so on, so the meal comes together
+  // one part at a time. Counted among the reels that are actually spinning,
+  // so a reel spun on its own (or beside locked ones) takes the full time.
+  const [ringMs, setRingMs] = useState<Record<ComponentType, number>>({
+    protein: REEL_MS,
+    carb: REEL_MS,
+    veg: REEL_MS,
+  })
   const spinTimer = useRef<number | null>(null)
 
   const [dishSlot, setDishSlot] = useState<Slot>(emptySlot)
@@ -85,8 +103,10 @@ export function RouletteScreen({
   // around the reel takes up (header, mode switch, filters, result, buttons,
   // nav), measured on the screen itself.
   const viewportH = useViewportHeight()
-  const dishRow = Math.round(Math.max(56, Math.min(96, (viewportH - 500) / 3)))
-  const comboRow = Math.round(Math.max(48, Math.min(72, (viewportH - 600) / 3)))
+  // (The lever took the place of the spin button under the reels, which is
+  // room the rows get back.)
+  const dishRow = Math.round(Math.max(56, Math.min(104, (viewportH - 450) / 3)))
+  const comboRow = Math.round(Math.max(48, Math.min(72, (viewportH - 640) / 3)))
 
   const timeFilter = useMemo(
     () => ({ max: settings.max_prep_time_filter, min: settings.min_prep_time_filter }),
@@ -221,6 +241,11 @@ export function RouletteScreen({
       }
       setSpinning(true)
       setRings(next)
+      setRingMs((prev) => {
+        const ms = { ...prev }
+        targets.forEach((type, i) => (ms[type] = REEL_MS - (targets.length - 1 - i) * STAGGER_MS))
+        return ms
+      })
       setRingKeys((prev) => {
         const keys = { ...prev }
         for (const type of targets) keys[type] += 1
@@ -311,7 +336,7 @@ export function RouletteScreen({
   // reshuffle under your eyes between spins. A winner drawn from a pool that
   // has since changed (an exclude, mid-query) is added, so it can still land.
   const dishItems: ReelItem[] = useMemo(() => {
-    const list = dishPool.map((d) => ({ id: d.id, name: d.name, img: dishPhotoUrl(d, settings) }))
+    const list = dishPool.map((d) => ({ id: d.id, name: d.name, img: thumbUrl(dishPhotoUrl(d, settings)) }))
     const w = dishSlot.winner
     if (w && !list.some((d) => d.id === w.id)) list.push({ id: w.id, name: w.name, img: null })
     return list
@@ -323,6 +348,17 @@ export function RouletteScreen({
     if (w && !list.some((c) => c.id === w.id)) list.push({ id: w.id, name: w.name })
     return list
   }
+
+  // Fetch and decode the reel's photos before the first pull. A spin
+  // creates dozens of new rows at once, and on a phone their photos were
+  // still loading while they flew past, so the reel rolled by as empty
+  // squares. Held in a module-level map so the browser keeps them ready.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      for (const item of dishItems) if (item.img) preloadPhoto(item.img)
+    }, 200)
+    return () => window.clearTimeout(t)
+  }, [dishItems])
 
   // The reel only carries id and name; the result needs the whole row.
   const winnerDish = dishSlot.winner
@@ -384,7 +420,7 @@ export function RouletteScreen({
               .join(', ')}
       </HeaderSubtitle>
 
-      <div className="segmented glass" role="group" aria-label="מצב רולטה">
+      <div className="segmented" role="group" aria-label="מצב רולטה">
         <button
           className="segmented__btn"
           aria-pressed={mode === 'dish'}
@@ -430,6 +466,7 @@ export function RouletteScreen({
         <ComboMode
           itemsFor={ringItems}
           spinKeys={ringKeys}
+          spinMs={ringMs}
           slots={rings}
           activeRings={activeRings}
           pools={pools}
@@ -609,14 +646,20 @@ function DishMode({
 
   return (
     <div>
-      <Reel
-        items={items}
-        winnerId={winner?.id ?? null}
-        spinKey={spinKey}
-        durationMs={SPIN_MS - 150}
-        rowHeight={rowHeight}
-        ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
-      />
+      {/* The lever comes first, so in this right-to-left layout it sits on
+          the right of the reel, where a slot machine has it and where a
+          right thumb already is. */}
+      <div className="slot">
+        <Lever height={rowHeight * 3} disabled={spinning} onPull={onSpin} label="משוך את הידית כדי לסובב" />
+        <Reel
+          items={items}
+          winnerId={winner?.id ?? null}
+          spinKey={spinKey}
+          durationMs={REEL_MS}
+          rowHeight={rowHeight}
+          ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
+        />
+      </div>
 
       <div className="reel-result" aria-live="polite">
         {landed ? (
@@ -649,22 +692,19 @@ function DishMode({
             </div>
           </>
         ) : (
-          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'לחץ סובב והמנה תיעצר באמצע'}</p>
+          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'משוך את הידית למטה ושחרר'}</p>
         )}
       </div>
 
-      <div className="spin-actions">
-        {landed && (
+      {/* Spinning again is the lever's job, so the only button left is the
+          decision about what came out. */}
+      {landed && (
+        <div className="spin-actions">
           <button type="button" className="btn btn--primary btn--lg" onClick={onAssign}>
             {assignLabel}
           </button>
-        )}
-        <button type="button" className="btn btn--tint btn--lg" disabled={spinning} onClick={onSpin}>
-          <span className="btn__tint" aria-hidden="true" />
-          <Icon name="wheel" size={22} />
-          {spinning ? 'מסתובב…' : winner ? 'שוב' : 'סובב'}
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -677,6 +717,7 @@ function DishMode({
 function ComboMode({
   itemsFor,
   spinKeys,
+  spinMs,
   slots,
   activeRings,
   pools,
@@ -706,6 +747,8 @@ function ComboMode({
   rowHeight: number
   itemsFor: (type: ComponentType) => ReelItem[]
   spinKeys: Record<ComponentType, number>
+  /** How long each reel rolls this spin; they stop a second apart. */
+  spinMs: Record<ComponentType, number>
   slots: Record<ComponentType, Slot>
   activeRings: ComponentType[]
   pools: Record<ComponentType, Component[]>
@@ -779,20 +822,37 @@ function ComboMode({
         </p>
       )}
 
-      <div className="combo-reels" style={{ gridTemplateColumns: `repeat(${activeRings.length}, minmax(0, 1fr))` }}>
-        {activeRings.map((type) => (
-          <div key={type} className="combo-reels__col">
-            <span className="combo-reels__label">{COMPONENT_LABEL[type]}</span>
-            <Reel
-              items={itemsFor(type)}
-              winnerId={slots[type].winner?.id ?? null}
-              spinKey={spinKeys[type]}
-              durationMs={SPIN_MS - 150}
-              rowHeight={rowHeight}
-              compact
-              ariaLabel={`${COMPONENT_LABEL[type]}: ${slots[type].winner?.name ?? 'עוד לא סובב'}`}
-            />
-            <div className="combo-reels__tools">
+      {/* One grid, so the lever lines up with the reels and not with their
+          labels above or tools below. Column 1 is the rightmost (RTL). */}
+      <div
+        className="combo-reels"
+        style={{ gridTemplateColumns: `auto repeat(${activeRings.length}, minmax(0, 1fr))` }}
+      >
+        <div style={{ gridColumn: 1, gridRow: 2 }}>
+          <Lever
+            height={rowHeight * 3}
+            disabled={spinning || allLocked}
+            onPull={onSpinAll}
+            label="משוך את הידית כדי לסובב את כל הגלגלות"
+          />
+        </div>
+        {activeRings.map((type, i) => (
+          <Fragment key={type}>
+            <span className="combo-reels__label" style={{ gridColumn: i + 2, gridRow: 1 }}>
+              {COMPONENT_LABEL[type]}
+            </span>
+            <div style={{ gridColumn: i + 2, gridRow: 2, minWidth: 0 }}>
+              <Reel
+                items={itemsFor(type)}
+                winnerId={slots[type].winner?.id ?? null}
+                spinKey={spinKeys[type]}
+                durationMs={spinMs[type]}
+                rowHeight={rowHeight}
+                compact
+                ariaLabel={`${COMPONENT_LABEL[type]}: ${slots[type].winner?.name ?? 'עוד לא סובב'}`}
+              />
+            </div>
+            <div className="combo-reels__tools" style={{ gridColumn: i + 2, gridRow: 3 }}>
               <button
                 type="button"
                 className="chip"
@@ -812,7 +872,7 @@ function ComboMode({
                 <Icon name="refresh" size={16} />
               </button>
             </div>
-          </div>
+          </Fragment>
         ))}
       </div>
 
@@ -842,45 +902,57 @@ function ComboMode({
             <div className="reel-result__links">
               <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
             </div>
-            <div className="reel-result__links">
-              {activeRings.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  className="link-btn link-btn--danger"
-                  onClick={() => onExcludeRing(type)}
-                >
-                  לא להציע {COMPONENT_LABEL[type]}
-                </button>
-              ))}
+            {/* FR-2.4 for parts: one row, "לא להציע:" and then a chip per
+                part with its own name ("חזה עוף"), not its kind: "לא להציע
+                חלבון" read as giving up protein altogether. The chips share
+                the row equally and a long name is cut short, so it's always
+                a single line. */}
+            <div className="exclude-row" role="group" aria-label="לא להציע שוב">
+              <span className="exclude-row__label">לא להציע:</span>
+              {activeRings.map((type) => {
+                const name = slots[type].winner?.name ?? COMPONENT_LABEL[type]
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    className="exclude-row__chip"
+                    aria-label={`לא להציע ${name}`}
+                    onClick={() => onExcludeRing(type)}
+                  >
+                    <Icon name="ban" size={15} />
+                    <span>{name}</span>
+                  </button>
+                )
+              })}
             </div>
           </>
         ) : (
-          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'סובב כדי להרכיב ארוחה'}</p>
+          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'משוך את הידית למטה ושחרר כדי להרכיב ארוחה'}</p>
         )}
       </div>
 
       {allLocked && <Notice warn>כל הרכיבים נעולים. פתח נעילה כדי לסובב.</Notice>}
 
-      <div className="spin-actions">
-        {comboReady && (
+      {comboReady && (
+        <div className="spin-actions">
           <button type="button" className="btn btn--primary btn--lg" onClick={onAssign}>
             {assignLabel}
           </button>
-        )}
-        <button
-          type="button"
-          className="btn btn--tint btn--lg"
-          disabled={spinning || allLocked}
-          onClick={onSpinAll}
-        >
-          <span className="btn__tint" aria-hidden="true" />
-          <Icon name="wheel" size={22} />
-          {spinning ? 'מסתובב…' : comboReady ? 'שוב' : 'סובב'}
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   )
+}
+
+const preloaded = new Map<string, HTMLImageElement>()
+
+function preloadPhoto(url: string) {
+  if (preloaded.has(url)) return
+  const img = new Image()
+  img.src = url
+  // Decoded too, not only downloaded, so showing it costs nothing mid-spin.
+  void img.decode?.().catch(() => {})
+  preloaded.set(url, img)
 }
 
 /** The window's height, kept current as the phone rotates or a bar appears. */

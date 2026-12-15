@@ -24,11 +24,14 @@ export function DishPicture({
   name,
   imageUrl,
   className,
+  lazy,
 }: {
   name: string
   ingredients?: string[]
   imageUrl?: string | null
   className?: string
+  /** For rows in a long list: the browser only fetches and decodes it as it nears the screen. */
+  lazy?: boolean
 }) {
   // A URL that 404s (or a corrupt data URL) should fall back to the
   // placeholder, not a broken image.
@@ -36,7 +39,14 @@ export function DishPicture({
 
   if (imageUrl && !broken) {
     return (
-      <img className={className} src={imageUrl} alt={name} onError={() => setBroken(true)} />
+      <img
+        className={className}
+        src={imageUrl}
+        alt={name}
+        decoding="async"
+        loading={lazy ? 'lazy' : undefined}
+        onError={() => setBroken(true)}
+      />
     )
   }
   return <DishArt className={className} />
