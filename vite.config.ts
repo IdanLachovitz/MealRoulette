@@ -13,7 +13,7 @@ export default defineConfig({
       // Registered by hand in main.tsx instead of the auto-injected script, so we
       // can poll for updates on an interval — see the comment there for why.
       injectRegister: false,
-      includeAssets: ['icons/icon-192-v2.png', 'icons/icon-512-v2.png', 'icons/apple-touch-icon-v2.png', 'logo-mark.png'],
+      includeAssets: ['icons/icon-192-v3.png', 'icons/icon-512-v3.png', 'icons/apple-touch-icon-v3.png', 'logo-mark.png'],
       manifest: {
         name: 'בישולי',
         short_name: 'בישולי',
@@ -50,9 +50,9 @@ export default defineConfig({
         // in the manifest itself, and no cache anywhere can hand back the old
         // picture under a name it has never seen.
         icons: [
-          { src: 'icons/icon-192-v2.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512-v2.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-512-maskable-v2.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/icon-192-v3.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512-v3.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/icon-512-maskable-v3.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

@@ -16,8 +16,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title || 'בישולי', {
       body: data.body || '',
       tag: data.tag,
-      icon: 'icons/icon-192-v2.png',
-      badge: 'icons/icon-192-v2.png',
+      icon: 'icons/icon-192-v3.png',
+      badge: 'icons/icon-192-v3.png',
       dir: 'rtl',
       lang: 'he',
     }),
