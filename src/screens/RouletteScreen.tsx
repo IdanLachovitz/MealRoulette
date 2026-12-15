@@ -35,6 +35,17 @@ type Mode = 'dish' | 'combo'
 const RING_ORDER: ComponentType[] = ['protein', 'carb', 'veg']
 const SPIN_MS = 3000
 
+/** Where "בלי חלבון" / "בלי פחמימה" are remembered on this phone. */
+const PARTS_OFF_KEY = 'mr.combo.partsOff'
+function readPartsOff(): { protein: boolean; carb: boolean } {
+  try {
+    const v = JSON.parse(localStorage.getItem(PARTS_OFF_KEY) ?? '{}') as { protein?: unknown; carb?: unknown }
+    return { protein: v.protein === true, carb: v.carb === true }
+  } catch {
+    return { protein: false, carb: false }
+  }
+}
+
 interface Slot {
   slices: Drawable[]
   winner: Drawable | null
@@ -141,10 +152,32 @@ export function RouletteScreen({
   // is disabled, but combo mode itself stays usable.
   const hasVeg = pools.veg.length > 0
   const vegOn = settings.veg_enabled && hasVeg
-  const activeRings = useMemo(
-    () => (vegOn ? RING_ORDER : (['protein', 'carb'] as ComponentType[])),
-    [vegOn],
-  )
+  // Protein and carb can sit out too ("בלי חלבון", "בלי פחמימה"). Veg is the
+  // household's synced setting from FR-3.3; these two are kept on this phone
+  // only, so they need no new server column.
+  const [partOff, setPartOff] = useState<{ protein: boolean; carb: boolean }>(readPartsOff)
+  const partOn: Record<ComponentType, boolean> = { protein: !partOff.protein, carb: !partOff.carb, veg: vegOn }
+  const activeRings = useMemo(() => {
+    const on = RING_ORDER.filter((t) => (t === 'veg' ? vegOn : !partOff[t]))
+    // Never an empty plate: if veg went away with the other two off, the
+    // plate falls back to protein and carb.
+    return on.length > 0 ? on : (['protein', 'carb'] as ComponentType[])
+  }, [vegOn, partOff])
+  const togglePart = (type: ComponentType, on: boolean) => {
+    if (type === 'veg') {
+      void updateSettings({ veg_enabled: on })
+      return
+    }
+    setPartOff((prev) => {
+      const next = { ...prev, [type]: !on }
+      try {
+        localStorage.setItem(PARTS_OFF_KEY, JSON.stringify(next))
+      } catch {
+        // Private mode or full storage: the choice just won't outlive the visit.
+      }
+      return next
+    })
+  }
 
   // EC-13 — leaving the screen mid-animation stops it and saves nothing.
   useEffect(
@@ -311,13 +344,6 @@ export function RouletteScreen({
     return list
   }, [dishPool, dishSlot.winner, settings])
 
-  const ringItems = (type: ComponentType): ReelItem[] => {
-    const list: ReelItem[] = pools[type].map((c) => ({ id: c.id, name: c.name }))
-    const w = rings[type].winner
-    if (w && !list.some((c) => c.id === w.id)) list.push({ id: w.id, name: w.name })
-    return list
-  }
-
   // The reel only carries id and name; the result needs the whole row.
   const winnerDish = dishSlot.winner
     ? ((dishes ?? []).find((d) => d.id === dishSlot.winner!.id) ?? null)
@@ -332,8 +358,8 @@ export function RouletteScreen({
       ? { source_type: 'dish', dish_id: dishSlot.winner!.id, minutes: dishSlot.winner!.prep_time_minutes }
       : {
           source_type: 'combo',
-          protein_id: rings.protein.winner?.id ?? null,
-          carb_id: rings.carb.winner?.id ?? null,
+          protein_id: activeRings.includes('protein') ? (rings.protein.winner?.id ?? null) : null,
+          carb_id: activeRings.includes('carb') ? (rings.carb.winner?.id ?? null) : null,
           veg_id: vegOn ? (rings.veg.winner?.id ?? null) : null,
           minutes: comboMinutes(comboParts),
         }
@@ -422,20 +448,19 @@ export function RouletteScreen({
         />
       ) : (
         <ComboMode
-          itemsFor={ringItems}
           spinKeys={ringKeys}
           slots={rings}
           activeRings={activeRings}
           pools={pools}
+          partOn={partOn}
           hasVeg={hasVeg}
-          vegOn={vegOn}
           spinning={spinning}
           comboReady={comboReady}
           parts={comboParts}
           hasFilter={hasFilter}
           cooling={activeRings.reduce((sum, t) => sum + ringPools[t].cooling, 0)}
           relaxedRings={activeRings.filter((t) => ringPools[t].relaxed)}
-          onToggleVeg={(v) => void updateSettings({ veg_enabled: v })}
+          onTogglePart={togglePart}
           onSpinAll={() => spinRings()}
           onSpinRing={(t) => spinRings(t)}
           onExcludeRing={excludeComponent}
@@ -666,20 +691,19 @@ function DishMode({
  * (engine/comboPairing.ts) so the parts actually go together.
  */
 function ComboMode({
-  itemsFor,
   spinKeys,
   slots,
   activeRings,
   pools,
+  partOn,
   hasVeg,
-  vegOn,
   spinning,
   comboReady,
   parts,
   hasFilter,
   cooling,
   relaxedRings,
-  onToggleVeg,
+  onTogglePart,
   onSpinAll,
   onSpinRing,
   onExcludeRing,
@@ -691,13 +715,13 @@ function ComboMode({
   onClearFilter,
   onGoToLibrary,
 }: {
-  itemsFor: (type: ComponentType) => ReelItem[]
   spinKeys: Record<ComponentType, number>
   slots: Record<ComponentType, Slot>
   activeRings: ComponentType[]
   pools: Record<ComponentType, Component[]>
+  /** Which parts go on the plate: "עם חלבון" / "בלי חלבון" and so on. */
+  partOn: Record<ComponentType, boolean>
   hasVeg: boolean
-  vegOn: boolean
   spinning: boolean
   comboReady: boolean
   parts: (Drawable | null)[]
@@ -706,7 +730,7 @@ function ComboMode({
   cooling: number
   /** Types whose cooldown had to be released so they would not be empty. */
   relaxedRings: ComponentType[]
-  onToggleVeg: (v: boolean) => void
+  onTogglePart: (t: ComponentType, on: boolean) => void
   onSpinAll: () => void
   onSpinRing: (t: ComponentType) => void
   onExcludeRing: (t: ComponentType) => void
@@ -720,6 +744,10 @@ function ComboMode({
   onClearFilter: () => void
   onGoToLibrary?: () => void
 }) {
+  // Goes up with every "הגרל ארוחה", and keys the plate so its spin starts
+  // over. Swapping a single part doesn't turn the plate, only that part.
+  const [plateSpin, setPlateSpin] = useState(0)
+
   const missing = activeRings.filter((t) => pools[t].length === 0)
   if (missing.length > 0) {
     return (
@@ -749,56 +777,85 @@ function ComboMode({
     )
   }
 
-  const withVeg = activeRings.includes('veg')
-  // Where each part's name sits on the plate, as a % of its size. The food is
-  // laid out like a real plate: half protein (the right half, where an RTL
-  // reader looks first), and the rest carb and veg, or all carb without veg.
-  const spots: Record<ComponentType, [number, number]> = withVeg
-    ? { protein: [70, 50], carb: [31, 68], veg: [31, 32] }
-    : { protein: [70, 50], carb: [30, 50], veg: [30, 50] }
+  // The food is laid out like a real plate: the first part (the protein,
+  // when it's on) takes the right half, where an RTL reader looks first, and
+  // the rest share the left. With one part it fills the plate.
+  const n = activeRings.length
+  const spans: [number, number][] = n === 3 ? [[0, 50], [50, 75], [75, 100]] : n === 2 ? [[0, 50], [50, 100]] : [[0, 100]]
+  const spots: [number, number][] = n === 3 ? [[70, 50], [31, 68], [31, 32]] : n === 2 ? [[70, 50], [30, 50]] : [[50, 50]]
+  const food = `conic-gradient(${activeRings
+    .map((t, i) => `var(--plate-${t}) ${spans[i][0]}% ${spans[i][1]}%`)
+    .join(', ')})`
+  const spinMs = SPIN_MS - 150
+  const spinAll = () => {
+    setPlateSpin((k) => k + 1)
+    onSpinAll()
+  }
 
   return (
     <div className="combo">
       {/* The combo screen used to be three narrow reels with unlabeled lock
           and refresh icons, and people didn't know what to press. The plate
-          says it with the picture: three parts of one meal, and tapping a
-          part swaps only that part. The hint says it in words too. */}
+          says it with the picture: the parts of one meal, and tapping a part
+          swaps only that part. The hint says it in words too. */}
       <p className="combo__hint">
         {comboReady
           ? 'לא מתאים? לחץ על חלק בצלחת ורק הוא יתחלף'
           : 'לחץ ״הגרל ארוחה״, ואז על חלק בצלחת כדי להחליף רק אותו'}
       </p>
 
-      <div className={`plate${withVeg ? '' : ' plate--two'}`}>
-        <div className="plate__food" aria-hidden="true" />
+      <div className="plate">
+        <div className="plate__shadow" aria-hidden="true" />
+        {/* Squashed on the vertical axis to look like a plate on a table seen
+            from above at an angle; the edge underneath gives it thickness.
+            The dish inside turns on "הגרל ארוחה" (keyed by plateSpin, so the
+            CSS animation starts over), and the squash makes the turn read as
+            a plate spinning on the table. */}
+        <div className="plate__tilt" aria-hidden="true">
+          <div className="plate__edge" />
+          <div
+            key={plateSpin}
+            className={`plate__dish${plateSpin > 0 ? ' plate__dish--spin' : ''}`}
+            style={{ animationDuration: `${spinMs}ms` }}
+          >
+            <div className="plate__food" style={{ background: food }} />
+            <div className="plate__gloss" />
+          </div>
+        </div>
         {activeRings.map((type, i) => (
           <PlatePart
             key={type}
             type={type}
-            names={itemsFor(type).map((it) => it.name)}
             winner={slots[type].winner?.name ?? null}
             spinKey={spinKeys[type]}
-            // The parts land one after another, protein first, the way the
-            // reels used to; all of them before the spin itself ends.
-            durationMs={SPIN_MS - 150 - (activeRings.length - 1 - i) * 350}
-            spot={spots[type]}
+            durationMs={spinMs}
+            spot={spots[i]}
             disabled={spinning}
             onSpin={() => onSpinRing(type)}
           />
         ))}
       </div>
 
-      {/* FR-3.3 — the "with veg" toggle, right under the plate it changes. */}
-      <div className="combo__veg">
-        <button
-          type="button"
-          className="chip"
-          aria-pressed={vegOn && hasVeg}
-          disabled={!hasVeg || spinning}
-          onClick={() => onToggleVeg(!vegOn)}
-        >
-          עם ירק בצלחת
-        </button>
+      {/* FR-3.3, extended to every part: each chip says what's on the plate
+          now ("עם ירק" / "בלי ירק") and flips it. The last part left can't be
+          taken off. */}
+      <div className="combo__parts">
+        {RING_ORDER.map((type) => {
+          const on = partOn[type]
+          const unavailable = type === 'veg' && !hasVeg
+          return (
+            <button
+              key={type}
+              type="button"
+              className="chip"
+              aria-pressed={on}
+              disabled={spinning || unavailable || (on && activeRings.length === 1)}
+              onClick={() => onTogglePart(type, !on)}
+            >
+              {on ? 'עם' : 'בלי'} {COMPONENT_LABEL[type]}
+            </button>
+          )
+        })}
       </div>
       {!hasVeg && (
         <p className="field__hint" style={{ textAlign: 'center', marginTop: 6 }}>
@@ -821,7 +878,7 @@ function ComboMode({
         </Notice>
       )}
 
-      <div className="reel-result" aria-live="polite">
+      <div className="reel-result combo__result" aria-live="polite">
         {comboReady && (
           <>
             <p className="reel-result__title">{comboLabel(parts)}</p>
@@ -831,43 +888,46 @@ function ComboMode({
                 {formatMinutes(comboMinutes(parts))}
               </span>
             </div>
-            <div className="reel-result__links">
-              <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
-            </div>
-            {/* FR-2.4 — named by the item itself, so it's clear what stops
-                being suggested ("לא להציע חלבון" read like all proteins). */}
-            <div className="reel-result__links">
-              {activeRings.map((type) => {
-                const name = slots[type].winner?.name
-                if (!name) return null
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    className="link-btn"
-                    onClick={() => onExcludeRing(type)}
-                  >
-                    לא להציע שוב {name}
-                  </button>
-                )
-              })}
-            </div>
           </>
         )}
       </div>
 
+      {/* The buttons come straight after the plate and the meal's name, and
+          saving and "לא להציע" go under them, so "הגרל ארוחה" sits up where
+          the thumb is instead of at the bottom of everything. */}
       <div className="spin-actions">
         {comboReady && (
           <button type="button" className="btn btn--primary btn--lg" onClick={onAssign}>
             {assignLabel}
           </button>
         )}
-        <button type="button" className="btn btn--tint btn--lg" disabled={spinning} onClick={onSpinAll}>
+        <button type="button" className="btn btn--tint btn--lg" disabled={spinning} onClick={spinAll}>
           <span className="btn__tint" aria-hidden="true" />
           <Icon name="wheel" size={22} />
           {spinning ? 'מגריל…' : comboReady ? 'הגרל שוב' : 'הגרל ארוחה'}
         </button>
       </div>
+
+      {comboReady && (
+        <div className="combo__more">
+          <div className="reel-result__links">
+            <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
+          </div>
+          {/* FR-2.4 — named by the item itself, so it's clear what stops
+              being suggested ("לא להציע חלבון" read like all proteins). */}
+          <div className="reel-result__links">
+            {activeRings.map((type) => {
+              const name = slots[type].winner?.name
+              if (!name) return null
+              return (
+                <button key={type} type="button" className="link-btn" onClick={() => onExcludeRing(type)}>
+                  לא להציע שוב {name}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -876,13 +936,12 @@ function ComboMode({
  * One part of the meal on the plate. Tapping it re-draws just that part.
  *
  * The draw itself has already happened (the winner is in `winner` by the time
- * spinKey changes); this only flips through the pool's names for a moment and
- * slows down onto the winner, the way the reel used to, so a swap visibly
- * happens instead of a word silently changing.
+ * spinKey changes). While it "rolls", the name is hidden and the plate does
+ * the moving: the whole dish turns on a full spin, and a single swapped part
+ * pulses where it sits. The new name pops in when it lands.
  */
 function PlatePart({
   type,
-  names,
   winner,
   spinKey,
   durationMs,
@@ -891,7 +950,6 @@ function PlatePart({
   onSpin,
 }: {
   type: ComponentType
-  names: string[]
   winner: string | null
   spinKey: number
   durationMs: number
@@ -899,10 +957,7 @@ function PlatePart({
   disabled: boolean
   onSpin: () => void
 }) {
-  const [rolling, setRolling] = useState<string | null>(null)
-  // The latest names, read by the timers without restarting them.
-  const namesRef = useRef(names)
-  namesRef.current = names
+  const [rolling, setRolling] = useState(false)
   // A remount (coming back from dish mode) keeps the last spinKey; only a
   // change after mount is a new spin.
   const lastKey = useRef(spinKey)
@@ -910,50 +965,39 @@ function PlatePart({
   useEffect(() => {
     if (spinKey === lastKey.current) return
     lastKey.current = spinKey
-    if (namesRef.current.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const timers: number[] = []
-    let at = 0
-    let gap = 55
-    let prev = ''
-    // Ticks that start fast and stretch out, like a reel losing speed.
-    while (at + gap < durationMs) {
-      at += gap
-      gap *= 1.13
-      timers.push(
-        window.setTimeout(() => {
-          const pool = namesRef.current
-          let next = pool[Math.floor(Math.random() * pool.length)]
-          if (next === prev) next = pool[(pool.indexOf(next) + 1) % pool.length]
-          prev = next
-          setRolling(next)
-        }, at),
-      )
-    }
-    timers.push(window.setTimeout(() => setRolling(null), durationMs))
-    setRolling(namesRef.current[0])
+    setRolling(true)
+    const t = window.setTimeout(() => setRolling(false), durationMs)
     return () => {
-      timers.forEach((t) => window.clearTimeout(t))
-      setRolling(null)
+      window.clearTimeout(t)
+      setRolling(false)
     }
   }, [spinKey, durationMs])
 
-  const shown = rolling ?? winner
   const label = COMPONENT_LABEL[type]
+  // The plate is squashed to PLATE_SQUASH of its width; spots are given on
+  // the round plate, so their height is mapped onto the squashed one.
+  const top = (spot[1] * PLATE_SQUASH) / PLATE_HEIGHT
   return (
     <button
       type="button"
       className={`plate__part${rolling ? ' plate__part--rolling' : ''}`}
-      style={{ left: `${spot[0]}%`, top: `${spot[1]}%` }}
+      style={{ left: `${spot[0]}%`, top: `${top}%` }}
       disabled={disabled}
       aria-label={winner ? `${label}: ${winner}. להחליף רק את ה${label}` : `להגריל ${label}`}
       onClick={onSpin}
     >
+      <span className="plate__pulse" aria-hidden="true" />
       <span className="plate__label">{label}</span>
-      <span className={`plate__name${shown ? '' : ' plate__name--empty'}`}>{shown ?? '?'}</span>
-      <Icon name="refresh" size={16} />
+      <span key={rolling ? 'rolling' : (winner ?? '')} className={`plate__name${winner ? '' : ' plate__name--empty'}`}>
+        {rolling ? '' : (winner ?? '?')}
+      </span>
     </button>
   )
 }
+
+/** The plate's height over its width once tilted, and with its edge (see .plate in theme.css). */
+const PLATE_SQUASH = 0.78
+const PLATE_HEIGHT = 0.84
 
 /** The window's height, kept current as the phone rotates or a bar appears. */
 function useViewportHeight(): number {
