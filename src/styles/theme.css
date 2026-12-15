@@ -903,7 +903,7 @@ body {
   font-weight: 500;
 }
 
-/* Filled for a cook, grey for leftovers, an outline for a day still waiting
+/* Filled for a cook, a filled ring for leftovers, an outline for a day still waiting
    for a dish, nothing at all for "לא מבשלים". */
 .day-strip__dot {
   width: 5px;
@@ -918,7 +918,7 @@ body {
 
 .day-strip__dot--leftovers {
   background: currentColor;
-  opacity: 0.45;
+  box-shadow: 0 0 0 1.5px var(--accent);
 }
 
 .day-strip__dot--empty {
@@ -999,9 +999,31 @@ body {
   display: block;
 }
 
-/* Leftovers are the same dish again: the photo, quieter. */
-.day-card--leftovers .day-card__img {
-  filter: saturate(0.35) brightness(0.85);
+/* Leftovers are the same dish again, so the same full-colour photo; only a
+   thin inner ring in the accent and the tag (below) set them apart. */
+.day-card--leftovers::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+}
+
+.day-card__tag {
+  position: absolute;
+  z-index: 1;
+  bottom: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--txt);
+  pointer-events: none;
 }
 
 .day-card__icon {

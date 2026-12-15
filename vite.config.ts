@@ -24,17 +24,17 @@ export default defineConfig({
         scope: '.',
         display: 'standalone',
         orientation: 'portrait',
-        // Android paints an installed app's bottom navigation bar (and its
-        // splash screen) with this. A manifest has one fixed value, not one
-        // per theme, so it's the dark mode's page colour.
+        // The splash screen's colour.
         background_color: '#0E0F13',
-        // Neither this nor the splash screen can react to light/dark — a
-        // manifest has one static value, read once at install/cold-launch,
-        // before any of the app's own theme logic runs. White is the neutral
-        // choice for that first instant; main.tsx repaints the live status
-        // bar to match the resolved theme within a moment of launch, and
-        // stays in sync with it (including system-theme changes) from then on.
-        theme_color: '#ffffff',
+        // No theme_color on purpose. Chrome paints an installed app's bottom
+        // navigation bar with it, fixed at install: it was '#ffffff', and the
+        // bar stayed white in dark mode (measured off a phone screenshot).
+        // Without it Chrome falls back to its own bar, which follows the
+        // phone's light or dark mode. The status bar at the top doesn't need
+        // it: the theme-color meta tags drive that live (see App.tsx).
+        // undefined rather than left out, because vite-plugin-pwa fills in
+        // its own default for a missing key.
+        theme_color: undefined,
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

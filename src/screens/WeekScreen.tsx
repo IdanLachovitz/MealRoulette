@@ -396,7 +396,7 @@ export function WeekScreen({
       </HeaderSubtitle>
 
       {/* The seven days as one row of tabs. The dot under the date says what
-          kind of day it is: filled for a cook, grey for leftovers, an
+          kind of day it is: filled for a cook, a ring for leftovers, an
           outline for a day still waiting for a dish, nothing for "לא מבשלים". */}
       <div className="day-strip glass" role="tablist" aria-label="ימי השבוע">
         {sortedDays.map((d, i) => {
@@ -540,6 +540,14 @@ export function WeekScreen({
             >
               <Icon name="check" size={20} strokeWidth={2.4} />
             </button>
+          )}
+          {/* Leftovers show the dish in full colour, like the day it was
+              cooked; this tag is what tells the two apart. */}
+          {kind === 'leftovers' && (
+            <span className="day-card__tag glass">
+              <Icon name="refresh" size={16} />
+              שאריות
+            </span>
           )}
           {session?.is_locked && (
             <span className="day-card__lock glass" aria-label="בישול נעול">
