@@ -36,7 +36,17 @@ export function DishPicture({
 
   if (imageUrl && !broken) {
     return (
-      <img className={className} src={imageUrl} alt={name} onError={() => setBroken(true)} />
+      // Lazy, so a long library list only fetches the photos coming into
+      // view; async decoding keeps a big photo from stalling a scroll or an
+      // animation while it decodes.
+      <img
+        className={className}
+        src={imageUrl}
+        alt={name}
+        loading="lazy"
+        decoding="async"
+        onError={() => setBroken(true)}
+      />
     )
   }
   return <DishArt className={className} />

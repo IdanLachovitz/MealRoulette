@@ -456,7 +456,7 @@ export function WeekScreen({
       <div className="day-stage">
         {nextDay && (
           <div key={nextDay.date} className="day-peek" aria-hidden="true">
-            {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" />}
+            {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" decoding="async" />}
           </div>
         )}
 
@@ -466,7 +466,7 @@ export function WeekScreen({
             className={`day-card day-card--out-${gone.dir}${gone.img ? ' day-card--photo' : ' glass'}`}
             aria-hidden="true"
           >
-            {gone.img && <img className="day-card__img" src={gone.img} alt="" />}
+            {gone.img && <img className="day-card__img" src={gone.img} alt="" decoding="async" />}
           </div>
         )}
 
@@ -478,7 +478,7 @@ export function WeekScreen({
           onPointerCancel={() => (swipeStart.current = null)}
         >
           {pic?.imageUrl ? (
-            <img className="day-card__img" src={pic.imageUrl} alt={pic.name} />
+            <img className="day-card__img" src={pic.imageUrl} alt={pic.name} decoding="async" />
           ) : pic ? (
             <div className="day-card__icon" aria-hidden="true">
               <Icon name="dish" size={48} />

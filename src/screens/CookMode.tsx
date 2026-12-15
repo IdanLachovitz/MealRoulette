@@ -119,7 +119,7 @@ export function CookMode({
       </div>
 
       <div className="cook__progress" aria-hidden="true">
-        <div style={{ width: `${((page + 1) / Math.max(1, pages.length)) * 100}%` }} />
+        <div style={{ transform: `scaleX(${(page + 1) / Math.max(1, pages.length)})` }} />
       </div>
 
       <div className="cook__body" key={page}>

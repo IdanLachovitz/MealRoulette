@@ -364,6 +364,15 @@ body {
 .wall__layer {
   position: absolute;
   inset: 0;
+}
+
+/* The next wallpaper, over the current one (see Wallpaper in shell.tsx):
+   hidden until its photo is ready, then faded in. */
+.wall__layer--wait {
+  opacity: 0;
+}
+
+.wall__layer--in {
   animation: fade 0.6s ease;
 }
 
@@ -422,6 +431,24 @@ body {
 .reel__band {
   -webkit-backdrop-filter: saturate(170%);
   backdrop-filter: saturate(170%);
+}
+
+/* The same goes for all glass in the scrolling content: cards, rows, chips
+   and buttons sit on the wallpaper, which is already a blur. Here it matters
+   most, because a blurred element that moves has to redo its blur every frame
+   it scrolls, and the library or settings have dozens of them, which is what
+   made scrolling stutter on phones. Sheets and modals aren't inside
+   .app__main, so they keep theirs.
+   The badges on a day's dish photo are the exception: a sharp photo is right
+   behind them, so they keep the full blur. */
+.app__main :is(.glass, .card, .btn--glass, .btn--ghost, .chip, .segmented, .notice, .list-row, .day) {
+  -webkit-backdrop-filter: saturate(170%);
+  backdrop-filter: saturate(170%);
+}
+
+.app__main .day-card .glass {
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
 }
 
 .wall__veil {
@@ -593,7 +620,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .tab-panel,
-  .wall__layer {
+  .wall__layer--in {
     animation: none;
   }
 }
@@ -2642,7 +2669,10 @@ body {
 .cook__progress > div {
   height: 100%;
   background: var(--saf);
-  transition: width 0.25s ease;
+  /* Grown with scaleX, not width, so the step change animates on the GPU
+     without re-laying out the bar. Origin on the right: the app is RTL. */
+  transform-origin: right;
+  transition: transform 0.25s var(--ease-em);
 }
 
 .cook__body {
