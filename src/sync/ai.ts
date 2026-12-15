@@ -6,6 +6,7 @@
  * alternative without their own try/catch.
  */
 import { isSyncConfigured, getSupabase } from './supabase'
+import { fileToCompressedDataUrl } from '../engine/image'
 import type { Dish, DishRecipe, PhotoCredit } from '../types'
 
 export interface AiDish {
@@ -83,9 +84,24 @@ export async function generateDishImageWithAi(
       body: { name, ingredients, square },
     })
     if (error || typeof data?.image_data_url !== 'string') return null
-    return data.image_data_url
+    return shrink(data.image_data_url, square ? 640 : 900)
   } catch {
     return null
+  }
+}
+
+/**
+ * Gemini's pictures come back as PNGs of a megabyte or two. A picture is
+ * kept on the dish as a data URL and synced as plain JSON, so it's turned
+ * into a JPEG of a sensible size first, like an uploaded photo.
+ */
+async function shrink(dataUrl: string, maxDim: number): Promise<string> {
+  if (dataUrl.length < 250_000) return dataUrl
+  try {
+    const blob = await (await fetch(dataUrl)).blob()
+    return await fileToCompressedDataUrl(blob, maxDim)
+  } catch {
+    return dataUrl
   }
 }
 
@@ -186,7 +202,7 @@ export async function quickMealPicture(
     const { data, error } = await client.functions.invoke('generate-dish-image', {
       body: { name, ingredients, prompt_only: true, square: true },
     })
-    if (!error && typeof data?.image_data_url === 'string') return data.image_data_url
+    if (!error && typeof data?.image_data_url === 'string') return shrink(data.image_data_url, 640)
     if (!error && typeof data?.prompt === 'string') prompt = data.prompt
   } catch {
     // The server renders it instead, below.
@@ -194,11 +210,10 @@ export async function quickMealPicture(
   if (signal?.aborted) return null
   if (!prompt) return generateDishImageWithAi(name, ingredients, { square: true })
 
-  // It's shown inside the plate's well, so its own plate or bowl would
-  // read as a plate inside a plate: the food fills the frame instead.
-  const full = `${prompt} Overhead close-up, the food fills the whole frame edge to edge, no plate, bowl or table visible.`
+  // The server's prompt already asks for a close-up that fills the frame,
+  // so the picture doesn't read as a plate inside the plate.
   const url =
-    `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}` +
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}` +
     `?width=512&height=512&seed=${seedFor(name)}&nologo=true`
   const fromPhone = async () => {
     const wait = Number(localStorage.getItem(PHONE_LAST_KEY) ?? 0) + PHONE_GAP_MS - Date.now()
