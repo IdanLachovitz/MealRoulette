@@ -1830,9 +1830,32 @@ body {
    moves when it takes over; wider, since it's seen at an angle. */
 .plate3d {
   position: relative;
-  width: min(84vw, clamp(200px, calc(100dvh - 450px), 320px));
+  width: min(80vw, clamp(200px, calc(100dvh - 450px), 320px));
   aspect-ratio: 1 / 0.84;
   margin: 0 auto;
+}
+
+/* The canvas reaches past the box on every side, so the shadow has room
+   (Plate3D.tsx, PAD_X / PAD_Y), and fades out toward its own edges, well
+   clear of the plate, so the shadow never ends in a cut. */
+.plate3d__canvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+  mask-composite: intersect;
+}
+
+/* The canvas reaching past the plate must not make the page scroll sideways
+   on a narrow phone. clip, not hidden, so this isn't a scroll box itself. */
+.combo {
+  overflow-x: clip;
 }
 
 .plate3d__photo,

@@ -33,6 +33,15 @@ const WELL_Y = 0.07
 /** How far above horizontal the camera looks down at the plate. */
 const CAMERA_PITCH = (46 * Math.PI) / 180
 const FOV = 26
+/**
+ * How far the canvas reaches past the plate's box on each side, as a share
+ * of the box. The shadow falls to the right of and below the plate, and with
+ * the canvas exactly the box's size it ran off the canvas edge and was cut
+ * in a straight line. The plate keeps its size; only the canvas grows, and
+ * its outer edge fades (theme.css) so the shadow never ends in a line.
+ */
+const PAD_X = 0.18
+const PAD_Y = 0.12
 
 /** The cross-section of the plate, from the centre of the well out and back underneath. */
 function plateProfile(): THREE.Vector2[] {
@@ -208,8 +217,13 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     // shows half set up.
     renderer.domElement.style.opacity = '0'
     renderer.domElement.style.transition = 'opacity 0.25s ease'
-    renderer.domElement.style.width = '100%'
-    renderer.domElement.style.height = '100%'
+    renderer.domElement.className = 'plate3d__canvas'
+    Object.assign(renderer.domElement.style, {
+      left: `${-PAD_X * 100}%`,
+      top: `${-PAD_Y * 100}%`,
+      width: `${(1 + 2 * PAD_X) * 100}%`,
+      height: `${(1 + 2 * PAD_Y) * 100}%`,
+    })
     host.prepend(renderer.domElement)
 
     const scene = new THREE.Scene()
@@ -298,21 +312,30 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
       const w = host.clientWidth
       const h = host.clientHeight
       if (!w || !h) return
-      renderer.setSize(w, h, false)
-      camera.aspect = w / h
-      // Far enough back that the plate (radius 1, plus a margin for the
-      // lift and the shadow) fills the width.
+      const cw = w * (1 + 2 * PAD_X)
+      const ch = h * (1 + 2 * PAD_Y)
+      renderer.setSize(cw, ch, false)
+      // Framed for the plate's box (the plate, radius 1 plus a margin for
+      // the lift, fills the box's width), then the view widened to the
+      // bigger canvas around it, so the plate stays the same size.
       const halfWidth = 1.12
-      const dist = halfWidth / (Math.tan((FOV * Math.PI) / 360) * camera.aspect)
+      const tanHalf = Math.tan((FOV * Math.PI) / 360)
+      const dist = halfWidth / (tanHalf * (w / h))
+      camera.aspect = cw / ch
+      camera.fov = (2 * Math.atan(tanHalf * (ch / h)) * 180) / Math.PI
       camera.position.set(0, Math.sin(CAMERA_PITCH) * dist, Math.cos(CAMERA_PITCH) * dist)
       camera.lookAt(0, 0.02, 0.06)
       camera.updateProjectionMatrix()
       camera.updateMatrixWorld()
 
-      // The well's outline on screen, for the picture laid over it.
+      // The well's outline on screen, for the picture laid over it, as
+      // percentages of the plate's box (not of the bigger canvas).
       const toScreen = (x: number, z: number) => {
         const v = new THREE.Vector3(x, WELL_Y, z).project(camera)
-        return { x: ((v.x + 1) / 2) * 100, y: ((1 - v.y) / 2) * 100 }
+        return {
+          x: ((((v.x + 1) / 2) * cw - PAD_X * w) / w) * 100,
+          y: ((((1 - v.y) / 2) * ch - PAD_Y * h) / h) * 100,
+        }
       }
       const r = WELL_R * 0.97
       const l = toScreen(-r, 0)
