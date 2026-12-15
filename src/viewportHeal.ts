@@ -26,6 +26,23 @@ export function installViewportHeal(): void {
   const standalone = nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches
   if (!isIos || !standalone) return
 
+  // iOS 26 lays the installed app out short of the screen (by about the
+  // status bar's height, 59pt with a Dynamic Island) and leaves the rest as a
+  // blank band under the bottom bar. The 100vh root in theme.css is meant to
+  // make iOS grow the page; whatever it doesn't grow is measured here as
+  // --vp-gap, which the app shell and the fixed layers stretch down by.
+  // Portrait only (in landscape screen.height is the short side), and capped
+  // so a strange reading can't throw the layout far off.
+  const measureGap = () => {
+    const portrait = window.innerHeight > window.innerWidth
+    const gap = portrait ? Math.round(window.screen.height - window.innerHeight) : 0
+    const px = gap > 0 && gap <= 120 ? gap : 0
+    document.documentElement.style.setProperty('--vp-gap', `${px}px`)
+  }
+  measureGap()
+  window.addEventListener('resize', measureGap)
+  window.visualViewport?.addEventListener('resize', measureGap)
+
   // The tallest viewport seen per width: portrait and landscape differ.
   const tallest = new Map<number, number>()
   const remember = () => {

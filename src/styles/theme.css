@@ -178,6 +178,18 @@ body,
   height: 100%;
 }
 
+/* iOS lays the installed (home-screen) app out shorter than the screen, with
+   the status bar's height missing at the bottom as a blank band. A root that
+   is 100vh tall, which in standalone is the whole screen, makes iOS grow the
+   app to fit. --vp-gap in src/viewportHeal.ts covers whatever is left. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    height: 100vh;
+    overflow: hidden;
+  }
+}
+
 button,
 input,
 select,
@@ -320,7 +332,7 @@ body {
    so the blur doesn't fade to a soft rim at the sides. */
 .wall {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--vp-gap, 0px));
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
@@ -411,6 +423,10 @@ body {
      the browser's own bars appearing and disappearing. */
   height: 100vh;
   height: 100dvh;
+  /* --vp-gap is how far short of the screen iOS lays out the installed app
+     (src/viewportHeal.ts); 0 everywhere else. The fixed layers (.wall,
+     .nav-dock, sheets, toast) reach down by the same amount. */
+  height: calc(100dvh + var(--vp-gap, 0px));
   max-width: 560px;
   margin: 0 auto;
 }
@@ -534,7 +550,7 @@ body {
 
 .nav-dock {
   position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(20px + env(safe-area-inset-bottom) - var(--vp-gap, 0px));
   inset-inline: 20px;
   z-index: 30;
   display: flex;
@@ -2154,7 +2170,7 @@ body {
 
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--vp-gap, 0px));
   z-index: 60;
   background: rgba(20, 14, 28, 0.55);
   backdrop-filter: blur(3px);
@@ -2249,7 +2265,7 @@ body {
 
 .sheet-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--vp-gap, 0px));
   z-index: 60;
   background: rgba(20, 14, 28, 0.5);
   display: flex;
@@ -2336,7 +2352,7 @@ body {
 .toast {
   position: fixed;
   inset-inline: 14px;
-  bottom: calc(96px + env(safe-area-inset-bottom));
+  bottom: calc(96px + env(safe-area-inset-bottom) - var(--vp-gap, 0px));
   z-index: 70;
   max-width: 532px;
   margin: 0 auto;
@@ -2422,7 +2438,7 @@ body {
    bottom, in thumb reach. */
 .cook {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--vp-gap, 0px));
   z-index: 80;
   display: flex;
   flex-direction: column;
