@@ -431,6 +431,18 @@ body {
   margin: 0 auto;
 }
 
+/* In the installed app there are no browser bars for dvh to follow, and on
+   iPhone 100dvh is the short height iOS first lays a home-screen app out at
+   (the status bar's height missing at the bottom). A shell exactly that tall
+   never makes iOS grow the page, so a blank band stayed under the bottom bar
+   from the day the shell went from min-height: 100% to 100dvh. 100vh is the
+   whole screen here, and a page that tall is what makes iOS fill it. */
+@media (display-mode: standalone) {
+  .app {
+    height: 100vh;
+  }
+}
+
 .app__main {
   flex: 1;
   min-height: 0;
