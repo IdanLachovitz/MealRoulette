@@ -458,6 +458,15 @@ body {
 .wall__layer {
   position: absolute;
   inset: 0;
+}
+
+/* The next wallpaper, over the current one (see Wallpaper in shell.tsx):
+   hidden until its photo is ready, then faded in. */
+.wall__layer--wait {
+  opacity: 0;
+}
+
+.wall__layer--in {
   animation: fade 0.6s ease;
 }
 
@@ -694,7 +703,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   :root .tab-panel,
-  .wall__layer {
+  .wall__layer--in {
     animation: none;
   }
 }
@@ -3749,7 +3758,10 @@ button.list-row:active {
 .cook__progress > div {
   height: 100%;
   background: var(--saf);
-  transition: width 0.25s ease;
+  /* Grown with scaleX, not width, so the step change animates on the GPU
+     without re-laying out the bar. Origin on the right: the app is RTL. */
+  transform-origin: right;
+  transition: transform 0.25s var(--ease-em);
 }
 
 .cook__body {

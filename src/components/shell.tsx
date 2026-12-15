@@ -63,18 +63,82 @@ export function useWallpaper(urls: (string | null | undefined)[] | null) {
 
 export function Wallpaper({ urls }: { urls: string[] }) {
   const key = urls.join('\n')
+  // Two layers at most: the one on screen, and the next one fading in over
+  // it. The old one stays until the new one has fully faded in, so a change
+  // is a true cross-fade. Before this the old layer was removed at once and
+  // the new one faded up from the flat page colour: switching days blinked.
+  // `shown` starts null so the first wallpaper fades in over the page colour.
+  const [shown, setShown] = useState<string | null>(null)
+  const [next, setNext] = useState<string | null>(key)
+
+  useEffect(() => {
+    // Back to the one already on screen (a quick back-and-forth): drop the
+    // half-faded one instead of fading the same picture in again.
+    setNext(key === shown ? null : key)
+    // `shown` is left out on purpose: it changes when a fade finishes, and a
+    // finished fade must not re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  const layers = [shown, next].filter((k): k is string => k !== null)
   return (
     <div className="wall" aria-hidden="true">
-      {/* Keyed by the photos, so a change mounts a new layer that fades in
-          over the old one instead of the picture swapping in a single frame. */}
-      <div key={key || 'empty'} className="wall__layer">
-        {urls.length === 0 ? (
-          <div className="wall__empty" />
-        ) : (
-          <WallPhoto urls={urls.slice(0, 6)} />
-        )}
-      </div>
+      {layers.map((k) => (
+        <WallLayer
+          key={k || 'empty'}
+          urls={k ? k.split('\n') : []}
+          entering={k === next}
+          onShown={() => {
+            setShown(k)
+            setNext((n) => (n === k ? null : n))
+          }}
+        />
+      ))}
       <div className="wall__veil" />
+    </div>
+  )
+}
+
+const reducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * One wallpaper. An entering layer stays invisible until its picture is
+ * actually ready (softened and decoded), then fades in. Starting the fade
+ * before that made it fade in an empty layer and the photo pop in afterwards.
+ */
+function WallLayer({
+  urls,
+  entering,
+  onShown,
+}: {
+  urls: string[]
+  entering: boolean
+  onShown: () => void
+}) {
+  // Photos have to be softened and loaded first (WallPhoto says when); the
+  // empty background is ready at once.
+  const [ready, setReady] = useState(urls.length === 0)
+
+  // With reduced motion there is no fade, so no animationend to wait for.
+  useEffect(() => {
+    if (entering && ready && reducedMotion()) onShown()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entering, ready])
+
+  const cls = entering ? (ready ? ' wall__layer--in' : ' wall__layer--wait') : ''
+  return (
+    <div
+      className={`wall__layer${cls}`}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && entering) onShown()
+      }}
+    >
+      {urls.length === 0 ? (
+        <div className="wall__empty" />
+      ) : (
+        <WallPhoto urls={urls.slice(0, 6)} onReady={() => setReady(true)} />
+      )}
     </div>
   )
 }
@@ -226,18 +290,37 @@ function hexToRgb(hex: string): Rgb | null {
  * Photos whose pixels can't be read (another site without CORS headers) keep
  * the old live blur.
  */
-function WallPhoto({ urls }: { urls: string[] }) {
+function WallPhoto({ urls, onReady }: { urls: string[]; onReady: () => void }) {
   const soft = useSoftenedPhoto(urls)
+  // Several photos that couldn't be softened are shown as they are, as a
+  // mosaic of separate pictures: nothing to wait for, so the fade may start.
+  const mosaic = soft === null && urls.length > 1
+  useEffect(() => {
+    if (mosaic) onReady()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mosaic])
   if (soft === undefined) return null
-  if (soft) return <img className="wall__img wall__img--soft" src={soft} alt="" />
-  return urls.length === 1 ? (
-    <img className="wall__img" src={urls[0]} alt="" />
-  ) : (
-    <div className="wall__mosaic">
-      {urls.map((u, i) => (
-        <img key={i} src={u} alt="" />
-      ))}
-    </div>
+  if (mosaic) {
+    return (
+      <div className="wall__mosaic">
+        {urls.map((u, i) => (
+          <img key={i} src={u} alt="" decoding="async" />
+        ))}
+      </div>
+    )
+  }
+  // decoding="async" keeps decoding the photo off the main thread; onLoad
+  // fires once it's decoded enough to draw, which is when the fade may start.
+  // A photo that fails still counts as ready, so the layer isn't stuck hidden.
+  return (
+    <img
+      className={soft ? 'wall__img wall__img--soft' : 'wall__img'}
+      src={soft ?? urls[0]}
+      alt=""
+      decoding="async"
+      onLoad={onReady}
+      onError={onReady}
+    />
   )
 }
 

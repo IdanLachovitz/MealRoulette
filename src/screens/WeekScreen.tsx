@@ -545,7 +545,7 @@ export function WeekScreen({
             aria-hidden="true"
             onClick={() => goToDay(selIndex + 1)}
           >
-            {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" />}
+            {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" decoding="async" />}
           </div>
         )}
 
@@ -556,7 +556,7 @@ export function WeekScreen({
             style={{ '--from-x': `${gone.fromX}px` } as CSSProperties}
             aria-hidden="true"
           >
-            {gone.img && <img className="day-card__img" src={gone.img} alt="" />}
+            {gone.img && <img className="day-card__img" src={gone.img} alt="" decoding="async" />}
           </div>
         )}
 
@@ -569,7 +569,7 @@ export function WeekScreen({
           onPointerCancel={onCardPointerUp}
         >
           {pic?.imageUrl ? (
-            <img className="day-card__img" src={pic.imageUrl} alt={pic.name} />
+            <img className="day-card__img" src={pic.imageUrl} alt={pic.name} decoding="async" />
           ) : pic ? (
             <div className="day-card__icon" aria-hidden="true">
               <Icon name="dish" size={48} />
