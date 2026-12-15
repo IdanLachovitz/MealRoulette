@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { flushSync } from 'react-dom'
 import { AppProvider, useApp, useSyncStatus } from './state'
 import { WeekScreen } from './screens/WeekScreen'
-import { loadPlate3D, RouletteScreen } from './screens/RouletteScreen'
+import { RouletteScreen } from './screens/RouletteScreen'
 import { LibraryScreen } from './screens/LibraryScreen'
 import { FridgeScreen } from './screens/FridgeScreen'
 import { ShoppingScreen } from './screens/ShoppingScreen'
@@ -29,33 +28,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 
 function Shell() {
   const { household, ready, resolvedTheme, setTheme } = useApp()
-  const [tab, setTabNow] = useState<Tab>('week')
-  const tabRef = useRef(tab)
-  tabRef.current = tab
-  /**
-   * Switching screens is a view transition where the browser has them
-   * (Chrome, and Safari since 18): the screen being left fades and slides
-   * out while the new one slides in from the side its tab is on, instead of
-   * the old one vanishing in a single frame. The header and the bottom bar
-   * have their own names (theme.css), so they stay put through it. Without
-   * the API, or with reduced motion, the new screen just rises in as before.
-   */
-  const setTab = useCallback((next: Tab) => {
-    const from = tabRef.current
-    if (next === from) return
-    const doc = document as Document & { startViewTransition?: (update: () => void) => unknown }
-    if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setTabNow(next)
-      return
-    }
-    const order = (t: Tab) => (t === 'settings' ? TABS.length : TABS.findIndex((x) => x.id === t))
-    // The tabs run right to left: a tab further along comes in from the left.
-    document.documentElement.dataset.tabDir = order(next) > order(from) ? 'next' : 'prev'
-    doc.startViewTransition(() => flushSync(() => setTabNow(next)))
-  }, [])
-  useEffect(() => {
-    if ('startViewTransition' in document) document.documentElement.classList.add('has-vt')
-  }, [])
+  const [tab, setTab] = useState<Tab>('week')
   // Settings has no bottom bar (see .nav-dock--away), so its header button
   // becomes a back arrow to wherever settings was opened from.
   const [beforeSettings, setBeforeSettings] = useState<Tab>('week')
@@ -74,12 +47,6 @@ function Shell() {
   // Every dish photo loads in the background on open, so the library never
   // shows empty frames on its first scroll.
   usePreloadDishPhotos(household?.id)
-  // The roulette's 3D plate (Three.js, in its own file), fetched once the
-  // app has settled, so it's never missing the first time it's shown.
-  useEffect(() => {
-    const id = setTimeout(() => void loadPlate3D(), 2500)
-    return () => clearTimeout(id)
-  }, [])
   const sync = useSyncStatus()
 
   // The photo behind everything, set by whichever screen is showing (see

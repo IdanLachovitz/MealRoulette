@@ -544,69 +544,6 @@ body {
   }
 }
 
-/* Switching screens (App.tsx, setTab): a view transition where the browser
-   has one. Only the screen itself moves: the page around it (the wallpaper
-   cross-fades on its own) and the header and bottom bar, which get their own
-   names so they're drawn above the moving screen, stay as they are. The old
-   screen slides a little toward the side the new one isn't coming from and
-   fades; the new one slides in from its tab's side. */
-html.has-vt .tab-panel {
-  animation: none;
-  view-transition-name: tab-panel;
-}
-
-.topbar {
-  view-transition-name: topbar;
-}
-
-.nav-dock {
-  view-transition-name: nav-dock;
-}
-
-html {
-  --tab-from: -24px;
-}
-
-html[data-tab-dir='prev'] {
-  --tab-from: 24px;
-}
-
-::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-old(topbar),
-::view-transition-new(topbar),
-::view-transition-old(nav-dock),
-::view-transition-new(nav-dock) {
-  animation: none;
-}
-
-::view-transition-group(tab-panel) {
-  animation-duration: 0.34s;
-  animation-timing-function: var(--ease-out);
-}
-
-::view-transition-old(tab-panel) {
-  animation: tab-out 0.2s ease-in both;
-}
-
-::view-transition-new(tab-panel) {
-  animation: tab-in 0.34s var(--ease-out) 0.04s both;
-}
-
-@keyframes tab-out {
-  to {
-    opacity: 0;
-    transform: translateX(calc(var(--tab-from) * -0.6));
-  }
-}
-
-@keyframes tab-in {
-  from {
-    opacity: 0;
-    transform: translateX(var(--tab-from));
-  }
-}
-
 /* The screen's own big, light title, with its subtitle under it and its
    buttons on the other side. Not sticky: it scrolls away with the page. */
 .topbar {

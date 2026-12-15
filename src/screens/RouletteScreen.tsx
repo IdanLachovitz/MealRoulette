@@ -33,15 +33,11 @@ import { quickMealPicture } from '../sync/ai'
 import { SaveToLibraryButton } from './AiRecipeSheet'
 
 /**
- * The combo screen's 3D plate, in its own file so the rest of the app
- * doesn't carry Three.js. It's fetched ahead of time (when the roulette
- * opens, and in the background soon after the app starts, see App.tsx), so
- * by the time "הרכבה" is tapped it's usually ready. If it isn't, the plate's
- * space stays empty for that moment: the flat plate used to stand in, and
- * swapping it for the 3D one a moment later was a visible jump.
+ * The combo screen's 3D plate. Loaded on its own, the first time the combo
+ * screen shows, so the rest of the app never downloads Three.js; the flat
+ * plate stands in while it loads.
  */
-export const loadPlate3D = () => import('../components/Plate3D')
-const Plate3D = lazy(loadPlate3D)
+const Plate3D = lazy(() => import('../components/Plate3D'))
 
 type Mode = 'dish' | 'combo'
 const RING_ORDER: ComponentType[] = ['protein', 'carb', 'veg']
@@ -99,10 +95,6 @@ export function RouletteScreen({
   onTargetDone?: () => void
 }) {
   const { settings, updateSettings, toast } = useApp()
-  // The combo screen's 3D plate, fetched now so it's ready when it shows.
-  useEffect(() => {
-    void loadPlate3D()
-  }, [])
   const [mode, setMode] = useState<Mode>('dish')
   const [spinning, setSpinning] = useState(false)
   const [assigning, setAssigning] = useState(false)
@@ -925,7 +917,7 @@ function ComboMode({
               : 'לחץ ״הגרל ארוחה״ והצלחת תסתובב'}
       </p>
 
-      <Suspense fallback={<div className="plate3d" aria-hidden="true" />}>
+      <Suspense fallback={flatPlate}>
         <Plate3D
           spinKey={plateSpin}
           spinMs={spinMs}
