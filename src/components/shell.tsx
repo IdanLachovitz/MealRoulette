@@ -155,10 +155,13 @@ function average(px: Uint8ClampedArray): Rgb {
  * The colour at the very top of the screen, for the phone's status bar to
  * blend into: the photo as the wallpaper dims or brightens it (--wall-filter's
  * brightness), under the top of the veil (--veil's first stop). Keep these
- * numbers in step with those two in theme.css. Without a photo, the top of
- * --wall-empty under the same veil.
+ * numbers in step with those two in theme.css. Without a photo (`noPhoto`), the
+ * screen is --wall-empty's beige or brown under --veil-empty, and the bar
+ * takes the top of that (the base colour under the veil's first stop).
+ * A photo that couldn't be read still falls back to the old estimate below.
  */
-export function barColorFor(sample: Rgb | null, dark: boolean): string {
+export function barColorFor(sample: Rgb | null, dark: boolean, noPhoto = false): string {
+  if (noPhoto) return dark ? '#2c1e14' : '#f3ede3'
   const [veil, alpha, brightness, empty]: [Rgb, number, number, Rgb] = dark
     ? [[14, 15, 19], 0.4, 0.42, [22, 52, 62]]
     : [[240, 244, 244], 0.74, 1.08, [223, 242, 244]]

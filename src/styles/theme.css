@@ -66,17 +66,22 @@
      blurred ahead of time (WallPhoto in shell.tsx). */
   --wall-tone: brightness(1.08) saturate(1.15);
   --veil: linear-gradient(to bottom, rgba(240, 244, 244, 0.74), rgba(240, 244, 244, 0.52) 45%, rgba(240, 244, 244, 0.82));
-  --wall-empty: radial-gradient(circle at 70% 30%, #d2f5fa, #eef1f1 65%);
+  /* The original empty background (a pale cyan glow, #d2f5fa on #eef1f1,
+     under the same veil as a photo), with its blue swapped for beige. */
+  --wall-empty: radial-gradient(circle at 70% 30%, #f3e0bf, #f1eee8 65%);
+  --veil-empty: linear-gradient(to bottom, rgba(244, 240, 233, 0.74), rgba(244, 240, 233, 0.52) 45%, rgba(244, 240, 233, 0.82));
 
   /* The roulette buttons: a solid beige here, brown in dark mode. */
   --tint: #e6d5b8;
   --tint-ink: #2b2117;
   --tint-ring: rgba(255, 255, 255, 0.7);
   --tint-drop: 0 8px 18px -8px rgba(80, 60, 30, 0.4);
-  --plate-rim: rgba(255, 255, 255, 0.78);
   --plate-protein: #e6d5b8;
   --plate-carb: #f4ecdf;
   --plate-veg: #d6e6cc;
+  --plate-china: #fbf9f5;
+  --plate-china-lo: #e4dccf;
+  --plate-edge: #c4b8a5;
 
   --shadow: var(--glass-shadow);
   --shadow-lift: 0 4px 10px rgba(20, 20, 20, 0.08), 0 16px 36px rgba(20, 20, 20, 0.12);
@@ -142,15 +147,20 @@
   --wall-filter: blur(40px) brightness(0.42) saturate(1.25);
   --wall-tone: brightness(0.42) saturate(1.25);
   --veil: linear-gradient(to bottom, rgba(14, 15, 19, 0.4), rgba(14, 15, 19, 0.15) 45%, rgba(14, 15, 19, 0.6));
-  --wall-empty: radial-gradient(circle at 70% 30%, #17414a, #0e0f13 65%);
+  /* The original dark empty background (a teal glow, #17414a on #0e0f13),
+     with its teal swapped for brown. */
+  --wall-empty: radial-gradient(circle at 70% 30%, #4a2f1d, #120e0b 65%);
+  --veil-empty: linear-gradient(to bottom, rgba(18, 14, 11, 0.4), rgba(18, 14, 11, 0.15) 45%, rgba(18, 14, 11, 0.6));
   --tint: #5c4230;
   --tint-ink: #fff4e8;
   --tint-ring: rgba(255, 255, 255, 0.18);
   --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-  --plate-rim: rgba(255, 255, 255, 0.09);
   --plate-protein: #5c4230;
   --plate-carb: #3f3229;
   --plate-veg: #34452f;
+  --plate-china: #3d3833;
+  --plate-china-lo: #2a2622;
+  --plate-edge: #151311;
   --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.45);
   --glow-saf: 0 1px 2px rgba(0, 0, 0, 0.4);
   --pill-glow: rgba(0, 0, 0, 0.5);
@@ -199,15 +209,18 @@
     --wall-filter: blur(40px) brightness(0.42) saturate(1.25);
     --wall-tone: brightness(0.42) saturate(1.25);
     --veil: linear-gradient(to bottom, rgba(14, 15, 19, 0.4), rgba(14, 15, 19, 0.15) 45%, rgba(14, 15, 19, 0.6));
-    --wall-empty: radial-gradient(circle at 70% 30%, #17414a, #0e0f13 65%);
+    --wall-empty: radial-gradient(circle at 70% 30%, #4a2f1d, #120e0b 65%);
+    --veil-empty: linear-gradient(to bottom, rgba(18, 14, 11, 0.4), rgba(18, 14, 11, 0.15) 45%, rgba(18, 14, 11, 0.6));
     --tint: #5c4230;
     --tint-ink: #fff4e8;
     --tint-ring: rgba(255, 255, 255, 0.18);
     --tint-drop: 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-    --plate-rim: rgba(255, 255, 255, 0.09);
     --plate-protein: #5c4230;
     --plate-carb: #3f3229;
     --plate-veg: #34452f;
+    --plate-china: #3d3833;
+    --plate-china-lo: #2a2622;
+    --plate-edge: #151311;
     --shadow-lift: 0 4px 10px rgba(0, 0, 0, 0.4), 0 18px 40px rgba(0, 0, 0, 0.45);
     --glow-saf: 0 1px 2px rgba(0, 0, 0, 0.4);
     --pill-glow: rgba(0, 0, 0, 0.5);
@@ -223,6 +236,15 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* How far the floating bottom bar sits above the screen's bottom edge. On a
+   phone with a home indicator it overlaps the 34pt home-indicator area the
+   way iOS's own tab bars do, ending just above the indicator line, instead
+   of stacking 20px on top of the whole area (that read as "too high"). With
+   no inset (Android, desktop) it stays 20px. */
+:root {
+  --dock-gap: max(20px, calc(env(safe-area-inset-bottom) - 8px));
 }
 
 /* iOS lays the installed (home-screen) app out shorter than the screen, with
@@ -474,6 +496,14 @@ body {
   background: var(--wall-empty);
 }
 
+/* With no dish photo the background is the original one, glow and veil
+   alike, recoloured: beige instead of blue in light mode, brown instead of
+   teal in dark. The veil has the same stops as a photo's, only warm, since
+   the photo veil's cool white or blue-black would turn the beige grey. */
+.wall:has(.wall__empty) .wall__veil {
+  background: var(--veil-empty);
+}
+
 .wall__veil {
   position: absolute;
   inset: 0;
@@ -530,7 +560,19 @@ body {
   overscroll-behavior-y: contain;
   display: flex;
   flex-direction: column;
-  padding: 16px 16px calc(104px + env(safe-area-inset-bottom));
+  padding: 16px 16px calc(84px + var(--dock-gap));
+  /* What scrolls up under the header fades out over the top 16px (the
+     padding, so nothing is faded at rest) instead of ending in a hard,
+     cut-off edge. The mask is on the scroller's box, so the fade stays put
+     while the content moves through it. Sheets, modals and the toast are
+     portaled outside .app__main, so the mask never touches them. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px);
+}
+
+/* No bottom bar on the settings screen, so no room kept for it. */
+.app__main--no-nav {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
 
 /* The panel fills the space between header and nav, so a screen that should
@@ -666,11 +708,21 @@ body {
 
 .nav-dock {
   position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom) - var(--vp-gap, 0px));
+  bottom: calc(var(--dock-gap) - var(--vp-gap, 0px));
   inset-inline: 20px;
   z-index: 30;
   display: flex;
   justify-content: center;
+  transition:
+    transform 0.32s var(--ease-em, cubic-bezier(0.2, 0, 0, 1)),
+    opacity 0.24s ease;
+}
+
+/* The settings screen has no bottom bar: it slides down out of sight. */
+.nav-dock--away {
+  transform: translateY(calc(100% + var(--dock-gap) + 12px));
+  opacity: 0;
+  pointer-events: none;
 }
 
 .nav {
@@ -3577,7 +3629,7 @@ button.list-row:active {
 .toast {
   position: fixed;
   inset-inline: 14px;
-  bottom: calc(96px + env(safe-area-inset-bottom) - var(--vp-gap, 0px));
+  bottom: calc(76px + var(--dock-gap) - var(--vp-gap, 0px));
   z-index: 70;
   max-width: 532px;
   margin: 0 auto;

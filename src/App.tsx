@@ -56,6 +56,9 @@ function Shell() {
     document.documentElement.dataset.dir = TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(prev) ? 'fwd' : 'back'
     setTab(next)
   }, [])
+  // Settings has no bottom bar (see .nav-dock--away), so its header button
+  // becomes a back arrow to wherever settings was opened from.
+  const [beforeSettings, setBeforeSettings] = useState<Tab>('week')
   // Lifted out of WeekScreen so the topbar's centered date can track the
   // same this/last/next week choice as WeekScreen's own chips.
   const [weekOffset, setWeekOffset] = useState(0)
@@ -80,7 +83,7 @@ function Shell() {
   // the screen reads as one picture up to the very edge instead of having a
   // solid strip across the top. Both theme-color tags get it (see index.html
   // for why there are two).
-  const barColor = useGlidingColor(barColorFor(sample, dark))
+  const barColor = useGlidingColor(barColorFor(sample, dark, wallpaper.length === 0))
   useEffect(() => {
     for (const id of ['theme-color-light', 'theme-color-dark']) {
       document.getElementById(id)?.setAttribute('content', barColor)
@@ -266,15 +269,21 @@ function Shell() {
 
         <button
           className="btn btn--glass btn--icon"
-          aria-label="הגדרות"
-          aria-pressed={tab === 'settings'}
-          onClick={() => goTo(tab === 'settings' ? 'week' : 'settings')}
+          aria-label={tab === 'settings' ? 'חזרה' : 'הגדרות'}
+          onClick={() => {
+            if (tab === 'settings') {
+              goTo(beforeSettings)
+            } else {
+              setBeforeSettings(tab)
+              goTo('settings')
+            }
+          }}
         >
-          <Icon name="gear" size={20} />
+          <Icon name={tab === 'settings' ? 'back' : 'gear'} size={20} />
         </button>
       </header>
 
-      <main ref={mainRef} className="app__main">
+      <main ref={mainRef} className={`app__main${tab === 'settings' ? ' app__main--no-nav' : ''}`}>
         {/* Keyed by tab so React remounts (not patches) the panel on every
             switch: that's what replays the panel's slide-in every time
             (see goTo above), instead of only on first load. */}
@@ -305,7 +314,11 @@ function Shell() {
         </div>
       </main>
 
-      <div className="nav-dock">
+      {/* Hidden, not unmounted, on the settings screen: the bar stays measured
+          (the sliding pill keeps its place) and slides back in on return. */}
+      <div className={`nav-dock${tab === 'settings' ? ' nav-dock--away' : ''}`}
+        {...(tab === 'settings' ? { inert: '', 'aria-hidden': true } : {})}
+      >
         <nav
           ref={navRef}
           className="nav"
