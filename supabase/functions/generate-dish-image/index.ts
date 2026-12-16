@@ -84,7 +84,8 @@ const framing = (square: boolean) =>
   'true-to-life colors and textures, home cooking rather than a restaurant or advertising shot; not an illustration, not CGI. ' +
   'One single continuous photo of one served meal, never a collage, grid or split panels. ' +
   (square
-    ? 'Shot from directly above, close up: the food fills the whole square frame edge to edge, no plate rim, bowl edge or table visible.'
+    ? 'Shot from directly above: the whole meal heaped together in one generous pile in the centre of the frame, ' +
+      'on a plain, flat, evenly lit white background with clear space all round it; no plate, bowl, pan, cutlery or table.'
     : 'Served on a plain plate, shot at a 45 degree angle, shallow depth of field.')
 
 /** Gemini reads Hebrew, so it gets the names as they are, with a strict brief. */

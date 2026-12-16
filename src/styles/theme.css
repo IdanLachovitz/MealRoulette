@@ -1897,6 +1897,17 @@ body {
   transform: scale(0.98);
 }
 
+/* The tap target over the 3D food (Plate3D.tsx): invisible, opens the
+   picture full size. */
+.plate3d__hit {
+  position: absolute;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
 /* The meal's picture full size (tap the plate's picture). */
 .meal-photo-large {
   display: block;

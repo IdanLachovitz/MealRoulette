@@ -36,6 +36,16 @@ const FOV = 26
 /** How far out from the centre the meal's picture reaches, leaving the rim showing round it. */
 const PHOTO_R = 0.82
 /**
+ * The 3D food: a mound in the middle of the plate, with the meal's picture
+ * on it. Its edge runs out under the slope up to the rim, so it ends where
+ * food would meet the plate instead of in a cut circle.
+ */
+const FOOD_R = 0.8
+/** How high the mound rises in the middle, above the well. */
+const FOOD_HEIGHT = 0.12
+/** How much the picture's light and dark parts raise and sink the surface. */
+const FOOD_RELIEF = 0.05
+/**
  * How far the canvas reaches past the plate's box on each side, as a share
  * of the box. The shadow falls to the right of and below the plate, and with
  * the canvas exactly the box's size it ran off the canvas edge and was cut
@@ -44,6 +54,162 @@ const PHOTO_R = 0.82
  */
 const PAD_X = 0.18
 const PAD_Y = 0.12
+
+/**
+ * The food's surface: rings round the centre, each point's height given by
+ * `heightAt`, mapped top-down so the picture lies on it the right way up
+ * from where the camera looks.
+ */
+function foodGeometry(heightAt: (x: number, z: number, r: number) => number, rings = 56, segs = 144) {
+  const pos: number[] = [0, heightAt(0, 0, 0), 0]
+  const uv: number[] = [0.5, 0.5]
+  for (let i = 1; i <= rings; i++) {
+    const r = (FOOD_R * i) / rings
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2
+      const x = Math.cos(a) * r
+      const z = Math.sin(a) * r
+      pos.push(x, heightAt(x, z, r), z)
+      uv.push((x / FOOD_R + 1) / 2, (-z / FOOD_R + 1) / 2)
+    }
+  }
+  const index: number[] = []
+  for (let j = 0; j < segs; j++) index.push(0, 1 + ((j + 1) % segs), 1 + j)
+  for (let i = 0; i < rings - 1; i++) {
+    const a = 1 + i * segs
+    const b = a + segs
+    for (let j = 0; j < segs; j++) {
+      const a0 = a + j
+      const a1 = a + ((j + 1) % segs)
+      const b0 = b + j
+      const b1 = b + ((j + 1) % segs)
+      index.push(a0, a1, b0, a1, b1, b0)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/**
+ * Cuts the food out of its picture and reads its shape. The pictures are
+ * asked for as food heaped in the middle of a plain background (see
+ * generate-dish-image), so the background's colour, read off the border,
+ * is made see-through: the food then sits straight on the 3D plate. The
+ * edge also fades out round the rim, for a picture whose background isn't
+ * plain after all.
+ *
+ * Returns the cut-out as a canvas for the texture, and a lookup of how
+ * high the food is at a point: zero off the food, and on it brighter
+ * parts higher (in a food photo the lit tops of things are brighter than
+ * the gaps between them). Not true depth, but enough relief for the light
+ * to catch a schnitzel, a heap of rice or a pile of salad.
+ */
+function cutOutFood(img: HTMLImageElement) {
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(img, 0, 0, size, size)
+  const image = ctx.getImageData(0, 0, size, size)
+  const px = image.data
+
+  // The background: the average of the outermost ring of pixels.
+  let br = 0
+  let bg = 0
+  let bb = 0
+  let n = 0
+  for (let i = 0; i < size; i += 4) {
+    for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) {
+      const k = (y * size + x) * 4
+      br += px[k]
+      bg += px[k + 1]
+      bb += px[k + 2]
+      n++
+    }
+  }
+  br /= n
+  bg /= n
+  bb /= n
+
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+  }
+  const alpha = new Float32Array(size * size)
+  const lum = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x
+      const k = i * 4
+      const dr = px[k] - br
+      const dg = px[k + 1] - bg
+      const db = px[k + 2] - bb
+      const distance = Math.sqrt(dr * dr + dg * dg + db * db) / 441
+      const dx = x / (size - 1) - 0.5
+      const dy = y / (size - 1) - 0.5
+      const edge = 1 - smooth(0.4, 0.5, Math.sqrt(dx * dx + dy * dy))
+      alpha[i] = smooth(0.07, 0.17, distance) * edge
+      lum[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255
+    }
+  }
+
+  // Specks and holes left by the cut, smoothed away: each point's alpha
+  // averaged with its neighbours'.
+  const soft = new Float32Array(alpha.length)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let sum = 0
+      let count = 0
+      for (let oy = -2; oy <= 2; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const xx = x + ox * 2
+          const yy = y + oy * 2
+          if (xx < 0 || yy < 0 || xx >= size || yy >= size) continue
+          sum += alpha[yy * size + xx]
+          count++
+        }
+      }
+      soft[y * size + x] = sum / count
+    }
+  }
+  let foodLum = 0
+  let foodArea = 0
+  for (let i = 0; i < soft.length; i++) {
+    const a = smooth(0.25, 0.6, soft[i])
+    soft[i] = a
+    px[i * 4 + 3] = Math.round(a * 255)
+    foodLum += lum[i] * a
+    foodArea += a
+  }
+  ctx.putImageData(image, 0, 0)
+  const mean = foodArea ? foodLum / foodArea : 0.5
+
+  // u, v as on the texture: v = 1 is the picture's top row. Averaged over
+  // a few pixels, so the surface follows shapes, not grains of rice.
+  const sample = (u: number, v: number) => {
+    const cx = Math.round(u * (size - 1))
+    const cy = Math.round((1 - v) * (size - 1))
+    let a = 0
+    let l = 0
+    let count = 0
+    for (let oy = -6; oy <= 6; oy += 3) {
+      for (let ox = -6; ox <= 6; ox += 3) {
+        const xx = Math.min(size - 1, Math.max(0, cx + ox))
+        const yy = Math.min(size - 1, Math.max(0, cy + oy))
+        const i = yy * size + xx
+        a += soft[i]
+        l += lum[i]
+        count++
+      }
+    }
+    return { alpha: a / count, relief: l / count - mean }
+  }
+  return { canvas, sample }
+}
 
 /** The cross-section of the plate, from the centre of the well out and back underneath. */
 function plateProfile(): THREE.Vector2[] {
@@ -196,7 +362,11 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
   const [failed, setFailed] = useState(false)
   // Where the well lands on screen, as percentages of the plate box.
   const [well, setWell] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
-  const api = useRef<{ spin: () => void; setTheme: (dark: boolean) => void } | null>(null)
+  const api = useRef<{
+    spin: () => void
+    setTheme: (dark: boolean) => void
+    setFood: (url: string | null) => void
+  } | null>(null)
 
   useEffect(() => {
     const host = hostRef.current
@@ -273,6 +443,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     lift.add(plate)
     scene.add(lift)
 
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     let glaze: THREE.Texture | null = null
     const setTheme = (isDark: boolean) => {
       glaze?.dispose()
@@ -288,12 +459,88 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
       requestDraw()
     }
 
-    // Draws on demand: one frame for a still change, a loop while spinning.
+    /**
+     * The meal as a 3D mound on the plate (see foodGeometry and heightMap),
+     * a child of the plate so it turns with it. It settles onto the plate
+     * when it arrives. `foodToken` drops a picture that finishes loading
+     * after a newer one was asked for.
+     */
+    let food: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null
+    let foodToken = 0
+    let foodStart = -1
+    const removeFood = () => {
+      if (!food) return
+      plate.remove(food)
+      food.geometry.dispose()
+      food.material.map?.dispose()
+      food.material.dispose()
+      food = null
+    }
+    const setFood = async (url: string | null) => {
+      const token = ++foodToken
+      if (!url) {
+        removeFood()
+        requestDraw()
+        return
+      }
+      const img = new Image()
+      img.src = url
+      try {
+        await img.decode()
+      } catch {
+        return
+      }
+      if (token !== foodToken) return
+      const { canvas, sample } = cutOutFood(img)
+      // Off the food the surface lies flat on the plate (and can't be seen);
+      // on it, it rises toward the middle like a served heap, with the
+      // picture's relief on top.
+      const geometry = foodGeometry((x, z, r) => {
+        const t = r / FOOD_R
+        const dome = Math.pow(Math.max(0, 1 - t * t), 0.9)
+        const { alpha, relief } = sample((x / FOOD_R + 1) / 2, (-z / FOOD_R + 1) / 2)
+        const height = FOOD_HEIGHT * (0.35 + 0.65 * dome) + relief * FOOD_RELIEF
+        return WELL_Y + 0.004 + Math.max(0, height) * Math.pow(alpha, 0.7)
+      })
+      const map = new THREE.CanvasTexture(canvas)
+      map.colorSpace = THREE.SRGBColorSpace
+      map.anisotropy = 4
+      map.needsUpdate = true
+      // Lit like the plate, plus a little of its own colour, so the food
+      // keeps the photo's brightness instead of going dull under the
+      // tone mapping.
+      const foodMaterial = new THREE.MeshStandardMaterial({
+        map,
+        roughness: 0.62,
+        emissive: 0xffffff,
+        emissiveMap: map,
+        emissiveIntensity: 0.28,
+        transparent: true,
+        alphaTest: 0.02,
+      })
+      removeFood()
+      food = new THREE.Mesh(geometry, foodMaterial)
+      plate.add(food)
+      foodStart = reduceMotion ? -1 : performance.now()
+      requestDraw()
+    }
+
+    // Draws on demand: one frame for a still change, a loop while something moves.
     let frame = 0
     let spinStart = -1
     let baseTurn = 0
     const draw = () => {
       frame = 0
+      if (food && foodStart >= 0) {
+        // Settles onto the plate: drops in from a little above, slightly
+        // small, over half a second.
+        const t = Math.min(1, (performance.now() - foodStart) / 500)
+        const e = 1 - Math.pow(1 - t, 3)
+        food.position.y = (1 - e) * 0.12
+        food.scale.setScalar(0.85 + 0.15 * e)
+        if (t >= 1) foodStart = -1
+        else frame = requestAnimationFrame(draw)
+      }
       if (spinStart >= 0) {
         const t = Math.min(1, (performance.now() - spinStart) / spinMs)
         plate.rotation.y = baseTurn - spinEase(t) * Math.PI * 6
@@ -301,7 +548,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
         if (t >= 1) {
           spinStart = -1
           baseTurn = plate.rotation.y % (Math.PI * 2)
-        } else {
+        } else if (!frame) {
           frame = requestAnimationFrame(draw)
         }
       }
@@ -352,7 +599,6 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
       requestDraw()
     }
 
-    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     api.current = {
       spin: () => {
         if (reduceMotion) return
@@ -360,6 +606,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
         requestDraw()
       },
       setTheme,
+      setFood: (url) => void setFood(url),
     }
 
     setTheme(dark)
@@ -371,6 +618,8 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
       cancelAnimationFrame(frame)
       observer.disconnect()
       api.current = null
+      foodToken++
+      removeFood()
       renderer.domElement.remove()
       geometry.dispose()
       material.dispose()
@@ -390,6 +639,15 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     if (spinKey > 0) api.current?.spin()
   }, [spinKey])
 
+  // A picture the app holds itself (a data URL, as Cloudflare's are) becomes
+  // 3D food on the plate. One from another site (Pollinations, the backup)
+  // can't be drawn by WebGL, which may not read another site's images, so
+  // it's laid flat over the plate instead.
+  const photo3d = !!photo && photo.startsWith('data:')
+  useEffect(() => {
+    api.current?.setFood(photo3d ? photo : null)
+  }, [photo, photo3d])
+
   useEffect(() => {
     // The theme's colours are read from CSS, which updates in the same
     // commit; a frame later they're in place.
@@ -404,7 +662,17 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     : undefined
   return (
     <div ref={hostRef} className="plate3d">
-      {wellStyle && photo && (
+      {wellStyle && photo && photo3d && (
+        // Over the 3D food, invisible: tapping it opens the picture full size.
+        <button
+          type="button"
+          className="plate3d__hit"
+          style={wellStyle}
+          onClick={onOpenPhoto}
+          aria-label="הצגת התמונה של הארוחה בגדול"
+        />
+      )}
+      {wellStyle && photo && !photo3d && (
         <button
           key={photo}
           type="button"
