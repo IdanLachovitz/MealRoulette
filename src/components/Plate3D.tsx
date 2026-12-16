@@ -33,6 +33,8 @@ const WELL_Y = 0.07
 /** How far above horizontal the camera looks down at the plate. */
 const CAMERA_PITCH = (46 * Math.PI) / 180
 const FOV = 26
+/** How far out from the centre the meal's picture reaches, leaving the rim showing round it. */
+const PHOTO_R = 0.82
 /**
  * How far the canvas reaches past the plate's box on each side, as a share
  * of the box. The shadow falls to the right of and below the plate, and with
@@ -185,9 +187,11 @@ export interface Plate3DProps {
   dark: boolean
   /** Shown instead when the phone can't draw WebGL. */
   fallback: ReactNode
+  /** Tapping the meal's picture: shows it full size. */
+  onOpenPhoto?: () => void
 }
 
-export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallback }: Plate3DProps) {
+export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallback, onOpenPhoto }: Plate3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   // Where the well lands on screen, as percentages of the plate box.
@@ -337,7 +341,9 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
           y: ((((1 - v.y) / 2) * ch - PAD_Y * h) / h) * 100,
         }
       }
-      const r = WELL_R * 0.97
+      // The picture covers the well and the slope up to the rim, not just
+      // the flat well: at the well's size the meal was too small to make out.
+      const r = PHOTO_R
       const l = toScreen(-r, 0)
       const rt = toScreen(r, 0)
       const far = toScreen(0, -r)
@@ -397,17 +403,18 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     ? { left: `${well.left}%`, top: `${well.top}%`, width: `${well.width}%`, height: `${well.height}%` }
     : undefined
   return (
-    <div ref={hostRef} className="plate3d" aria-hidden="true">
+    <div ref={hostRef} className="plate3d">
       {wellStyle && photo && (
-        <img
+        <button
           key={photo}
+          type="button"
           className="plate3d__photo"
           style={wellStyle}
-          src={photo}
-          alt=""
-          decoding="async"
-          referrerPolicy="no-referrer"
-        />
+          onClick={onOpenPhoto}
+          aria-label="הצגת התמונה של הארוחה בגדול"
+        >
+          <img src={photo} alt="" decoding="async" referrerPolicy="no-referrer" />
+        </button>
       )}
       {wellStyle && loading && <div className="plate3d__waiting" style={wellStyle} />}
     </div>

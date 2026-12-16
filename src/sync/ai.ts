@@ -6,6 +6,7 @@
  * alternative without their own try/catch.
  */
 import { isSyncConfigured, getSupabase } from './supabase'
+import { fileToCompressedDataUrl } from '../engine/image'
 import type { Dish, DishRecipe, PhotoCredit } from '../types'
 
 export interface AiDish {
@@ -83,9 +84,25 @@ export async function generateDishImageWithAi(
       body: { name, ingredients, square },
     })
     if (error || typeof data?.image_data_url !== 'string') return null
-    return data.image_data_url
+    return shrink(data.image_data_url, square ? 640 : 900)
   } catch {
     return null
+  }
+}
+
+/**
+ * Cloudflare's pictures come back at full size, 0.6-1 MB each. A picture is
+ * kept on the dish as a data URL and synced as plain JSON (and the
+ * roulette's are kept on the phone), so it's turned into a JPEG of a
+ * sensible size first, like an uploaded photo: about 60-100 KB.
+ */
+async function shrink(dataUrl: string, maxDim: number): Promise<string> {
+  if (dataUrl.length < 200_000) return dataUrl
+  try {
+    const blob = await (await fetch(dataUrl)).blob()
+    return await fileToCompressedDataUrl(blob, maxDim)
+  } catch {
+    return dataUrl
   }
 }
 
@@ -186,7 +203,7 @@ export async function quickMealPicture(
     const { data, error } = await client.functions.invoke('generate-dish-image', {
       body: { name, ingredients, prompt_only: true, square: true },
     })
-    if (!error && typeof data?.image_data_url === 'string') return data.image_data_url
+    if (!error && typeof data?.image_data_url === 'string') return shrink(data.image_data_url, 640)
     if (!error && typeof data?.prompt === 'string') prompt = data.prompt
   } catch {
     // The server renders it instead, below.

@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta, setMeta } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, Field, Notice, Sheet, TimeFilterChips } from '../components/ui'
+import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterChips } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { Reel } from '../components/Reel'
 import type { ReelItem } from '../components/Reel'
@@ -838,6 +838,7 @@ function ComboMode({
   // Goes up with every spin, the whole meal or a single part, and keys the
   // plate so its spin starts over.
   const [plateSpin, setPlateSpin] = useState(0)
+  const [photoOpen, setPhotoOpen] = useState(false)
 
   const missing = activeRings.filter((t) => pools[t].length === 0)
   if (missing.length > 0) {
@@ -933,8 +934,15 @@ function ComboMode({
           loading={photoLoading}
           dark={resolvedTheme === 'dark'}
           fallback={flatPlate}
+          onOpenPhoto={() => setPhotoOpen(true)}
         />
       </Suspense>
+      {/* The meal's picture full size, to see what's actually in it. */}
+      {photoOpen && photo && (
+        <Modal title={comboLabel(parts)} onClose={() => setPhotoOpen(false)}>
+          <img className="meal-photo-large" src={photo} alt={comboLabel(parts)} referrerPolicy="no-referrer" />
+        </Modal>
+      )}
 
       {/* FR-3.3, extended to every part: each chip says what's on the plate
           now ("עם ירק" / "בלי ירק") and flips it. The last part left can't be
