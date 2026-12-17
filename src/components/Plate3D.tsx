@@ -141,12 +141,15 @@ function cutOutFood(img: HTMLImageElement) {
   // coloured background the cut goes by colour, not brightness, so shadows
   // (darker blue) go with it and white food stays. Pictures made before
   // that, on white, are still cut by brightness.
-  const bgSum = br + bg + bb + 1
   const keyed = Math.max(br, bg, bb) - Math.min(br, bg, bb) > 60
-  const [cr, cg, cb] = [br / bgSum, bg / bgSum, bb / bgSum]
-  // The background's own channel (blue), held down on the food so a blue
-  // tinge from the background doesn't show at the edges.
+  // The background's own channel (blue), and how far it stands above the
+  // other two there. A point is background as far as its blue stands above
+  // its red and green by as much: that holds in the background's shadows
+  // too (darker, but just as blue), which a cut by colour proportion kept,
+  // tinted teal, as a patch beside the food.
   const keyChannel = bb >= br && bb >= bg ? 2 : bg >= br ? 1 : 0
+  const bgRgb = [br, bg, bb]
+  const bgExcess = Math.max(1, bgRgb[keyChannel] - Math.max(bgRgb[(keyChannel + 1) % 3], bgRgb[(keyChannel + 2) % 3]))
 
   const smooth = (a: number, b: number, x: number) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -160,13 +163,12 @@ function cutOutFood(img: HTMLImageElement) {
       const k = i * 4
       let distance: number
       if (keyed) {
-        const sum = px[k] + px[k + 1] + px[k + 2] + 1
-        const dr = px[k] / sum - cr
-        const dg = px[k + 1] / sum - cg
-        const db = px[k + 2] / sum - cb
-        distance = Math.sqrt(dr * dr + dg * dg + db * db) * 2.2
         const others = Math.max(px[k + ((keyChannel + 1) % 3)], px[k + ((keyChannel + 2) % 3)])
-        px[k + keyChannel] = Math.min(px[k + keyChannel], others + 12)
+        // 0 on the background, below 0 on food (no food is that blue).
+        distance = 1 - (px[k + keyChannel] - others) / bgExcess
+        // Blue held down to the other two, so no blue fringe from the
+        // background is left on the food's edges.
+        px[k + keyChannel] = Math.min(px[k + keyChannel], others)
       } else {
         const dr = px[k] - br
         const dg = px[k + 1] - bg
@@ -176,7 +178,7 @@ function cutOutFood(img: HTMLImageElement) {
       const dx = x / (size - 1) - 0.5
       const dy = y / (size - 1) - 0.5
       const edge = 1 - smooth(0.4, 0.5, Math.sqrt(dx * dx + dy * dy))
-      alpha[i] = (keyed ? smooth(0.12, 0.26, distance) : smooth(0.07, 0.17, distance)) * edge
+      alpha[i] = (keyed ? smooth(0.45, 0.8, distance) : smooth(0.07, 0.17, distance)) * edge
       lum[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255
     }
   }

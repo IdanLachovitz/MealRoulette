@@ -98,6 +98,27 @@ const framing = (square: boolean) =>
       'on a plain, flat, evenly lit, solid bright blue background with clear space all round it; no plate, bowl, pan, cutlery or table.'
     : 'Served on a plain plate, shot at a 45 degree angle, shallow depth of field.')
 
+/**
+ * The look, in a few words, put right after the sentence that names the
+ * food. NVIDIA's copy of FLUX.2 reads only the first ~77 tokens of a prompt
+ * (about 55 words; tested: with the look at the end it drew a close-up with
+ * no blue background, and with a long look first it left out the second and
+ * third foods). So that prompt is: the foods' names, this, then the details.
+ * The roulette's plate gives Cloudflare the very same prompt, so the two
+ * services draw the same picture. "No plate" in the prompt made NVIDIA draw
+ * a plate now and then; the food "lying straight on" the surface doesn't.
+ */
+const PLATE_LOOK =
+  'Real home-cooking photo from directly above: all of it heaped together in one pile lying straight on a flat, solid bright blue surface.'
+const DISH_LOOK = 'Real home-cooked food photo on a plain white plate on a wooden table, soft window light, 45 degree angle.'
+
+/** The description's first sentence (the foods' names), the look, then the rest. */
+function lookFirst(desc: string, look: string): string {
+  const end = desc.search(/[.!?](\s|$)/)
+  if (end < 0 || end > 220) return `${look} ${desc}`
+  return `${desc.slice(0, end + 1)} ${look} ${desc.slice(end + 1).trim()}`.trim()
+}
+
 /** Gemini reads Hebrew, so it gets the names as they are, with a strict brief. */
 function geminiPrompt(name: string, ingredients: string[], square: boolean) {
   const parts = partsOf(name)
@@ -149,7 +170,7 @@ async function viaGemini(name: string, ingredients: string[], square: boolean): 
 
 /** Groq writes the English prompt FLUX and Pollinations need. */
 async function englishPrompt(name: string, ingredients: string[], square: boolean): Promise<string> {
-  const fallback = `Realistic food photograph of ${name}. ${framing(square)}`
+  const fallback = square ? `Food photograph of ${name}. ${PLATE_LOOK}` : `Realistic food photograph of ${name}. ${framing(square)}`
   const groqApiKey = Deno.env.get('GROQ_API_KEY')
   if (!groqApiKey) return fallback
   const parts = partsOf(name)
@@ -161,7 +182,8 @@ async function englishPrompt(name: string, ingredients: string[], square: boolea
         // NVIDIA's backup reads only the start of the description, so the
         // first sentence names every part.
         'התחל את התיאור במשפט קצר שמונה את כל החלקים באנגלית (למשל "Chicken schnitzel, white rice and a chopped vegetable salad."), ורק אחריו תאר כל חלק.'
-      : 'תאר רק את המנה הזו, בלי להוסיף תוספות, רטבים או קישוטים שאינם חלק ממנה.'
+      : 'תאר רק את המנה הזו, בלי להוסיף תוספות, רטבים או קישוטים שאינם חלק ממנה. ' +
+        'התחל את התיאור במשפט קצר שהוא רק שם המנה באנגלית (למשל "Chicken schnitzel."), ורק אחריו תאר אותה.'
   const request =
     `שם המנה: "${name}".${ingredientLine}\n${partsLine}\n` +
     'תרגם כל חלק במדויק לאוכל שהוא באמת (למשל פרגיות = boneless grilled chicken thighs, פתיתים = Israeli pearl couscous), ' +
@@ -197,7 +219,9 @@ async function englishPrompt(name: string, ingredients: string[], square: boolea
       // A name with a quote in it (תפו"א) can make the reply slightly
       // malformed JSON; that must not throw.
       const prompt = match ? (JSON.parse(match[0]).prompt as string | undefined) : undefined
-      if (prompt?.trim()) return `${prompt.trim()} No text. ${framing(square)}`
+      if (prompt?.trim()) {
+        return square ? `${lookFirst(prompt.trim(), PLATE_LOOK)} No text.` : `${prompt.trim()} No text. ${framing(square)}`
+      }
       errors.push(`groq ${model}: no prompt in ${String(content).slice(0, 200)}`)
     } catch (err) {
       errors.push(`groq ${model}: ${String(err)}`)
@@ -284,26 +308,15 @@ async function viaCloudflare(prompt: string, square: boolean): Promise<string | 
  * dish photos cropped to fit (object-fit: cover), so square is fine.
  */
 /**
- * NVIDIA's copy reads only about the first 80 words of a prompt (tested:
- * with our full prompt it drew the right food but not the table and window
- * light, and with the style first it drew the table and a random dish). So
- * it gets a short prompt: the dish in a sentence or two, then a compact
- * version of the same style, which makes it look like Cloudflare's.
+ * What NVIDIA gets (see PLATE_LOOK on why the order matters). The plate's
+ * prompt is already in that order; a dish photo's has the full look at the
+ * end, past where NVIDIA reads, so it gets the short one after the name.
  */
 function shortPrompt(prompt: string, square: boolean): string {
+  if (square) return prompt.slice(0, 800)
   const style = framing(square)
   const desc = prompt.endsWith(style) ? prompt.slice(0, -style.length).replace(/No text\.\s*$/, '').trim() : prompt
-  let food = desc.slice(0, 340)
-  if (food.length < desc.length) {
-    const end = food.lastIndexOf('. ')
-    food = end > 80 ? food.slice(0, end + 1) : food.replace(/[\s,;:]+\S*$/, '') + '.'
-  }
-  const look = square
-    ? 'Real photo from directly above on a plain solid bright blue background, no plate, bowl or table: every part of this meal heaped together in one pile in the centre.'
-    : 'Real home-cooked food photo, white plate on a wooden table, soft window light, 45 degree angle.'
-  // The roulette's plate cuts the food out of a blue background, so for it
-  // the (short) background instruction comes first, where NVIDIA can't miss it.
-  return square ? `${look} ${food}` : `${food} ${look}`
+  return lookFirst(desc, DISH_LOOK).slice(0, 800)
 }
 
 async function viaNvidia(prompt: string, square: boolean): Promise<string | null> {
