@@ -135,6 +135,19 @@ function cutOutFood(img: HTMLImageElement) {
   bg /= n
   bb /= n
 
+  // Pictures are asked for on a bright blue background (a "blue screen"):
+  // white rice or mashed potato on white can't be told from the background,
+  // and the soft shadows round the food stayed behind as a white rim. On a
+  // coloured background the cut goes by colour, not brightness, so shadows
+  // (darker blue) go with it and white food stays. Pictures made before
+  // that, on white, are still cut by brightness.
+  const bgSum = br + bg + bb + 1
+  const keyed = Math.max(br, bg, bb) - Math.min(br, bg, bb) > 60
+  const [cr, cg, cb] = [br / bgSum, bg / bgSum, bb / bgSum]
+  // The background's own channel (blue), held down on the food so a blue
+  // tinge from the background doesn't show at the edges.
+  const keyChannel = bb >= br && bb >= bg ? 2 : bg >= br ? 1 : 0
+
   const smooth = (a: number, b: number, x: number) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
@@ -145,14 +158,25 @@ function cutOutFood(img: HTMLImageElement) {
     for (let x = 0; x < size; x++) {
       const i = y * size + x
       const k = i * 4
-      const dr = px[k] - br
-      const dg = px[k + 1] - bg
-      const db = px[k + 2] - bb
-      const distance = Math.sqrt(dr * dr + dg * dg + db * db) / 441
+      let distance: number
+      if (keyed) {
+        const sum = px[k] + px[k + 1] + px[k + 2] + 1
+        const dr = px[k] / sum - cr
+        const dg = px[k + 1] / sum - cg
+        const db = px[k + 2] / sum - cb
+        distance = Math.sqrt(dr * dr + dg * dg + db * db) * 2.2
+        const others = Math.max(px[k + ((keyChannel + 1) % 3)], px[k + ((keyChannel + 2) % 3)])
+        px[k + keyChannel] = Math.min(px[k + keyChannel], others + 12)
+      } else {
+        const dr = px[k] - br
+        const dg = px[k + 1] - bg
+        const db = px[k + 2] - bb
+        distance = Math.sqrt(dr * dr + dg * dg + db * db) / 441
+      }
       const dx = x / (size - 1) - 0.5
       const dy = y / (size - 1) - 0.5
       const edge = 1 - smooth(0.4, 0.5, Math.sqrt(dx * dx + dy * dy))
-      alpha[i] = smooth(0.07, 0.17, distance) * edge
+      alpha[i] = (keyed ? smooth(0.12, 0.26, distance) : smooth(0.07, 0.17, distance)) * edge
       lum[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255
     }
   }
@@ -353,12 +377,17 @@ export interface Plate3DProps {
   dark: boolean
   /** Shown instead when the phone can't draw WebGL. */
   fallback: ReactNode
-  /** Tapping the meal's picture: shows it full size. */
-  onOpenPhoto?: () => void
+  /**
+   * Tapping the meal's picture: shows it full size. Gets the food cut out of
+   * its blue background (a PNG), when the 3D plate made one.
+   */
+  onOpenPhoto?: (cutOut?: string) => void
 }
 
 export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallback, onOpenPhoto }: Plate3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  /** The food cut out of the current picture, for the full-size view. */
+  const cutOutRef = useRef<string | null>(null)
   const [failed, setFailed] = useState(false)
   // Where the well lands on screen, as percentages of the plate box.
   const [well, setWell] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
@@ -469,6 +498,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     let foodToken = 0
     let foodStart = -1
     const removeFood = () => {
+      cutOutRef.current = null
       if (!food) return
       plate.remove(food)
       food.geometry.dispose()
@@ -492,6 +522,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
       }
       if (token !== foodToken) return
       const { canvas, sample } = cutOutFood(img)
+      cutOutRef.current = canvas.toDataURL('image/png')
       // Off the food the surface lies flat on the plate (and can't be seen);
       // on it, it rises toward the middle like a served heap, with the
       // picture's relief on top.
@@ -668,7 +699,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
           type="button"
           className="plate3d__hit"
           style={wellStyle}
-          onClick={onOpenPhoto}
+          onClick={() => onOpenPhoto?.(cutOutRef.current ?? undefined)}
           aria-label="הצגת התמונה של הארוחה בגדול"
         />
       )}
@@ -678,7 +709,7 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
           type="button"
           className="plate3d__photo"
           style={wellStyle}
-          onClick={onOpenPhoto}
+          onClick={() => onOpenPhoto?.()}
           aria-label="הצגת התמונה של הארוחה בגדול"
         >
           <img src={photo} alt="" decoding="async" referrerPolicy="no-referrer" />

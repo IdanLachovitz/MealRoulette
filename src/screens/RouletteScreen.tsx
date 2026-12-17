@@ -356,24 +356,22 @@ export function RouletteScreen({
       return
     }
     let cancelled = false
-    // Aborted when the meal changes, so a picture nobody waits for any more
-    // doesn't take the phone's turn at the picture service.
-    const abort = new AbortController()
     setComboPhoto({ key, url: null, loading: true })
     void (async () => {
       let url = await getMeta<string | null>(COMBO_PHOTO_PREFIX + key, null)
+      // A meal's picture kept from when it came from Pollinations (an address
+      // on their site) is made again by the current generator.
+      if (url?.startsWith('https://image.pollinations.ai')) url = null
       if (!url) {
         const byId = new Map((components ?? []).map((c) => [c.id, c]))
         const ingredients = comboParts.flatMap((p) => (p ? (byId.get(p.id)?.ingredients ?? []) : []).map((i) => i.name))
-        // The free picture service allows about one picture per 45 seconds
-        // per network, so a meal swapped quickly after the last one can be
-        // turned away; it's retried, sooner at first, while this meal is
-        // still on the plate.
-        const waits = [0, 10_000, 20_000, 25_000, 25_000]
+        // One more try a little later if the first fails (a service down for
+        // a moment); each can take a minute or two when the backup is busy.
+        const waits = [0, 5_000]
         for (let attempt = 0; attempt < waits.length && !url && !cancelled; attempt++) {
           if (waits[attempt]) await new Promise((r) => setTimeout(r, waits[attempt]))
           if (cancelled) break
-          url = await quickMealPicture(comboName, ingredients, abort.signal)
+          url = await quickMealPicture(comboName, ingredients)
         }
         // Kept even if the plate has moved on meanwhile: the next time this
         // meal comes up, its picture is ready.
@@ -383,7 +381,6 @@ export function RouletteScreen({
     })()
     return () => {
       cancelled = true
-      abort.abort()
     }
     // Keyed by the combo itself; dishes, components and settings changing
     // under a landed combo shouldn't make a new picture.
@@ -406,8 +403,9 @@ export function RouletteScreen({
     setSavingCombo(true)
     try {
       const base = blankDish(householdId, name, comboMinutes(comboParts))
-      // The plate's picture goes with it, so it isn't made a second time.
-      const photo = currentPhoto?.url ?? null
+      // The plate's picture is food on a blue background, made for the 3D
+      // plate to cut out, not a dish photo: the saved dish gets its own.
+      const photo: string | null = null
       const created = await save('dishes', {
         ...base,
         ingredients: comboIngredients(parts, base.base_servings),
@@ -891,6 +889,8 @@ function ComboMode({
   // plate so its spin starts over.
   const [plateSpin, setPlateSpin] = useState(0)
   const [photoOpen, setPhotoOpen] = useState(false)
+  // The full-size view shows the food cut out of its blue background.
+  const [photoLarge, setPhotoLarge] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState<'more' | 'exclude' | null>(null)
 
   const missing = activeRings.filter((t) => pools[t].length === 0)
@@ -987,13 +987,16 @@ function ComboMode({
           loading={photoLoading}
           dark={resolvedTheme === 'dark'}
           fallback={flatPlate}
-          onOpenPhoto={() => setPhotoOpen(true)}
+          onOpenPhoto={(cutOut) => {
+            setPhotoLarge(cutOut ?? null)
+            setPhotoOpen(true)
+          }}
         />
       </Suspense>
       {/* The meal's picture full size, to see what's actually in it. */}
       {photoOpen && photo && (
         <Modal title={comboLabel(parts)} onClose={() => setPhotoOpen(false)}>
-          <img className="meal-photo-large" src={photo} alt={comboLabel(parts)} referrerPolicy="no-referrer" />
+          <img className="meal-photo-large" src={photoLarge ?? photo} alt={comboLabel(parts)} referrerPolicy="no-referrer" />
         </Modal>
       )}
 

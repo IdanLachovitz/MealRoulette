@@ -60,9 +60,12 @@ interface RequestBody {
  * only in the server's.
  */
 let errors: string[] = []
+/** How long each step took, in ms, returned with the answer to see what's slow. */
+let timings: Record<string, number> = {}
+const since = (t: number) => Math.round(performance.now() - t)
 
 const json = (body: Record<string, unknown>, status = 200) =>
-  new Response(JSON.stringify(errors.length ? { ...body, errors } : body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+  new Response(JSON.stringify({ ...body, ...(errors.length ? { errors } : {}), timings }), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
 async function fetchWithTimeout(url: string, ms: number, init?: RequestInit): Promise<Response> {
   const controller = new AbortController()
@@ -92,7 +95,7 @@ const framing = (square: boolean) =>
   'One single continuous photo of one served meal, never a collage, grid or split panels. ' +
   (square
     ? 'Shot from directly above: the whole meal heaped together in one generous pile in the centre of the frame, ' +
-      'on a plain, flat, evenly lit white background with clear space all round it; no plate, bowl, pan, cutlery or table.'
+      'on a plain, flat, evenly lit, solid bright blue background with clear space all round it; no plate, bowl, pan, cutlery or table.'
     : 'Served on a plain plate, shot at a 45 degree angle, shallow depth of field.')
 
 /** Gemini reads Hebrew, so it gets the names as they are, with a strict brief. */
@@ -215,7 +218,10 @@ async function runCloudflare(model: string, prompt: string, square: boolean): Pr
   const account = Deno.env.get('CF_ACCOUNT_ID')
   const token = Deno.env.get('CF_API_TOKEN')
   if (!account || !token) return null
-  const [width, height] = square ? [768, 768] : [1024, 768]
+  // Sized to what the app keeps (dish photos are shrunk to 900 px, the plate's
+  // to 640): FLUX.2 is priced per 512x512 tile, so these smaller pictures
+  // stretch the free daily allowance to about twice as many.
+  const [width, height] = square ? [576, 576] : [800, 600]
   let body: BodyInit
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
   if (model.includes('flux-2')) {
@@ -238,6 +244,11 @@ async function runCloudflare(model: string, prompt: string, square: boolean): Pr
     if (!res.ok) {
       errors.push(`cloudflare ${model} ${res.status}: ${(await res.text()).slice(0, 300)}`)
       return null
+    }
+    // The Stable Diffusion models answer with the PNG itself, FLUX with JSON.
+    const type = res.headers.get('content-type') || ''
+    if (type.startsWith('image/')) {
+      return `data:${type};base64,${encodeBase64(new Uint8Array(await res.arrayBuffer()))}`
     }
     const data = await res.json()
     const image = (data?.result?.image ?? data?.image) as string | undefined
@@ -288,9 +299,9 @@ function shortPrompt(prompt: string, square: boolean): string {
     food = end > 80 ? food.slice(0, end + 1) : food.replace(/[\s,;:]+\S*$/, '') + '.'
   }
   const look = square
-    ? 'Real photo from directly above on a plain white background, no plate, bowl or table: every part of this meal heaped together in one pile in the centre.'
+    ? 'Real photo from directly above on a plain solid bright blue background, no plate, bowl or table: every part of this meal heaped together in one pile in the centre.'
     : 'Real home-cooked food photo, white plate on a wooden table, soft window light, 45 degree angle.'
-  // The roulette's plate cuts the food out of a white background, so for it
+  // The roulette's plate cuts the food out of a blue background, so for it
   // the (short) background instruction comes first, where NVIDIA can't miss it.
   return square ? `${look} ${food}` : `${food} ${look}`
 }
@@ -298,14 +309,15 @@ function shortPrompt(prompt: string, square: boolean): string {
 async function viaNvidia(prompt: string, square: boolean): Promise<string | null> {
   const key = Deno.env.get('NVIDIA_API_KEY')
   if (!key) return null
-  // Two tries: the free service sometimes takes over a minute, and its
-  // filter now and then blocks an ordinary dish; a second try usually works,
-  // and is still better than Pollinations' picture.
+  // One patient try: the free service is shared, and at busy times a
+  // picture waits in its queue for 30-90 s. A second request on top only
+  // queues behind the first, so it isn't sent; a filtered picture (its
+  // filter now and then blocks an ordinary dish) is tried once more.
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await fetchWithTimeout(
         'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b',
-        45_000,
+        110_000,
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -314,16 +326,17 @@ async function viaNvidia(prompt: string, square: boolean): Promise<string | null
       )
       if (!res.ok) {
         errors.push(`nvidia ${res.status}: ${(await res.text()).slice(0, 300)}`)
-        if (res.status === 422 || res.status === 401 || res.status === 403) return null
-        continue
+        return null
       }
       const art = (await res.json())?.artifacts?.[0]
       if (art?.finishReason === 'SUCCESS' && typeof art?.base64 === 'string') {
         return `data:image/jpeg;base64,${art.base64}`
       }
       errors.push(`nvidia: ${art?.finishReason ?? 'no image'}`)
+      if (art?.finishReason !== 'CONTENT_FILTERED') return null
     } catch (err) {
       errors.push(`nvidia: ${String(err)}`)
+      return null
     }
   }
   return null
@@ -352,21 +365,24 @@ Deno.serve(async (req: Request) => {
   }
 
   errors = []
+  timings = {}
   try {
     const { name, ingredients = [], prompt_only = false, square = false, fallback = true } = (await req.json()) as RequestBody
     if (!name?.trim()) return json({ error: 'name is required' }, 400)
-
-    const gemini = await viaGemini(name, ingredients, square)
-    if (gemini) return json({ image_data_url: gemini, provider: 'gemini' })
-
+    let t = performance.now()
     const prompt = await englishPrompt(name, ingredients, square)
+    timings.groq = since(t)
     const hasCloudflare = !!(Deno.env.get('CF_ACCOUNT_ID') && Deno.env.get('CF_API_TOKEN'))
     if (prompt_only && !hasCloudflare) return json({ prompt })
 
+    t = performance.now()
     const flux = await viaCloudflare(prompt, square)
+    timings.cloudflare = since(t)
     if (flux) return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
     // Cloudflare's daily allowance used up (or down): the same model at NVIDIA.
+    t = performance.now()
     const nvidia = await viaNvidia(prompt, square)
+    timings.nvidia = since(t)
     if (nvidia) return json({ image_data_url: nvidia, provider: 'nvidia flux.2-klein-4b', prompt })
     // The roulette renders Pollinations from the phone instead (faster).
     if (prompt_only) return json({ prompt })
