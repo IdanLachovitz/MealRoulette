@@ -56,6 +56,30 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
         <>
           <SyncSection household={household} />
 
+          {/* Light / dark: only here now, right under sync (the header's
+              quick toggle is gone). */}
+          <div className="card">
+            <span className="label">מראה</span>
+            <div className="chips" style={{ marginTop: 8 }}>
+              {(
+                [
+                  ['system', 'לפי המכשיר'],
+                  ['light', 'בהיר'],
+                  ['dark', 'כהה'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  className="chip"
+                  aria-pressed={theme === value}
+                  onClick={() => setTheme(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="card">
             <Field label="כמה אנשים אוכלים" hint="בסיס חישוב הכמויות ברשימת הקניות.">
               <input
@@ -112,40 +136,6 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
                 }
               />
             </Field>
-
-            <div className="row row--between" style={{ marginTop: 6 }}>
-              <div>
-                <div style={{ fontSize: 14 }}>טבעת ירק ברולטה</div>
-                <div className="field__hint">כשכבוי, ההרכבה חוזרת לשתי טבעות.</div>
-              </div>
-              <Switch
-                checked={settings.veg_enabled}
-                onChange={(v) => void updateSettings({ veg_enabled: v })}
-                label="טבעת ירק"
-              />
-            </div>
-          </div>
-
-          <div className="card">
-            <span className="label">מראה</span>
-            <div className="chips" style={{ marginTop: 8 }}>
-              {(
-                [
-                  ['system', 'לפי המכשיר'],
-                  ['light', 'בהיר'],
-                  ['dark', 'כהה'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  className="chip"
-                  aria-pressed={theme === value}
-                  onClick={() => setTheme(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <NotificationsSection />

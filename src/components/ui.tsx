@@ -531,9 +531,11 @@ export function TimeFilterChips({
 
 /**
  * The prep-time filter as one button (the roulette screen): shows the
- * current choice and opens a sheet with the four. The row of four chips
- * took a whole line on a screen that has to fit without scrolling, for a
- * setting that's changed now and then.
+ * current choice and drops a small menu of the four down from itself. The
+ * row of four chips took a whole line on a screen that has to fit without
+ * scrolling, for a setting that's changed now and then. A menu by the
+ * button rather than a sheet from the bottom, so the choice opens where
+ * the finger already is.
  */
 export function TimeFilterButton({
   value,
@@ -545,39 +547,55 @@ export function TimeFilterButton({
   const [open, setOpen] = useState(false)
   const isCurrent = (f: TimeFilter) => value.max === f.max && value.min === f.min
   const current = TIME_FILTERS.find((f) => isCurrent(f.filter)) ?? TIME_FILTERS[0]
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+
   return (
-    <>
+    <div className="time-filter">
       <button
         type="button"
         className="time-btn glass"
         aria-label={`סינון לפי זמן הכנה: ${current.label}`}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
       >
         <Icon name="clock" size={18} />
         {current.label}
-        <Icon name="expand" size={18} />
+        <Icon name="expand" size={18} className={open ? 'time-btn__chevron--open' : undefined} />
       </button>
       {open && (
-        <Sheet title="זמן הכנה" onClose={() => setOpen(false)}>
-          {TIME_FILTERS.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="list-row"
-              aria-pressed={isCurrent(f.filter)}
-              onClick={() => {
-                onChange(f.filter)
-                setOpen(false)
-              }}
-            >
-              <span className="list-row__name">{f.label}</span>
-              {isCurrent(f.filter) && <Icon name="check" size={20} />}
-            </button>
-          ))}
-        </Sheet>
+        <>
+          {/* Anywhere outside the menu closes it. */}
+          <button type="button" className="time-menu__backdrop" aria-label="סגירה" onClick={() => setOpen(false)} />
+          <div className="time-menu" role="menu" aria-label="זמן הכנה">
+            {TIME_FILTERS.map((f) => (
+              <button
+                key={f.label}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isCurrent(f.filter)}
+                className="time-menu__item"
+                onClick={() => {
+                  onChange(f.filter)
+                  setOpen(false)
+                }}
+              >
+                {f.label}
+                {isCurrent(f.filter) && <Icon name="check" size={18} />}
+              </button>
+            ))}
+          </div>
+        </>
       )}
-    </>
+    </div>
   )
 }
 

@@ -2019,6 +2019,75 @@ body {
   margin-bottom: 0;
 }
 
+/* The time button and the menu it drops down (TimeFilterButton). */
+.time-filter {
+  position: relative;
+  display: flex;
+}
+
+.time-btn__chevron--open {
+  transform: rotate(180deg);
+}
+
+.time-menu__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.time-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 41;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--sheet-bg, var(--bg));
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  transform-origin: top left;
+  animation: time-menu-in 0.18s var(--ease-em);
+}
+
+@keyframes time-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-menu {
+    animation: none;
+  }
+}
+
+.time-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--txt);
+  font-size: 15px;
+  text-align: start;
+}
+
+.time-menu__item[aria-checked='true'] {
+  background: var(--saf);
+  color: var(--saf-ink);
+  font-weight: 500;
+}
+
 .time-btn {
   display: inline-flex;
   align-items: center;

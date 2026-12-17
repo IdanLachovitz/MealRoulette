@@ -67,7 +67,11 @@ export default defineConfig({
             urlPattern: ({ url }) => /\/dish-photos(-real)?\//.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'dish-photos',
+              // Bumped when the bundled photos are replaced under the same
+              // names (v2: the starter dishes' AI photos redone with
+              // Cloudflare FLUX.2), so phones fetch the new ones; main.tsx
+              // deletes the old cache.
+              cacheName: 'dish-photos-v2',
               expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [0, 200] },
             },

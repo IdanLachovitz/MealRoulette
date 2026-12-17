@@ -27,7 +27,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ]
 
 function Shell() {
-  const { household, ready, resolvedTheme, setTheme } = useApp()
+  const { household, ready, resolvedTheme } = useApp()
   const [tab, setTab] = useState<Tab>('week')
   // Settings has no bottom bar (see .nav-dock--away), so its header button
   // becomes a back arrow to wherever settings was opened from.
@@ -231,19 +231,6 @@ function Shell() {
         </div>
 
         <div ref={setActionsSlot} className="topbar__actions" />
-
-        {/* Quick light/dark toggle — the sun/moon reflects the theme
-            actually on screen right now (resolvedTheme), including when the
-            setting itself is still "לפי המכשיר" (system). Tapping always
-            commits to an explicit light/dark choice; picking "system" back
-            stays a Settings-screen action via the three-way control there. */}
-        <button
-          className="btn btn--glass btn--icon"
-          aria-label={resolvedTheme === 'dark' ? 'עבור למצב בהיר' : 'עבור למצב כהה'}
-          onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-        >
-          <Icon name={resolvedTheme === 'dark' ? 'moon' : 'sun'} size={20} />
-        </button>
 
         <button
           className="btn btn--glass btn--icon"
