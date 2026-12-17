@@ -25,6 +25,8 @@ type Tab = 'dish' | ComponentType
 export function LibraryScreen({ householdId }: { householdId: string }) {
   const { settings, updateSettings, toast } = useApp()
   const [tab, setTab] = useState<Tab>('dish')
+  // The heart in the header: only the dishes marked as favorites.
+  const [favOnly, setFavOnly] = useState(false)
   const [adding, setAdding] = useState(false)
   const [editingDish, setEditingDish] = useState<Dish | null>(null)
   const [editingComponent, setEditingComponent] = useState<Component | null>(null)
@@ -54,8 +56,10 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
     return source
       .filter((item) => passesTimeFilter(item.prep_time_minutes, filter))
       .filter((item) => !query || item.name.toLowerCase().includes(query))
+      .filter((item) => !(favOnly && tab === 'dish') || !!(item as Dish).is_favorite)
       .sort((a, b) => a.name.localeCompare(b.name, 'he'))
-  }, [tab, dishes, components, filter, query])
+  }, [tab, dishes, components, filter, query, favOnly])
+  const showingFavs = favOnly && tab === 'dish'
 
   const excludedCount = [...(dishes ?? []), ...(components ?? [])].filter(
     (i) => i.is_excluded,
@@ -91,9 +95,24 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
         >
           <Icon name="add" size={22} />
         </button>
+        {/* Favorites only, between "+" and settings; a dish tab thing, as
+            only dishes have favorites. */}
+        {tab === 'dish' && (
+          <button
+            type="button"
+            className={`btn btn--icon ${favOnly ? 'btn--fav-on' : 'btn--glass'}`}
+            aria-pressed={favOnly}
+            aria-label={favOnly ? 'הצגת כל המנות' : 'הצגת המועדפות בלבד'}
+            title={favOnly ? 'כל המנות' : 'מועדפות בלבד'}
+            onClick={() => setFavOnly((on) => !on)}
+          >
+            <Icon name="heart" size={20} filled={favOnly} />
+          </button>
+        )}
       </HeaderActions>
       <HeaderSubtitle>
         {visible.length} {noun}
+        {showingFavs && ' מועדפות'}
         {excludedCount > 0 && `, ${excludedCount} מודרים`}
       </HeaderSubtitle>
 
@@ -137,16 +156,20 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       {dishesQuery === undefined ? null : visible.length === 0 ? (
         <EmptyState
           icon="📋"
-          title={query ? 'אין התאמות לחיפוש' : 'אין כאן עדיין כלום'}
+          title={query ? 'אין התאמות לחיפוש' : showingFavs ? 'אין עדיין מנות מועדפות' : 'אין כאן עדיין כלום'}
           body={
             query
               ? 'נסה שם אחר, או נקה את החיפוש.'
-              : 'שם וזמן הכנה מספיקים כדי לשמור. מצרכים אפשר להשלים אחר כך — או אף פעם.'
+              : showingFavs
+                ? 'לחץ על הלב שליד מנה כדי לסמן אותה כמועדפת.'
+                : 'שם וזמן הכנה מספיקים כדי לשמור. מצרכים אפשר להשלים אחר כך — או אף פעם.'
           }
           action={
-            <button className="btn btn--primary" onClick={() => setAdding(true)}>
-              הוספה
-            </button>
+            showingFavs ? undefined : (
+              <button className="btn btn--primary" onClick={() => setAdding(true)}>
+                הוספה
+              </button>
+            )
           }
         />
       ) : (
