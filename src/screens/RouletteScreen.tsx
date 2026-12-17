@@ -1033,6 +1033,22 @@ function ComboMode({
       )}
 
       <div className="reel-result combo__result" aria-live="polite">
+        {!comboReady && (
+          // The rows a roll fills in, kept unseen until then (see
+          // .combo__result--empty): the same height, so the plate keeps its size.
+          <div className="combo__result--empty" aria-hidden="true">
+            <p className="reel-result__title">&nbsp;</p>
+            <div className="combo__swap">
+              <span className="chip chip--sm">&nbsp;</span>
+            </div>
+            <div className="meta meta--center">
+              <span>
+                <Icon name="clock" size={18} />
+                &nbsp;
+              </span>
+            </div>
+          </div>
+        )}
         {comboReady && (
           <>
             <p className="reel-result__title">{comboLabel(parts)}</p>

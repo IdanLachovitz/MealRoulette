@@ -1974,11 +1974,33 @@ body {
   white-space: nowrap;
 }
 
-/* The "⋯" beside הגרל שוב: a round button, not a third wide one. */
-.spin-actions .spin-actions__more {
-  flex: 0 0 auto;
+/* The combo screen's buttons all one height: each label on one line (a
+   wrapped "הגרל שוב" made the whole row taller and the plate smaller). */
+.combo .spin-actions .btn {
+  height: 56px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+/* The "⋯" beside הגרל שוב: round, as tall as the others. */
+.combo .spin-actions .spin-actions__more {
+  flex: 0 0 56px;
   width: 56px;
   padding: 0;
+}
+
+/* The meal's name on one line, so the space under the plate is the same
+   whatever was rolled; its parts are spelled out on the chips below. */
+.combo__result .reel-result__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Before the first roll the result's rows are there but unseen, so the
+   plate is sized for them from the start and doesn't shrink on the roll. */
+.combo__result--empty {
+  visibility: hidden;
 }
 
 /* The roulette's top row: the mode switch, and the time filter as one
@@ -1987,10 +2009,14 @@ body {
   display: flex;
   align-items: stretch;
   gap: 8px;
+  margin-bottom: 12px;
 }
 
-.roulette-bar .segmented {
+/* The bar keeps the margin, so the time button is exactly as tall as the
+   switch beside it. */
+.roulette .roulette-bar .segmented {
   flex: 1;
+  margin-bottom: 0;
 }
 
 .time-btn {
