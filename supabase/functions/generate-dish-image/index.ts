@@ -249,6 +249,44 @@ async function viaCloudflare(prompt: string, square: boolean): Promise<string | 
   return null
 }
 
+/**
+ * The backup for when Cloudflare's free daily allowance is used up: NVIDIA's
+ * hosted copy of the same FLUX.2 klein 4B, so the picture looks the same.
+ * Free (a "trial" service with no published daily cap; users report about
+ * 40 requests a minute). Needs the NVIDIA_API_KEY secret; skipped without it.
+ * Its preview API makes only 1024x1024 and takes no seed: the app shows
+ * dish photos cropped to fit (object-fit: cover), so square is fine.
+ */
+async function viaNvidia(prompt: string): Promise<string | null> {
+  const key = Deno.env.get('NVIDIA_API_KEY')
+  if (!key) return null
+  try {
+    const res = await fetchWithTimeout(
+      'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b',
+      60_000,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, mode: 'Image Generation', width: 1024, height: 1024, steps: 4 }),
+      },
+    )
+    if (!res.ok) {
+      errors.push(`nvidia ${res.status}: ${(await res.text()).slice(0, 300)}`)
+      return null
+    }
+    const data = await res.json()
+    const art = data?.artifacts?.[0]
+    if (art?.finishReason !== 'SUCCESS' || typeof art?.base64 !== 'string') {
+      errors.push(`nvidia: ${art?.finishReason ?? 'no image'}`)
+      return null
+    }
+    return `data:image/jpeg;base64,${art.base64}`
+  } catch (err) {
+    errors.push(`nvidia: ${String(err)}`)
+    return null
+  }
+}
+
 async function viaPollinations(prompt: string, name: string, square: boolean): Promise<string | null> {
   const [w, h] = square ? [512, 512] : [800, 600]
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&seed=${seedFor(name)}&nologo=true`
@@ -285,6 +323,9 @@ Deno.serve(async (req: Request) => {
 
     const flux = await viaCloudflare(prompt, square)
     if (flux) return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
+    // Cloudflare's daily allowance used up (or down): the same model at NVIDIA.
+    const nvidia = await viaNvidia(prompt)
+    if (nvidia) return json({ image_data_url: nvidia, provider: 'nvidia flux.2-klein-4b', prompt })
     // The roulette renders Pollinations from the phone instead (faster).
     if (prompt_only) return json({ prompt })
     if (!fallback && hasCloudflare) {
