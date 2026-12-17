@@ -1974,12 +1974,34 @@ body {
   white-space: nowrap;
 }
 
-/* Saving and "לא להציע שוב…", side by side under the main buttons. */
-.combo__more {
+/* The "⋯" beside הגרל שוב: a round button, not a third wide one. */
+.spin-actions .spin-actions__more {
+  flex: 0 0 auto;
+  width: 56px;
+  padding: 0;
+}
+
+/* The roulette's top row: the mode switch, and the time filter as one
+   button that opens its choices (TimeFilterButton). */
+.roulette-bar {
   display: flex;
-  justify-content: center;
+  align-items: stretch;
   gap: 8px;
-  margin-top: 10px;
+}
+
+.roulette-bar .segmented {
+  flex: 1;
+}
+
+.time-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: 15px;
+  white-space: nowrap;
+  color: inherit;
 }
 
 /* ---- Library (screens/LibraryScreen.tsx) ---------------------------------- */

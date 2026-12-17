@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta, setMeta } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterChips } from '../components/ui'
+import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { Reel } from '../components/Reel'
 import type { ReelItem } from '../components/Reel'
@@ -489,6 +489,9 @@ export function RouletteScreen({
               .join(', ')}
       </HeaderSubtitle>
 
+      {/* The mode switch and the time filter share a row: the filter is one
+          button that opens its four choices. */}
+      <div className="roulette-bar">
       <div className="segmented glass" role="group" aria-label="מצב רולטה">
         <button
           className="segmented__btn"
@@ -505,13 +508,13 @@ export function RouletteScreen({
           הרכבה
         </button>
       </div>
-
-      <TimeFilterChips
+      <TimeFilterButton
         value={timeFilter}
         onChange={(v) =>
           void updateSettings({ max_prep_time_filter: v.max, min_prep_time_filter: v.min })
         }
       />
+      </div>
 
       {mode === 'dish' ? (
         <DishMode
@@ -881,7 +884,7 @@ function ComboMode({
   // plate so its spin starts over.
   const [plateSpin, setPlateSpin] = useState(0)
   const [photoOpen, setPhotoOpen] = useState(false)
-  const [excludeOpen, setExcludeOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState<'more' | 'exclude' | null>(null)
 
   const missing = activeRings.filter((t) => pools[t].length === 0)
   if (missing.length > 0) {
@@ -1078,21 +1081,41 @@ function ComboMode({
           <Icon name="wheel" size={22} />
           {spinning ? 'מגריל…' : comboReady ? 'הגרל שוב' : 'הגרל ארוחה'}
         </button>
+        {comboReady && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--lg spin-actions__more"
+            aria-label="עוד פעולות"
+            aria-haspopup="dialog"
+            disabled={spinning}
+            onClick={() => setMoreOpen('more')}
+          >
+            <Icon name="more" size={24} />
+          </button>
+        )}
       </div>
 
-      {/* Saving and "לא להציע שוב" side by side on one row. The items to
-          stop suggesting are in a small sheet: as a line each they took
-          three rows, which pushed the screen past the bottom bar. */}
-      {comboReady && (
-        <div className="combo__more">
-          <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
-          <button type="button" className="btn btn--ghost" disabled={spinning} onClick={() => setExcludeOpen(true)}>
-            לא להציע שוב…
+      {/* Saving and "לא להציע שוב" are in the "⋯" menu beside the main
+          buttons, so the screen has two big buttons instead of four. */}
+      {moreOpen === 'more' && (
+        <Sheet title="עוד פעולות" onClose={() => setMoreOpen(null)}>
+          <SaveToLibraryButton
+            saved={saved}
+            saving={saving}
+            onSave={() => {
+              onSave()
+              setMoreOpen(null)
+            }}
+          />
+          <button type="button" className="list-row" style={{ marginTop: 10 }} onClick={() => setMoreOpen('exclude')}>
+            <Icon name="ban" size={20} />
+            <span className="list-row__name">לא להציע שוב…</span>
+            <Icon name="next" size={20} />
           </button>
-        </div>
+        </Sheet>
       )}
-      {excludeOpen && (
-        <Sheet title="לא להציע שוב" onClose={() => setExcludeOpen(false)}>
+      {moreOpen === 'exclude' && (
+        <Sheet title="לא להציע שוב" onBack={() => setMoreOpen('more')} onClose={() => setMoreOpen(null)}>
           {/* FR-2.4 — named by the item itself, so it's clear what stops
               being suggested ("לא להציע חלבון" read like all proteins). */}
           {activeRings.map((type) => {
@@ -1104,7 +1127,7 @@ function ComboMode({
                 type="button"
                 className="list-row"
                 onClick={() => {
-                  setExcludeOpen(false)
+                  setMoreOpen(null)
                   onExcludeRing(type)
                 }}
               >

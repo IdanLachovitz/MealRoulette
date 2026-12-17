@@ -530,6 +530,58 @@ export function TimeFilterChips({
 }
 
 /**
+ * The prep-time filter as one button (the roulette screen): shows the
+ * current choice and opens a sheet with the four. The row of four chips
+ * took a whole line on a screen that has to fit without scrolling, for a
+ * setting that's changed now and then.
+ */
+export function TimeFilterButton({
+  value,
+  onChange,
+}: {
+  value: TimeFilter
+  onChange: (v: TimeFilter) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const isCurrent = (f: TimeFilter) => value.max === f.max && value.min === f.min
+  const current = TIME_FILTERS.find((f) => isCurrent(f.filter)) ?? TIME_FILTERS[0]
+  return (
+    <>
+      <button
+        type="button"
+        className="time-btn glass"
+        aria-label={`סינון לפי זמן הכנה: ${current.label}`}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="clock" size={18} />
+        {current.label}
+        <Icon name="expand" size={18} />
+      </button>
+      {open && (
+        <Sheet title="זמן הכנה" onClose={() => setOpen(false)}>
+          {TIME_FILTERS.map((f) => (
+            <button
+              key={f.label}
+              type="button"
+              className="list-row"
+              aria-pressed={isCurrent(f.filter)}
+              onClick={() => {
+                onChange(f.filter)
+                setOpen(false)
+              }}
+            >
+              <span className="list-row__name">{f.label}</span>
+              {isCurrent(f.filter) && <Icon name="check" size={20} />}
+            </button>
+          ))}
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+/**
  * "How many days does this cook cover?" — one chip per day, up to the dish's
  * max_cover_days and no further. The chips past the limit used to show up
  * greyed out, which read as "not right now" rather than "this dish doesn't

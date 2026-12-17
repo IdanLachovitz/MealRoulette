@@ -47,6 +47,8 @@ const GLYPHS = {
   sparkle: 'auto_awesome',
   close: 'close',
   dish: 'restaurant',
+  expand: 'expand_more',
+  more: 'more_horiz',
 } as const
 
 export type IconName = keyof typeof GLYPHS
