@@ -45,6 +45,13 @@ interface RequestBody {
   prompt_only?: boolean
   /** Square and close up, for the roulette's round plate; otherwise 4:3 on a plate. */
   square?: boolean
+  /**
+   * false: Cloudflare's picture or none, never Pollinations' (slower, one per
+   * 45 s, and a clearly weaker picture). A dish's own photo asks this way,
+   * so it gets the good picture or a reason ("quota": Cloudflare's free
+   * daily allowance is used up), not a worse one in its place.
+   */
+  fallback?: boolean
 }
 
 /**
@@ -266,7 +273,7 @@ Deno.serve(async (req: Request) => {
 
   errors = []
   try {
-    const { name, ingredients = [], prompt_only = false, square = false } = (await req.json()) as RequestBody
+    const { name, ingredients = [], prompt_only = false, square = false, fallback = true } = (await req.json()) as RequestBody
     if (!name?.trim()) return json({ error: 'name is required' }, 400)
 
     const gemini = await viaGemini(name, ingredients, square)
@@ -280,6 +287,11 @@ Deno.serve(async (req: Request) => {
     if (flux) return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
     // The roulette renders Pollinations from the phone instead (faster).
     if (prompt_only) return json({ prompt })
+    if (!fallback && hasCloudflare) {
+      // 4006: "you have used up your daily free allocation", until midnight UTC.
+      const quota = errors.some((e) => e.includes('4006') || e.includes('daily free allocation'))
+      return json({ error: quota ? 'quota' : 'failed', errors })
+    }
 
     const pollinations = await viaPollinations(prompt, name, square)
     if (pollinations) return json({ image_data_url: pollinations, provider: 'pollinations', prompt })

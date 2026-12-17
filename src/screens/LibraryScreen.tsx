@@ -14,7 +14,7 @@ import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl, realPhotoOf } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
 import { fileToCompressedDataUrl } from '../engine/image'
-import { generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
+import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
 import { formatMinutes } from '../engine/dates'
 import type { Component, ComponentType, Dish } from '../types'
@@ -359,11 +359,11 @@ function DishSheet({
   const onRegeneratePhoto = async () => {
     setAiPhotoBusy(true)
     try {
-      const imageUrl = await generateDishImageWithAi(draft.name, draft.ingredients.map((i) => i.name))
-      if (imageUrl) {
-        patch({ image_url: imageUrl })
+      const result = await generateDishImageWithAi(draft.name, draft.ingredients.map((i) => i.name))
+      if ('image' in result) {
+        patch({ image_url: result.image })
       } else {
-        toast('לא הצלחתי ליצור תמונה. אפשר לנסות שוב.')
+        toast(dishImageErrorText(result.error))
       }
     } finally {
       setAiPhotoBusy(false)

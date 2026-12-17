@@ -60,34 +60,53 @@ export async function generateRecipeWithAi(dish: AiDish, servings: number): Prom
   }
 }
 
+export type DishImageResult = { image: string } | { error: 'quota' | 'failed' }
+
 /**
- * One-time picture generation for a dish with no photo yet (see
- * supabase/functions/generate-dish-image): Groq writes an English
- * food-photography prompt from the Hebrew name, Pollinations.ai renders it,
- * and the function hands back a ready data URL, the same shape as a
- * manually uploaded photo, so it drops straight into Dish.image_url and
- * stays with the dish. Slow at busy times: the server's network is shared
- * with other apps, and Pollinations' free tier allows each network about
- * one picture per 45 seconds. `square` (512×512) is for the round plate.
+ * A dish's photo: Cloudflare FLUX.2's picture or a reason, never the
+ * Pollinations fallback (`fallback: false` on the function), whose pictures
+ * looked nothing like the rest. 'quota' means Cloudflare's free daily
+ * allowance is used up until midnight UTC; the caller says so.
  */
-export async function generateDishImageWithAi(
-  name: string,
-  ingredients: string[],
-  { square = false }: { square?: boolean } = {},
-): Promise<string | null> {
-  if (!isSyncConfigured) return null
+export async function generateDishImageWithAi(name: string, ingredients: string[]): Promise<DishImageResult> {
+  if (!isSyncConfigured) return { error: 'failed' }
   const client = await getSupabase()
-  if (!client) return null
+  if (!client) return { error: 'failed' }
 
   try {
     const { data, error } = await client.functions.invoke('generate-dish-image', {
-      body: { name, ingredients, square },
+      body: { name, ingredients, fallback: false },
+    })
+    if (!error && typeof data?.image_data_url === 'string') return { image: await shrink(data.image_data_url, 900) }
+    return { error: data?.error === 'quota' ? 'quota' : 'failed' }
+  } catch {
+    return { error: 'failed' }
+  }
+}
+
+/**
+ * The roulette plate's picture made on the server, Pollinations fallback
+ * included: the plate would rather have some picture than none.
+ */
+async function platePictureFromServer(name: string, ingredients: string[]): Promise<string | null> {
+  const client = await getSupabase()
+  if (!client) return null
+  try {
+    const { data, error } = await client.functions.invoke('generate-dish-image', {
+      body: { name, ingredients, square: true },
     })
     if (error || typeof data?.image_data_url !== 'string') return null
-    return shrink(data.image_data_url, square ? 640 : 900)
+    return shrink(data.image_data_url, 640)
   } catch {
     return null
   }
+}
+
+/** What to tell the user when a dish's photo couldn't be made. */
+export function dishImageErrorText(error: 'quota' | 'failed'): string {
+  return error === 'quota'
+    ? 'המכסה היומית של מחולל התמונות נגמרה. היא מתחדשת בכל לילה ב־02:00, אפשר לנסות אז.'
+    : 'לא הצלחתי ליצור תמונה. אפשר לנסות שוב.'
 }
 
 /**
@@ -209,7 +228,7 @@ export async function quickMealPicture(
     // The server renders it instead, below.
   }
   if (signal?.aborted) return null
-  if (!prompt) return generateDishImageWithAi(name, ingredients, { square: true })
+  if (!prompt) return platePictureFromServer(name, ingredients)
 
   // It's shown inside the plate's well, so its own plate or bowl would
   // read as a plate inside a plate: the food fills the frame instead.
@@ -231,9 +250,9 @@ export async function quickMealPicture(
   if (phoneFree) {
     const got = await fromPhone()
     if (got || signal?.aborted) return got
-    return generateDishImageWithAi(name, ingredients, { square: true })
+    return platePictureFromServer(name, ingredients)
   }
-  return firstNonNull([fromPhone(), generateDishImageWithAi(name, ingredients, { square: true })])
+  return firstNonNull([fromPhone(), platePictureFromServer(name, ingredients)])
 }
 
 export interface CandidateDish {

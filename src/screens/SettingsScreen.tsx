@@ -8,7 +8,7 @@ import { EmptyState, Field, Notice, Switch } from '../components/ui'
 import { getSupabase, isSyncConfigured } from '../sync/supabase'
 import { runSync } from '../sync/sync'
 import { currentUserEmail, joinHousehold, registerHousehold, signOut } from '../sync/household'
-import { generateDishImageWithAi } from '../sync/ai'
+import { dishImageErrorText, generateDishImageWithAi } from '../sync/ai'
 import {
   disablePush,
   enablePush,
@@ -393,17 +393,20 @@ function DishImagesSection({
 
     let made = 0
     const failed: string[] = []
-    // One request at a time, no artificial pause between them — as soon as
-    // one dish's picture is done (success or failure), the next one starts
-    // immediately. No concurrency, so this still doesn't hammer Pollinations
-    // with parallel requests; it just doesn't add extra waiting on top of
-    // whatever each request itself already takes.
+    // One request at a time, no artificial pause between them: as soon as
+    // one dish's picture is done (success or failure), the next one starts.
+    // Stops at the first "quota": Cloudflare's daily allowance is used up,
+    // so every dish after it would fail the same way.
+    let quota = false
     for (const dish of targets) {
       if (cancelRef.current) break
-      const imageUrl = await generateDishImageWithAi(dish.name, dish.ingredients.map((ing) => ing.name))
-      if (imageUrl) {
-        await save('dishes', { ...dish, image_url: imageUrl })
+      const result = await generateDishImageWithAi(dish.name, dish.ingredients.map((ing) => ing.name))
+      if ('image' in result) {
+        await save('dishes', { ...dish, image_url: result.image })
         made++
+      } else if (result.error === 'quota') {
+        quota = true
+        break
       } else {
         failed.push(dish.name)
       }
@@ -412,7 +415,9 @@ function DishImagesSection({
 
     setRunning(false)
     setLastFailed(failed)
-    if (cancelRef.current) {
+    if (quota) {
+      onToast(`נוצרו ${made} תמונות. ${dishImageErrorText('quota')}`)
+    } else if (cancelRef.current) {
       onToast(`נעצר — נוצרו ${made} תמונות.`)
     } else if (failed.length === 0) {
       onToast(`הושלם — נוצרו ${made} תמונות מתוך ${targets.length}.`)
