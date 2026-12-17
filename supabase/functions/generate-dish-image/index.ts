@@ -29,7 +29,7 @@
 //
 // Deploy: supabase functions deploy generate-dish-image
 // Secrets: GROQ_API_KEY; optional GEMINI_API_KEY, GEMINI_IMAGE_MODEL,
-// CF_ACCOUNT_ID, CF_API_TOKEN, CF_IMAGE_MODEL.
+// CF_ACCOUNT_ID, CF_API_TOKEN, CF_IMAGE_MODEL, DEAPI_API_KEY, NVIDIA_API_KEY.
 
 import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts'
 
@@ -355,6 +355,78 @@ async function viaNvidia(prompt: string, square: boolean): Promise<string | null
   return null
 }
 
+/**
+ * deAPI (deapi.ai): another host of the same FLUX.2 klein 4B, tried after
+ * Cloudflare and before NVIDIA, because it answers in seconds where
+ * NVIDIA's shared free queue can take minutes. Its free (Basic) plan is
+ * 3 pictures a minute and 100 a day, from a $5 sign-up credit (about
+ * $0.002 a picture at these sizes); past that, NVIDIA is still there.
+ * Needs the DEAPI_API_KEY secret; skipped without it. The call is a job:
+ * it returns a request id, and the picture is ready at /jobs/{id} a few
+ * seconds later, as a URL that is fetched and returned as a data URL.
+ */
+async function viaDeapi(prompt: string, square: boolean): Promise<string | null> {
+  const key = Deno.env.get('DEAPI_API_KEY')
+  if (!key) return null
+  const headers = { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' }
+  // Sizes in steps of 128 (its models' resolution step); dish photos are
+  // shown cropped to fit, so 3:2 for 4:3 is fine.
+  const [width, height] = square ? [512, 512] : [768, 512]
+  try {
+    const start = await fetchWithTimeout('https://api.deapi.ai/api/v2/images/generations', 15_000, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: 'Flux_2_Klein_4B_BF16',
+        prompt: prompt.slice(0, 2000),
+        width,
+        height,
+        steps: 4,
+        seed: Math.floor(Math.random() * 2_147_483_647),
+      }),
+    })
+    if (!start.ok) {
+      errors.push(`deapi ${start.status}: ${(await start.text()).slice(0, 300)}`)
+      return null
+    }
+    const id = (await start.json())?.data?.request_id as string | undefined
+    if (!id) {
+      errors.push('deapi: no request id')
+      return null
+    }
+    const deadline = Date.now() + 60_000
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1_000))
+      const res = await fetchWithTimeout(`https://api.deapi.ai/api/v2/jobs/${id}`, 10_000, { headers })
+      if (!res.ok) {
+        // The status endpoint is rate limited separately (50 a minute); a
+        // refusal there is worth another look, not giving up.
+        if (res.status === 429) continue
+        errors.push(`deapi job ${res.status}: ${(await res.text()).slice(0, 200)}`)
+        return null
+      }
+      const job = (await res.json())?.data
+      if (job?.status === 'error') {
+        errors.push(`deapi job error: ${job.error_code ?? ''} ${job.error_reason ?? ''}`)
+        return null
+      }
+      if (job?.status === 'done' && typeof job.result_url === 'string') {
+        const img = await fetchWithTimeout(job.result_url, 20_000)
+        if (!img.ok) {
+          errors.push(`deapi image ${img.status}`)
+          return null
+        }
+        const type = img.headers.get('content-type')?.split(';')[0] || 'image/png'
+        return `data:${type};base64,${encodeBase64(new Uint8Array(await img.arrayBuffer()))}`
+      }
+    }
+    errors.push('deapi: no picture within 60 s')
+  } catch (err) {
+    errors.push(`deapi: ${String(err)}`)
+  }
+  return null
+}
+
 async function viaPollinations(prompt: string, name: string, square: boolean): Promise<string | null> {
   const [w, h] = square ? [512, 512] : [800, 600]
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&seed=${seedFor(name)}&nologo=true`
@@ -392,7 +464,12 @@ Deno.serve(async (req: Request) => {
     const flux = await viaCloudflare(prompt, square)
     timings.cloudflare = since(t)
     if (flux) return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
-    // Cloudflare's daily allowance used up (or down): the same model at NVIDIA.
+    // Cloudflare's daily allowance used up (or down): the same model at
+    // deAPI, then at NVIDIA.
+    t = performance.now()
+    const deapi = await viaDeapi(prompt, square)
+    timings.deapi = since(t)
+    if (deapi) return json({ image_data_url: deapi, provider: 'deapi flux.2-klein-4b', prompt })
     t = performance.now()
     const nvidia = await viaNvidia(prompt, square)
     timings.nvidia = since(t)
