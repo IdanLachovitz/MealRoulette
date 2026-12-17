@@ -154,12 +154,15 @@ async function englishPrompt(name: string, ingredients: string[], square: boolea
   const partsLine =
     parts.length > 1
       ? `זו ארוחה שמורכבת בדיוק מ־${parts.length} החלקים האלה: ${parts.join(' | ')}. כל אחד מהם חייב להופיע בתיאור, כמנה נפרדת, ` +
-        'ואסור להוסיף שום מאכל, תוספת, רוטב או קישוט שלא ברשימה.'
+        'ואסור להוסיף שום מאכל, תוספת, רוטב או קישוט שלא ברשימה. ' +
+        // NVIDIA's backup reads only the start of the description, so the
+        // first sentence names every part.
+        'התחל את התיאור במשפט קצר שמונה את כל החלקים באנגלית (למשל "Chicken schnitzel, white rice and a chopped vegetable salad."), ורק אחריו תאר כל חלק.'
       : 'תאר רק את המנה הזו, בלי להוסיף תוספות, רטבים או קישוטים שאינם חלק ממנה.'
   const request =
     `שם המנה: "${name}".${ingredientLine}\n${partsLine}\n` +
     'תרגם כל חלק במדויק לאוכל שהוא באמת (למשל פרגיות = boneless grilled chicken thighs, פתיתים = Israeli pearl couscous), ' +
-    'וכתוב באנגלית משפט אחד או שניים למחולל תמונות: איך כל חלק נראה (צבע, צורה, מרקם), כתמונת אוכל ריאליסטית. ' +
+    'וכתוב באנגלית משפט אחד או שניים למחולל תמונות, עד 45 מילים בסך הכל: איך כל חלק נראה (צבע, צורה, מרקם), כתמונת אוכל ריאליסטית. ' +
     'הכל מבושל עד הסוף, כמו בבית: עוף, הודו ובשר טחון אף פעם לא ורודים מבפנים, ואל תתאר חתך בבשר. ' +
     'תאר רק את האוכל עצמו: בלי צלחת, קערה, שולחן או רקע (את אלה מוסיפים בנפרד). ' +
     'זו תמונה אחת: כל החלקים מונחים יחד, זה לצד זה, כארוחה אחת מוגשת, לא קולאז\' ולא תמונות נפרדות. ' +
@@ -285,39 +288,45 @@ function shortPrompt(prompt: string, square: boolean): string {
     food = end > 80 ? food.slice(0, end + 1) : food.replace(/[\s,;:]+\S*$/, '') + '.'
   }
   const look = square
-    ? 'Real home-cooked food photo, overhead close-up, soft natural light, true colors.'
+    ? 'Real photo from directly above on a plain white background, no plate, bowl or table: every part of this meal heaped together in one pile in the centre.'
     : 'Real home-cooked food photo, white plate on a wooden table, soft window light, 45 degree angle.'
-  return `${food} ${look}`
+  // The roulette's plate cuts the food out of a white background, so for it
+  // the (short) background instruction comes first, where NVIDIA can't miss it.
+  return square ? `${look} ${food}` : `${food} ${look}`
 }
 
 async function viaNvidia(prompt: string, square: boolean): Promise<string | null> {
   const key = Deno.env.get('NVIDIA_API_KEY')
   if (!key) return null
-  try {
-    const res = await fetchWithTimeout(
-      'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b',
-      60_000,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: shortPrompt(prompt, square), width: 1024, height: 1024, steps: 4 }),
-      },
-    )
-    if (!res.ok) {
-      errors.push(`nvidia ${res.status}: ${(await res.text()).slice(0, 300)}`)
-      return null
-    }
-    const data = await res.json()
-    const art = data?.artifacts?.[0]
-    if (art?.finishReason !== 'SUCCESS' || typeof art?.base64 !== 'string') {
+  // Two tries: the free service sometimes takes over a minute, and its
+  // filter now and then blocks an ordinary dish; a second try usually works,
+  // and is still better than Pollinations' picture.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b',
+        45_000,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: shortPrompt(prompt, square), width: 1024, height: 1024, steps: 4 }),
+        },
+      )
+      if (!res.ok) {
+        errors.push(`nvidia ${res.status}: ${(await res.text()).slice(0, 300)}`)
+        if (res.status === 422 || res.status === 401 || res.status === 403) return null
+        continue
+      }
+      const art = (await res.json())?.artifacts?.[0]
+      if (art?.finishReason === 'SUCCESS' && typeof art?.base64 === 'string') {
+        return `data:image/jpeg;base64,${art.base64}`
+      }
       errors.push(`nvidia: ${art?.finishReason ?? 'no image'}`)
-      return null
+    } catch (err) {
+      errors.push(`nvidia: ${String(err)}`)
     }
-    return `data:image/jpeg;base64,${art.base64}`
-  } catch (err) {
-    errors.push(`nvidia: ${String(err)}`)
-    return null
   }
+  return null
 }
 
 async function viaPollinations(prompt: string, name: string, square: boolean): Promise<string | null> {
