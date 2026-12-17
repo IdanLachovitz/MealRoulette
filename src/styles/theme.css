@@ -504,6 +504,10 @@ body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* The scrollbar's room is kept even when the page is short enough not
+     to scroll (a few favorites, an empty list), so everything stays the
+     same width instead of widening and shifting when the bar goes away. */
+  scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   display: flex;
   flex-direction: column;
