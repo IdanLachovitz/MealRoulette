@@ -29,6 +29,30 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 function Shell() {
   const { household, ready, resolvedTheme } = useApp()
   const [tab, setTab] = useState<Tab>('week')
+  const mainRef = useRef<HTMLElement>(null)
+  // Which side the new screen comes in from: the side of the tab that was
+  // tapped, as it sits in the bar (right to left, the bar's order), so the
+  // move reads as going along the bar. Settings rises from below.
+  // Worked out while rendering, so the new panel's first frame already has
+  // it (a state set after the render could arrive a frame late).
+  const prevTabRef = useRef<Tab>(tab)
+  const panelFromRef = useRef<React.CSSProperties | undefined>(undefined)
+  if (prevTabRef.current !== tab) {
+    const prev = prevTabRef.current
+    prevTabRef.current = tab
+    const order = (t: Tab) => TABS.findIndex((x) => x.id === t)
+    panelFromRef.current =
+      tab === 'settings' || prev === 'settings'
+        ? ({ '--panel-dx': '0px', '--panel-dy': '14px' } as React.CSSProperties)
+        : // Later in the bar is further left (RTL): it comes in from the left.
+          ({ '--panel-dx': order(tab) > order(prev) ? '-28px' : '28px', '--panel-dy': '0px' } as React.CSSProperties)
+  }
+  const panelFrom = panelFromRef.current
+  // Every screen opens at its top: they all share one scroller, so the new
+  // one used to open as far down as the last one was scrolled.
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0
+  }, [tab])
   // Settings has no bottom bar (see .nav-dock--away), so its header button
   // becomes a back arrow to wherever settings was opened from.
   const [beforeSettings, setBeforeSettings] = useState<Tab>('week')
@@ -216,7 +240,9 @@ function Shell() {
           <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>
             {/* The app's own logo, the same as its home-screen icon. */}
             <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
-            <span className="topbar__title-text">{title}</span>
+            {/* Keyed by the title, so a new one fades in rather than
+                swapping in place. */}
+            <span key={title} className="topbar__title-text">{title}</span>
           </h1>
           <p className="topbar__sub">
             <span ref={setSubtitleSlot} className="topbar__sub-slot" />
@@ -248,11 +274,11 @@ function Shell() {
         </button>
       </header>
 
-      <main className={`app__main${tab === 'settings' ? ' app__main--no-nav' : ''}`}>
+      <main ref={mainRef} className={`app__main${tab === 'settings' ? ' app__main--no-nav' : ''}`}>
         {/* Keyed by tab so React remounts (not patches) the panel on every
             switch — that's what makes the fade/rise-in animation below
             replay every time, instead of only on first load. */}
-        <div key={tab} className="tab-panel">
+        <div key={tab} className="tab-panel" style={panelFrom}>
           {tab === 'week' && (
             <WeekScreen
               householdId={household.id}

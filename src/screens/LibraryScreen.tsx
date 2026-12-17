@@ -30,11 +30,12 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   const [editingComponent, setEditingComponent] = useState<Component | null>(null)
   const [search, setSearch] = useState('')
 
-  const dishes = useLiveQuery(
+  // undefined until read, so "אין כאן עדיין כלום" never flashes on the way in.
+  const dishesQuery = useLiveQuery(
     async () => alive(await db.dishes.where('household_id').equals(householdId).toArray()),
     [householdId],
-    [] as Dish[],
   )
+  const dishes = useMemo(() => dishesQuery ?? [], [dishesQuery])
   const components = useLiveQuery(
     async () => alive(await db.components.where('household_id').equals(householdId).toArray()),
     [householdId],
@@ -133,7 +134,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       />
 
 
-      {visible.length === 0 ? (
+      {dishesQuery === undefined ? null : visible.length === 0 ? (
         <EmptyState
           icon="📋"
           title={query ? 'אין התאמות לחיפוש' : 'אין כאן עדיין כלום'}

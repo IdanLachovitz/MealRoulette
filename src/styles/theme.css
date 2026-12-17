@@ -530,7 +530,12 @@ body {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  animation: tab-panel-in 0.32s var(--ease-out);
+  /* Slides in from the side of the tab that was tapped (App.tsx sets
+     --panel-dx / --panel-dy) and fades up. The short delay, hidden by
+     `backwards`, lets the screen read its data first: without it a
+     "טוען…" or an empty state showed for a frame before the content and
+     the page jumped. */
+  animation: tab-panel-in 0.36s var(--ease-em, cubic-bezier(0.2, 0, 0, 1)) 60ms backwards;
 }
 
 .tab-panel > * {
@@ -540,7 +545,7 @@ body {
 @keyframes tab-panel-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translate(var(--panel-dx, 0px), var(--panel-dy, 10px));
   }
 }
 
@@ -567,6 +572,9 @@ body {
   font-size: clamp(36px, 11vw, 44px);
   line-height: 1;
   letter-spacing: -0.5px;
+  /* One height for every title, long ones in smaller type too, so the
+     page under the header doesn't move when the screen changes. */
+  height: clamp(40px, 12vw, 48px);
 }
 
 .topbar__logo {
@@ -579,6 +587,23 @@ body {
 
 .topbar__title-text {
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: title-in 0.3s var(--ease-em, ease) backwards;
+}
+
+@keyframes title-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar__title-text {
+    animation: none;
+  }
 }
 
 .topbar__title--long .topbar__logo {

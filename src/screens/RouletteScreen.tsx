@@ -134,11 +134,14 @@ export function RouletteScreen({
   const hasFilter = isFiltered(timeFilter)
   const today = useMemo(() => toISODate(new Date()), [])
 
-  const dishes = useLiveQuery(
+  // No default: undefined until the library has been read, so the screen
+  // doesn't show "צריך לפחות 2 מנות" for a frame on its way in (see the
+  // `loaded` check before the return).
+  const dishesQuery = useLiveQuery(
     () => db.dishes.where('household_id').equals(householdId).toArray(),
     [householdId],
-    [] as Dish[],
   )
+  const dishes = useMemo(() => dishesQuery ?? [], [dishesQuery])
   const components = useLiveQuery(
     () => db.components.where('household_id').equals(householdId).toArray(),
     [householdId],
@@ -469,6 +472,10 @@ export function RouletteScreen({
     if (targetDate) void assignToTarget()
     else setAssigning(true)
   }
+
+  // Still reading the library: an empty screen (it fades in once there's
+  // something to show) rather than the "too few dishes" message.
+  if (dishesQuery === undefined) return <div className="roulette" />
 
   return (
     <div className="roulette">
