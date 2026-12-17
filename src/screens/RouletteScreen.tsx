@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta, setMeta } from '../db/db'
 import { alive, save } from '../db/repo'
@@ -776,6 +776,46 @@ function DishMode({
  * own lock and its own spin (FR-3.4 / FR-3.5). The three are drawn together
  * (engine/comboPairing.ts) so the parts actually go together.
  */
+/** The smallest the plate gets to make room, in px of width. */
+const PLATE_MIN = 150
+
+/**
+ * Shrinks the combo screen's plate until the whole screen fits above the
+ * bottom bar without scrolling: the plate, the meal's name and parts, the
+ * buttons and the save links. A fixed CSS size can't do it, since how much
+ * sits under the plate changes (nothing before the first roll, two rows of
+ * chips and the links after, a hint when a part is cooling down). The plate
+ * gives up exactly the height the page runs over by, down to PLATE_MIN.
+ *
+ * Each pass first drops the last size and reads the CSS one, so the plate
+ * also grows back when there's room again (a hint gone, a taller window).
+ * That's all in one layout, so nothing flickers, and a pass that ends on
+ * the same size doesn't wake the observer again.
+ */
+function usePlateFit(comboRef: React.RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const combo = comboRef.current
+    const main = combo?.closest<HTMLElement>('.app__main')
+    if (!combo || !main) return
+    const fit = () => {
+      const plate = combo.querySelector<HTMLElement>('.plate3d, .plate')
+      if (!plate) return
+      combo.style.removeProperty('--plate-fit')
+      const overflow = main.scrollHeight - main.clientHeight
+      if (overflow <= 1) return
+      const box = plate.getBoundingClientRect()
+      if (!box.width) return
+      const width = Math.max(PLATE_MIN, box.width - overflow * (box.width / box.height))
+      combo.style.setProperty('--plate-fit', `${Math.floor(width)}px`)
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(main)
+    observer.observe(combo)
+    return () => observer.disconnect()
+  }, [comboRef])
+}
+
 function ComboMode({
   slots,
   activeRings,
@@ -834,11 +874,14 @@ function ComboMode({
   onClearFilter: () => void
   onGoToLibrary?: () => void
 }) {
+  const comboRef = useRef<HTMLDivElement>(null)
+  usePlateFit(comboRef)
   const { resolvedTheme } = useApp()
   // Goes up with every spin, the whole meal or a single part, and keys the
   // plate so its spin starts over.
   const [plateSpin, setPlateSpin] = useState(0)
   const [photoOpen, setPhotoOpen] = useState(false)
+  const [excludeOpen, setExcludeOpen] = useState(false)
 
   const missing = activeRings.filter((t) => pools[t].length === 0)
   if (missing.length > 0) {
@@ -915,7 +958,7 @@ function ComboMode({
   )
 
   return (
-    <div className="combo">
+    <div className="combo" ref={comboRef}>
       <p className="combo__hint">
         {spinning
           ? 'מגריל ארוחה…'
@@ -1000,13 +1043,13 @@ function ComboMode({
                   <button
                     key={type}
                     type="button"
-                    className="chip"
+                    className="chip chip--sm"
                     disabled={spinning}
                     aria-label={`להחליף רק את ה${COMPONENT_LABEL[type]}: ${name}`}
                     onClick={() => spinOne(type)}
                   >
                     {name}
-                    <Icon name="refresh" size={16} />
+                    <Icon name="refresh" size={14} />
                   </button>
                 )
               })}
@@ -1037,25 +1080,40 @@ function ComboMode({
         </button>
       </div>
 
+      {/* Saving and "לא להציע שוב" side by side on one row. The items to
+          stop suggesting are in a small sheet: as a line each they took
+          three rows, which pushed the screen past the bottom bar. */}
       {comboReady && (
         <div className="combo__more">
-          <div className="reel-result__links">
-            <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
-          </div>
+          <SaveToLibraryButton saved={saved} saving={saving} onSave={onSave} block={false} />
+          <button type="button" className="btn btn--ghost" disabled={spinning} onClick={() => setExcludeOpen(true)}>
+            לא להציע שוב…
+          </button>
+        </div>
+      )}
+      {excludeOpen && (
+        <Sheet title="לא להציע שוב" onClose={() => setExcludeOpen(false)}>
           {/* FR-2.4 — named by the item itself, so it's clear what stops
               being suggested ("לא להציע חלבון" read like all proteins). */}
-          <div className="reel-result__links">
-            {activeRings.map((type) => {
-              const name = slots[type].winner?.name
-              if (!name) return null
-              return (
-                <button key={type} type="button" className="link-btn" onClick={() => onExcludeRing(type)}>
-                  לא להציע שוב {name}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+          {activeRings.map((type) => {
+            const name = slots[type].winner?.name
+            if (!name) return null
+            return (
+              <button
+                key={type}
+                type="button"
+                className="list-row"
+                onClick={() => {
+                  setExcludeOpen(false)
+                  onExcludeRing(type)
+                }}
+              >
+                <span className="list-row__name">{name}</span>
+                <span className="field__hint">{COMPONENT_LABEL[type]}</span>
+              </button>
+            )
+          })}
+        </Sheet>
       )}
     </div>
   )
