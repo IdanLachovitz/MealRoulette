@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, remove, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, FavoriteToggle, Field, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
+import { EmptyState, Field, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
@@ -162,7 +162,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
                 ).map((i) => i.name)
               : []
             return (
-              <li key={item.id}>
+              <li key={item.id} className="dish-list__item">
                 <button
                   type="button"
                   className={`dish-row glass${dish ? '' : ' dish-row--plain'}${item.is_active && !item.is_excluded ? '' : ' dish-row--off'}`}
@@ -179,7 +179,6 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
                     {dish && dish.tags.length > 0 && <span className="dish-row__tag">{dish.tags.join(', ')}</span>}
                     <span className="dish-row__name">
                       {item.name}
-                      {dish?.is_favorite && <Icon name="heart" size={16} filled className="dish-row__fav" aria-label="מועדפת" />}
                       {item.is_excluded && <Icon name="ban" size={16} aria-label="מודר" />}
                       {!item.is_active && !item.is_excluded && <Icon name="moon" size={16} aria-label="כבוי" />}
                     </span>
@@ -198,6 +197,19 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
                     {mains.length > 0 && <span className="dish-row__mains">{mains.join(', ')}</span>}
                   </span>
                 </button>
+                {/* Favorite, right on the row: a separate button laid over
+                    its left edge (a button can't sit inside the row's own). */}
+                {dish && (
+                  <button
+                    type="button"
+                    className="dish-row__fav-btn"
+                    aria-pressed={!!dish.is_favorite}
+                    aria-label={dish.is_favorite ? `הסרה מהמועדפות: ${dish.name}` : `סימון כמועדפת: ${dish.name}`}
+                    onClick={() => void save('dishes', { ...dish, is_favorite: !dish.is_favorite })}
+                  >
+                    <Icon name="heart" size={18} filled={!!dish.is_favorite} />
+                  </button>
+                )}
               </li>
             )
           })}
@@ -406,62 +418,8 @@ function DishSheet({
         />
       </Field>
 
-      <FavoriteToggle
-        on={!!draft.is_favorite}
-        onChange={(is_favorite) => patch({ is_favorite })}
-      />
-
-      <div className="row" style={{ gap: 10 }}>
-        <Field label="זמן הכנה (דק׳)">
-          <NumberInput
-            value={draft.prep_time_minutes}
-            min={0}
-            onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
-          />
-        </Field>
-        <Field label="לכמה סועדים כתובה">
-          <NumberInput
-            value={draft.base_servings}
-            min={1}
-            onCommit={(base_servings) => patch({ base_servings })}
-          />
-        </Field>
-      </div>
-
-      <Field
-        label="מספיק לכמה ימים"
-        hint="התקרה שהתכנון מסתמך עליה כשהוא מציע בישול מרוכז."
-      >
-        <div className="chips">
-          {[1, 2, 3, 4].map((n) => (
-            <button
-              key={n}
-              className="chip"
-              aria-pressed={draft.max_cover_days === n}
-              onClick={() => patch({ max_cover_days: n })}
-            >
-              {n === 1 ? 'יום אחד' : `${n} ימים`}
-            </button>
-          ))}
-        </div>
-      </Field>
-
-      <Field
-        label="כמות קבועה (אופציונלי)"
-        hint='למנה ש"תמיד בתבנית גדולה" — דורס את חישוב הסועדים ברשימת הקניות.'
-      >
-        <input
-          className="field__input"
-          type="number"
-          inputMode="numeric"
-          placeholder="לפי מספר הסועדים"
-          value={draft.fixed_servings ?? ''}
-          onChange={(e) =>
-            patch({ fixed_servings: e.target.value ? Number(e.target.value) : null })
-          }
-        />
-      </Field>
-
+      {/* The picture and its buttons right under the name, where it's seen
+          first. */}
       <div style={{ marginBottom: 10 }}>
         <DishPicture className="dish-shot" name={draft.name} imageUrl={dishPhotoUrl(draft, settings)} />
       </div>
@@ -512,6 +470,57 @@ function DishSheet({
           accept="image/*"
           style={{ display: 'none' }}
           onChange={(e) => void onPickPhoto(e)}
+        />
+      </Field>
+
+      <div className="row" style={{ gap: 10 }}>
+        <Field label="זמן הכנה (דק׳)">
+          <NumberInput
+            value={draft.prep_time_minutes}
+            min={0}
+            onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
+          />
+        </Field>
+        <Field label="לכמה סועדים כתובה">
+          <NumberInput
+            value={draft.base_servings}
+            min={1}
+            onCommit={(base_servings) => patch({ base_servings })}
+          />
+        </Field>
+      </div>
+
+      <Field
+        label="מספיק לכמה ימים"
+        hint="התקרה שהתכנון מסתמך עליה כשהוא מציע בישול מרוכז."
+      >
+        <div className="chips">
+          {[1, 2, 3, 4].map((n) => (
+            <button
+              key={n}
+              className="chip"
+              aria-pressed={draft.max_cover_days === n}
+              onClick={() => patch({ max_cover_days: n })}
+            >
+              {n === 1 ? 'יום אחד' : `${n} ימים`}
+            </button>
+          ))}
+        </div>
+      </Field>
+
+      <Field
+        label="כמות קבועה (אופציונלי)"
+        hint='למנה ש"תמיד בתבנית גדולה" — דורס את חישוב הסועדים ברשימת הקניות.'
+      >
+        <input
+          className="field__input"
+          type="number"
+          inputMode="numeric"
+          placeholder="לפי מספר הסועדים"
+          value={draft.fixed_servings ?? ''}
+          onChange={(e) =>
+            patch({ fixed_servings: e.target.value ? Number(e.target.value) : null })
+          }
         />
       </Field>
 

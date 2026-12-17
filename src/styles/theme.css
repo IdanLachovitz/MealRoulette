@@ -1004,7 +1004,7 @@ body {
 
 .ing__fields {
   display: grid;
-  grid-template-columns: 0.8fr 1fr 1.3fr;
+  grid-template-columns: 0.9fr 1fr 1.25fr;
   gap: 6px;
 }
 
@@ -1018,6 +1018,13 @@ body {
 .ing__field .field__select {
   width: 100%;
   min-width: 0;
+}
+
+/* The amount box is narrow: little side padding, so "500" or "1.5" shows
+   whole instead of being cut to "00". */
+.ing__field .field__input {
+  padding-inline: 6px;
+  text-align: center;
 }
 
 .chip:disabled {
@@ -2240,8 +2247,57 @@ body {
   margin-inline-start: 6px;
 }
 
-.dish-row__fav {
+/* The favorite heart on a dish's row (LibraryScreen): a small round button
+   over the row's left edge, with room kept for it in the row. */
+.dish-list__item {
+  position: relative;
+}
+
+.dish-list__item:has(.dish-row__fav-btn) .dish-row {
+  padding-inline-end: 56px;
+}
+
+.dish-row__fav-btn {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 12px;
+  width: 38px;
+  height: 38px;
+  margin-top: -19px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  color: var(--mut);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s var(--ease-em), color 0.16s ease;
+}
+
+.dish-row__fav-btn[aria-pressed='true'] {
   color: var(--danger);
+}
+
+.dish-row__fav-btn:active {
+  transform: scale(0.9);
+}
+
+/* An ingredient's remove button: just the ✕, no circle round it. */
+.ing__remove {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ing__remove:active {
+  color: var(--txt);
 }
 
 @media (prefers-reduced-motion: reduce) {

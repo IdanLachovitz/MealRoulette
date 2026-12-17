@@ -2,9 +2,7 @@ import { useState } from 'react'
 import { AISLES, UNITS } from '../types'
 import type { Aisle, Ingredient, Unit } from '../types'
 import { Icon } from '../components/Icon'
-
-/** A dish is built around one or two things — more than that and nothing is "main". */
-const MAX_MAINS = 2
+import { withAutoMain } from '../engine/mains'
 
 /** "500 גרם עוף", "2 בצל", "מלח" — how an ingredient reads in a recipe. */
 function describe(ing: Ingredient) {
@@ -20,8 +18,7 @@ function describe(ing: Ingredient) {
  * two long checkbox sentences, so it wasn't clear which box was the amount
  * and which the aisle, or what "main" and "fixed" meant. Now every ingredient
  * is its own small card: the name with a remove button, then amount, unit and
- * aisle each under its own label, then the two options as toggle chips, with
- * one short line at the top explaining them. Closed, the card lists the
+ * aisle each under its own label. Closed, the card lists the
  * ingredients the way a recipe does, so they can be read without opening it.
  */
 export function IngredientsEditor({
@@ -32,10 +29,14 @@ export function IngredientsEditor({
   onChange: (next: Ingredient[]) => void
 }) {
   const [open, setOpen] = useState(ingredients.length > 0)
-  const mainCount = ingredients.filter((ing) => ing.is_main).length
+
+  // The "main" and "fixed amount" toggles aren't shown any more; the main
+  // ingredient is still kept, picked automatically (engine/mains.ts), and a
+  // removed main hands the mark on.
+  const commit = (next: Ingredient[]) => onChange(withAutoMain(next))
 
   const update = (index: number, patch: Partial<Ingredient>) => {
-    onChange(ingredients.map((ing, i) => (i === index ? { ...ing, ...patch } : ing)))
+    commit(ingredients.map((ing, i) => (i === index ? { ...ing, ...patch } : ing)))
   }
 
   const add = () => {
@@ -74,7 +75,7 @@ export function IngredientsEditor({
           <p className="field__hint" style={{ marginTop: 0 }}>
             {ingredients.length === 0
               ? 'בלי מצרכים המנה עדיין נכנסת לתכנון — היא פשוט לא תוסיף כלום לרשימת הקניות.'
-              : `"עיקרי" הוא מה שהמנה בנויה סביבו (עד ${MAX_MAINS}). "כמות קבועה" לא גדלה כשמבשלים ליותר סועדים, כמו מלח ושמן.`}
+              : 'כמות, יחידה ומחלקה בסופר הם רשות: הם עוזרים לרשימת הקניות.'}
           </p>
 
           {ingredients.map((ing, i) => (
@@ -90,9 +91,9 @@ export function IngredientsEditor({
                 />
                 <button
                   type="button"
-                  className="btn btn--ghost btn--icon btn--sm"
+                  className="ing__remove"
                   aria-label={`הסרת ${ing.name || 'המצרך'}`}
-                  onClick={() => onChange(ingredients.filter((_, x) => x !== i))}
+                  onClick={() => commit(ingredients.filter((_, x) => x !== i))}
                 >
                   <Icon name="close" size={18} />
                 </button>
@@ -143,25 +144,6 @@ export function IngredientsEditor({
                 </label>
               </div>
 
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="chip chip--sm"
-                  aria-pressed={!!ing.is_main}
-                  disabled={!ing.is_main && mainCount >= MAX_MAINS}
-                  onClick={() => update(i, { is_main: !ing.is_main })}
-                >
-                  מצרך עיקרי
-                </button>
-                <button
-                  type="button"
-                  className="chip chip--sm"
-                  aria-pressed={!ing.is_scalable}
-                  onClick={() => update(i, { is_scalable: !ing.is_scalable })}
-                >
-                  כמות קבועה
-                </button>
-              </div>
             </div>
           ))}
 
