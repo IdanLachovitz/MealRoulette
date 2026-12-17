@@ -164,28 +164,40 @@ async function englishPrompt(name: string, ingredients: string[], square: boolea
     'תאר רק את האוכל עצמו: בלי צלחת, קערה, שולחן או רקע (את אלה מוסיפים בנפרד). ' +
     'זו תמונה אחת: כל החלקים מונחים יחד, זה לצד זה, כארוחה אחת מוגשת, לא קולאז\' ולא תמונות נפרדות. ' +
     'ענה אך ורק ב-JSON תקין: {"prompt": "..."}'
-  try {
-    const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', 10_000, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${groqApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'openai/gpt-oss-20b',
-        messages: [{ role: 'user', content: request }],
-        reasoning_effort: 'low',
-        temperature: 0.2,
-        max_tokens: 400,
-      }),
-    })
-    if (!res.ok) return fallback
-    const content = (await res.json()).choices?.[0]?.message?.content as string | undefined
-    const match = content?.match(/\{[\s\S]*\}/)
-    // A name with a quote in it (תפו"א) can make the reply slightly
-    // malformed JSON; that must not throw.
-    const prompt = match ? (JSON.parse(match[0]).prompt as string | undefined) : undefined
-    return prompt?.trim() ? `${prompt.trim()} No text. ${framing(square)}` : fallback
-  } catch {
-    return fallback
+  // Without the English description the picture model only gets a Hebrew
+  // name it can't read, so it draws a random dish. Each Groq model has its
+  // own daily request limit (about 100 a day each on the free plan, used
+  // up by a batch of photos), so on a refusal or a bad reply the next model
+  // writes it instead.
+  for (const model of ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3-32b']) {
+    try {
+      const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', 15_000, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${groqApiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: request }],
+          ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}),
+          temperature: 0.2,
+          max_tokens: 800,
+        }),
+      })
+      if (!res.ok) {
+        errors.push(`groq ${model} ${res.status}: ${(await res.text()).slice(0, 200)}`)
+        continue
+      }
+      const content = (await res.json()).choices?.[0]?.message?.content as string | undefined
+      const match = content?.match(/\{[\s\S]*\}/)
+      // A name with a quote in it (תפו"א) can make the reply slightly
+      // malformed JSON; that must not throw.
+      const prompt = match ? (JSON.parse(match[0]).prompt as string | undefined) : undefined
+      if (prompt?.trim()) return `${prompt.trim()} No text. ${framing(square)}`
+      errors.push(`groq ${model}: no prompt in ${String(content).slice(0, 200)}`)
+    } catch (err) {
+      errors.push(`groq ${model}: ${String(err)}`)
+    }
   }
+  return fallback
 }
 
 /** Same name, same picture, where the service takes a seed (Pollinations caps it at 2^31-1). */
@@ -257,7 +269,28 @@ async function viaCloudflare(prompt: string, square: boolean): Promise<string | 
  * Its preview API makes only 1024x1024 and takes no seed: the app shows
  * dish photos cropped to fit (object-fit: cover), so square is fine.
  */
-async function viaNvidia(prompt: string): Promise<string | null> {
+/**
+ * NVIDIA's copy reads only about the first 80 words of a prompt (tested:
+ * with our full prompt it drew the right food but not the table and window
+ * light, and with the style first it drew the table and a random dish). So
+ * it gets a short prompt: the dish in a sentence or two, then a compact
+ * version of the same style, which makes it look like Cloudflare's.
+ */
+function shortPrompt(prompt: string, square: boolean): string {
+  const style = framing(square)
+  const desc = prompt.endsWith(style) ? prompt.slice(0, -style.length).replace(/No text\.\s*$/, '').trim() : prompt
+  let food = desc.slice(0, 340)
+  if (food.length < desc.length) {
+    const end = food.lastIndexOf('. ')
+    food = end > 80 ? food.slice(0, end + 1) : food.replace(/[\s,;:]+\S*$/, '') + '.'
+  }
+  const look = square
+    ? 'Real home-cooked food photo, overhead close-up, soft natural light, true colors.'
+    : 'Real home-cooked food photo, white plate on a wooden table, soft window light, 45 degree angle.'
+  return `${food} ${look}`
+}
+
+async function viaNvidia(prompt: string, square: boolean): Promise<string | null> {
   const key = Deno.env.get('NVIDIA_API_KEY')
   if (!key) return null
   try {
@@ -267,7 +300,7 @@ async function viaNvidia(prompt: string): Promise<string | null> {
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, mode: 'Image Generation', width: 1024, height: 1024, steps: 4 }),
+        body: JSON.stringify({ prompt: shortPrompt(prompt, square), width: 1024, height: 1024, steps: 4 }),
       },
     )
     if (!res.ok) {
@@ -324,7 +357,7 @@ Deno.serve(async (req: Request) => {
     const flux = await viaCloudflare(prompt, square)
     if (flux) return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
     // Cloudflare's daily allowance used up (or down): the same model at NVIDIA.
-    const nvidia = await viaNvidia(prompt)
+    const nvidia = await viaNvidia(prompt, square)
     if (nvidia) return json({ image_data_url: nvidia, provider: 'nvidia flux.2-klein-4b', prompt })
     // The roulette renders Pollinations from the phone instead (faster).
     if (prompt_only) return json({ prompt })
