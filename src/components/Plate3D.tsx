@@ -141,7 +141,23 @@ function cutOutFood(img: HTMLImageElement) {
   // coloured background the cut goes by colour, not brightness, so shadows
   // (darker blue) go with it and white food stays. Pictures made before
   // that, on white, are still cut by brightness.
-  const keyed = Math.max(br, bg, bb) - Math.min(br, bg, bb) > 60
+  // Whether there is a background at all: the picture services now and
+  // then ignore the brief and send a close-up, food to the very edges. The
+  // ring's "background colour" is then just an average of food, and cutting
+  // by it left scattered crumbs on the plate. A plain background barely
+  // varies round the ring; such a picture is laid on the plate whole,
+  // cropped to a round portion, instead.
+  let spread = 0
+  for (let i = 0; i < size; i += 4) {
+    for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) {
+      const k = (y * size + x) * 4
+      spread += Math.sqrt((px[k] - br) ** 2 + (px[k + 1] - bg) ** 2 + (px[k + 2] - bb) ** 2) / 441
+    }
+  }
+  // Measured: plain backgrounds 0.01-0.09 (light falling unevenly on the
+  // blue), close-ups 0.19 and up.
+  const plain = spread / n < 0.14
+  const keyed = plain && Math.max(br, bg, bb) - Math.min(br, bg, bb) > 60
   // The background's own channel (blue), and how far it stands above the
   // other two there. A point is background as far as its blue stands above
   // its red and green by as much: that holds in the background's shadows
@@ -162,7 +178,9 @@ function cutOutFood(img: HTMLImageElement) {
       const i = y * size + x
       const k = i * 4
       let distance: number
-      if (keyed) {
+      if (!plain) {
+        distance = 1
+      } else if (keyed) {
         const others = Math.max(px[k + ((keyChannel + 1) % 3)], px[k + ((keyChannel + 2) % 3)])
         // 0 on the background, below 0 on food (no food is that blue).
         distance = 1 - (px[k + keyChannel] - others) / bgExcess
@@ -177,7 +195,11 @@ function cutOutFood(img: HTMLImageElement) {
       }
       const dx = x / (size - 1) - 0.5
       const dy = y / (size - 1) - 0.5
-      const edge = 1 - smooth(0.4, 0.5, Math.sqrt(dx * dx + dy * dy))
+      // A whole picture (no background) is cut to a round portion a little
+      // inside the frame, with a soft edge.
+      const edge = plain
+        ? 1 - smooth(0.4, 0.5, Math.sqrt(dx * dx + dy * dy))
+        : 1 - smooth(0.36, 0.42, Math.sqrt(dx * dx + dy * dy))
       alpha[i] = (keyed ? smooth(0.45, 0.8, distance) : smooth(0.07, 0.17, distance)) * edge
       lum[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255
     }
