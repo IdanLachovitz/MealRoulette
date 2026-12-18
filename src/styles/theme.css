@@ -2178,6 +2178,21 @@ body {
   margin-bottom: 10px;
 }
 
+/* The search box and the time button (TimeFilterButton) on one row; the
+   bar keeps the margin, so the button is exactly as tall as the search. */
+.library-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.library-bar .search {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
 .dish-list {
   list-style: none;
   margin: 14px 0 0;

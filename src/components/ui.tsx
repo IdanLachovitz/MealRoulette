@@ -493,7 +493,6 @@ export function Field({
   )
 }
 
-/** Prep-time filter chips — FR-6.1. */
 /** FR-6.1 — הכל / עד 20 / עד 40 / מעל 40. */
 export const TIME_FILTERS: { label: string; filter: TimeFilter }[] = [
   { label: 'הכל', filter: { max: null, min: null } },
@@ -502,40 +501,12 @@ export const TIME_FILTERS: { label: string; filter: TimeFilter }[] = [
   { label: "מעל 40 דק'", filter: { max: null, min: 40 } },
 ]
 
-export function TimeFilterChips({
-  value,
-  onChange,
-}: {
-  value: TimeFilter
-  onChange: (v: TimeFilter) => void
-}) {
-  return (
-    // A fixed set of four options that must always read as one row — see
-    // .chips--fit — rather than the default scrolling `.chips`, which let
-    // the last chip run past the edge on a narrow phone.
-    <div className="chips chips--fit" role="group" aria-label="סינון לפי זמן הכנה">
-      {TIME_FILTERS.map((f) => (
-        <button
-          key={f.label}
-          type="button"
-          className="chip"
-          aria-pressed={value.max === f.filter.max && value.min === f.filter.min}
-          onClick={() => onChange(f.filter)}
-        >
-          {f.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /**
- * The prep-time filter as one button (the roulette screen): shows the
- * current choice and drops a small menu of the four down from itself. The
- * row of four chips took a whole line on a screen that has to fit without
- * scrolling, for a setting that's changed now and then. A menu by the
- * button rather than a sheet from the bottom, so the choice opens where
- * the finger already is.
+ * The prep-time filter as one button (the roulette and the library): shows
+ * the current choice and drops a small menu of the four down from itself.
+ * The row of four chips it replaced took a whole line, for a setting that's
+ * changed now and then. A menu by the button rather than a sheet from the
+ * bottom, so the choice opens where the finger already is.
  */
 export function TimeFilterButton({
   value,

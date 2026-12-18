@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, remove, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, Field, Notice, Sheet, Switch, TimeFilterChips } from '../components/ui'
+import { EmptyState, Field, Notice, Sheet, Switch, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
@@ -116,16 +116,27 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
         {excludedCount > 0 && `, ${excludedCount} מודרים`}
       </HeaderSubtitle>
 
-      <label className="search glass">
-        <Icon name="search" size={22} />
-        <input
-          type="search"
-          value={search}
-          aria-label="חיפוש במאגר"
-          placeholder="חיפוש מנה או מצרך"
-          onChange={(e) => setSearch(e.target.value)}
+      {/* The search and the prep-time filter share a row, the filter as the
+          same one button that opens its four choices as on the roulette
+          (TimeFilterButton), instead of a whole row of four chips. */}
+      <div className="library-bar">
+        <label className="search glass">
+          <Icon name="search" size={22} />
+          <input
+            type="search"
+            value={search}
+            aria-label="חיפוש במאגר"
+            placeholder="חיפוש מנה או מצרך"
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <TimeFilterButton
+          value={filter}
+          onChange={(v) =>
+            void updateSettings({ max_prep_time_filter: v.max, min_prep_time_filter: v.min })
+          }
         />
-      </label>
+      </div>
 
       {/* Just four fixed tabs that must always read as one row — see
           .chips--fit — rather than the default scrolling `.chips`, which
@@ -144,13 +155,6 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
           </button>
         ))}
       </div>
-
-      <TimeFilterChips
-        value={filter}
-        onChange={(v) =>
-          void updateSettings({ max_prep_time_filter: v.max, min_prep_time_filter: v.min })
-        }
-      />
 
 
       {dishesQuery === undefined ? null : visible.length === 0 ? (
