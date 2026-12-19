@@ -5,8 +5,9 @@
  * rather than throwing, so callers can always fall back to a local
  * alternative without their own try/catch.
  */
-import { isSyncConfigured, getSupabase } from './supabase'
+import { isSyncConfigured, getSupabase, supabaseUrl } from './supabase'
 import { fileToCompressedDataUrl } from '../engine/image'
+import { COMBO_PHOTO_BUCKET, comboShareKey } from '../engine/comboKey'
 import type { Dish, DishRecipe, PhotoCredit } from '../types'
 
 export interface AiDish {
@@ -108,22 +109,45 @@ async function shrink(dataUrl: string, maxDim: number): Promise<string> {
 }
 
 /**
- * The roulette's meal picture: Cloudflare FLUX.2 (about 5 s), or once its
- * free daily allowance is used up, NVIDIA's copy of the same model (slower
- * at busy times, up to a minute or two). Never Pollinations: its pictures
- * looked nothing like the rest. Asked for on a plain blue background, which
- * the 3D plate cuts away (see Plate3D).
+ * The shared picture of a combo, if any household has made it already: a
+ * public file in the combo-photos bucket, named by comboShareKey. Nothing
+ * there (or offline) resolves to null.
+ */
+async function sharedMealPicture(name: string): Promise<string | null> {
+  if (!supabaseUrl) return null
+  try {
+    const key = await comboShareKey(name)
+    const res = await fetch(`${supabaseUrl}/storage/v1/object/public/${COMBO_PHOTO_BUCKET}/${key}`)
+    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null
+    return await fileToCompressedDataUrl(await res.blob(), 640)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The roulette's meal picture. One picture per combo is shared by every
+ * household: the stored one if someone has rolled this plate before (well
+ * under a second, and none of the daily picture allowance), otherwise a new
+ * one, which the function then stores for everyone (`share`). A new one is
+ * Cloudflare FLUX.2 (about 5 s), or once its free daily allowance is used
+ * up, NVIDIA's copy of the same model (slower at busy times, up to a minute
+ * or two). Never Pollinations: its pictures looked nothing like the rest.
+ * Asked for on a plain blue background, which the 3D plate cuts away (see
+ * Plate3D).
  */
 export async function quickMealPicture(
   name: string,
   ingredients: string[],
 ): Promise<string | null> {
   if (!isSyncConfigured) return null
+  const shared = await sharedMealPicture(name)
+  if (shared) return shared
   const client = await getSupabase()
   if (!client) return null
   try {
     const { data, error } = await client.functions.invoke('generate-dish-image', {
-      body: { name, ingredients, square: true, fallback: false },
+      body: { name, ingredients, square: true, fallback: false, share: true },
     })
     if (error || typeof data?.image_data_url !== 'string') return null
     return shrink(data.image_data_url, 640)

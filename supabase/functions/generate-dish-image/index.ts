@@ -31,7 +31,7 @@
 // Secrets: GROQ_API_KEY; optional GEMINI_API_KEY, GEMINI_IMAGE_MODEL,
 // CF_ACCOUNT_ID, CF_API_TOKEN, CF_IMAGE_MODEL, DEAPI_API_KEY, NVIDIA_API_KEY.
 
-import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts'
+import { decodeBase64, encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -52,6 +52,12 @@ interface RequestBody {
    * daily allowance is used up), not a worse one in its place.
    */
   fallback?: boolean
+  /**
+   * The roulette's plate: store the new picture as the combo's shared one,
+   * which every household then loads instead of making its own (see
+   * quickMealPicture in src/sync/ai.ts). Never overwrites one already there.
+   */
+  share?: boolean
 }
 
 /**
@@ -444,6 +450,48 @@ async function viaPollinations(prompt: string, name: string, square: boolean): P
   }
 }
 
+/**
+ * The storage name of a combo's shared picture: the SHA-256 of its label.
+ * Must match comboShareKey in src/engine/comboKey.ts.
+ */
+async function comboShareKey(label: string): Promise<string> {
+  const text = label.normalize('NFC').trim().replace(/\s+/g, ' ')
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Stores a new plate picture in the public combo-photos bucket. The service
+ * role writes it (the bucket has no insert policy, so phones can only read),
+ * and x-upsert is off, so a picture already there is kept. A failure here
+ * only means the next household makes its own; the answer goes out anyway.
+ */
+async function storeShared(name: string, dataUrl: string): Promise<void> {
+  try {
+    const [head, b64] = dataUrl.split(',', 2)
+    const type = head.match(/^data:([^;]+)/)?.[1] ?? 'image/jpeg'
+    const key = await comboShareKey(name)
+    const res = await fetchWithTimeout(
+      `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/combo-photos/${key}`,
+      15_000,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+          'Content-Type': type,
+          'Cache-Control': 'max-age=31536000',
+          'x-upsert': 'false',
+        },
+        body: decodeBase64(b64),
+      },
+    )
+    // 409/400 "already exists": another household stored it first; fine.
+    if (!res.ok && res.status !== 409) errors.push(`share ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  } catch (err) {
+    errors.push(`share: ${String(err)}`)
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -452,7 +500,7 @@ Deno.serve(async (req: Request) => {
   errors = []
   timings = {}
   try {
-    const { name, ingredients = [], prompt_only = false, square = false, fallback = true } = (await req.json()) as RequestBody
+    const { name, ingredients = [], prompt_only = false, square = false, fallback = true, share = false } = (await req.json()) as RequestBody
     if (!name?.trim()) return json({ error: 'name is required' }, 400)
     let t = performance.now()
     const prompt = await englishPrompt(name, ingredients, square)
@@ -463,17 +511,30 @@ Deno.serve(async (req: Request) => {
     t = performance.now()
     const flux = await viaCloudflare(prompt, square)
     timings.cloudflare = since(t)
-    if (flux) return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
+    // Only the roulette's plates (square) are shared, and only FLUX pictures.
+    const keep = async (url: string) => {
+      if (share && square) await storeShared(name, url)
+    }
+    if (flux) {
+      await keep(flux)
+      return json({ image_data_url: flux, provider: `cloudflare ${cloudflareModel}`, prompt })
+    }
     // Cloudflare's daily allowance used up (or down): the same model at
     // deAPI, then at NVIDIA.
     t = performance.now()
     const deapi = await viaDeapi(prompt, square)
     timings.deapi = since(t)
-    if (deapi) return json({ image_data_url: deapi, provider: 'deapi flux.2-klein-4b', prompt })
+    if (deapi) {
+      await keep(deapi)
+      return json({ image_data_url: deapi, provider: 'deapi flux.2-klein-4b', prompt })
+    }
     t = performance.now()
     const nvidia = await viaNvidia(prompt, square)
     timings.nvidia = since(t)
-    if (nvidia) return json({ image_data_url: nvidia, provider: 'nvidia flux.2-klein-4b', prompt })
+    if (nvidia) {
+      await keep(nvidia)
+      return json({ image_data_url: nvidia, provider: 'nvidia flux.2-klein-4b', prompt })
+    }
     // The roulette renders Pollinations from the phone instead (faster).
     if (prompt_only) return json({ prompt })
     if (!fallback && hasCloudflare) {

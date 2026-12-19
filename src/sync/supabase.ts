@@ -12,6 +12,9 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
  */
 export const isSyncConfigured = Boolean(url && anonKey)
 
+/** The project's address, for public storage files (shared combo pictures). */
+export const supabaseUrl = url
+
 let clientPromise: Promise<SupabaseClient> | null = null
 
 /**

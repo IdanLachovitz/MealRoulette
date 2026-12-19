@@ -387,3 +387,13 @@ begin
     end;
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Shared roulette plate pictures: one per combo label, for every household
+-- (src/engine/comboKey.ts names them; generate-dish-image stores them with the
+-- service role). Public, so the phone reads them by URL with no policy; with no
+-- insert policy, only the function can write.
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('combo-photos', 'combo-photos', true, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true;
