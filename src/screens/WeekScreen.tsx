@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
+import { useToday } from '../components/useToday'
 import { CoverDaysChips, Notice, Sheet, Switch } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
@@ -12,7 +13,7 @@ import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl } from '../db/photos'
 import { generateDishRecipe } from '../sync/ai'
-import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate, toISODate } from '../engine/dates'
+import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate } from '../engine/dates'
 import { stretchSuggestion } from '../engine/stretch'
 import type { StretchSuggestion } from '../engine/stretch'
 import { spreadEvenly } from '../engine/planner'
@@ -23,8 +24,12 @@ import {
   ensureWeekPlan,
   markCooked,
   runPlanningWizard,
+  sessionDiners,
   setCoversDays,
   setDayRole,
+  snapshotWeek,
+  stepSessionDiners,
+  undoSince,
 } from '../services/week'
 import type { Component, CookDayChoice, CookSession, DaySlot, Dish, PlanningParams, WeekPlan } from '../types'
 
@@ -81,11 +86,20 @@ export function WeekScreen({
     }
   }
 
+  const today = useToday()
   const realWeekStart = currentWeekStart(settings)
   const weekStart = addDays(realWeekStart, weekOffset * 7)
 
   useEffect(() => {
-    void ensureWeekPlan(householdId, weekStart, settings).then(setPlan)
+    // Two quick taps on the week arrows: only the last week asked for counts,
+    // whichever of them finishes loading last.
+    let cancelled = false
+    void ensureWeekPlan(householdId, weekStart, settings).then((p) => {
+      if (!cancelled) setPlan(p)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [householdId, weekStart, settings])
 
   // A different week starts back on its default day.
@@ -179,13 +193,13 @@ export function WeekScreen({
   const stretches = useMemo(
     () =>
       sortedSessions
-        .filter((s) => !dismissedStretch.has(s.id))
+        // Too late to cook more of what was made on a day gone by.
+        .filter((s) => !dismissedStretch.has(s.id) && s.cook_date >= today)
         .map((s) => stretchSuggestion(s, s.dish_id ? dishById.get(s.dish_id) : undefined, sortedDays))
         .filter((s): s is StretchSuggestion => !!s),
-    [sortedSessions, sortedDays, dishById, dismissedStretch],
+    [sortedSessions, sortedDays, dishById, dismissedStretch, today],
   )
 
-  const today = toISODate(new Date())
   const tomorrow = addDays(today, 1)
 
   const selIndex = (() => {
@@ -277,8 +291,40 @@ export function WeekScreen({
     const result = await runPlanningWizard(householdId, plan, params, settings)
     setNotices(result.notices)
     setWizardOpen(false)
-    toast(`נוצרו ${result.sessions.length} בישולים`)
+    const { made } = result
+    if (made === 0) {
+      toast('לא שיניתי את השבוע')
+      return
+    }
+    toast(made === 1 ? 'נוצר בישול אחד' : `נוצרו ${made} בישולים`, {
+      label: 'בטל',
+      onAction: () => {
+        setNotices([])
+        void result.undo()
+      },
+    })
   }
+
+  // The days the wizard may fill: from today on, not marked "not cooking", and
+  // without a cook that stays (a locked one, or one already made).
+  const wizardDays = sortedDays.map((d) => {
+    const cook = sortedSessions.find((s) => s.cook_date === d.date)
+    const feeding = d.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
+    const taken: WizardDay['taken'] =
+      d.role === 'none'
+        ? 'לא מבשלים'
+        : d.date < today
+          ? 'כבר עבר'
+          : cook?.is_cooked
+            ? 'כבר בושל'
+            : cook?.is_locked
+              ? 'בישול נעול'
+              : d.role === 'leftovers' && feeding?.is_cooked
+                ? 'שאריות'
+                : null
+    return { date: d.date, taken }
+  })
+  const canPlan = wizardDays.some((d) => !d.taken)
 
   const openPicker = (date: string) => {
     setPickingFrom(null)
@@ -607,9 +653,10 @@ export function WeekScreen({
             לא מבשלים ביום הזה
           </button>
         )}
-        {!libraryEmpty && (
+        {!libraryEmpty && canPlan && (
           <button type="button" className="link-btn" onClick={() => setWizardOpen(true)}>
-            תכנן לי את השבוע
+            {/* Mid-week it plans what's left of it, and says so. */}
+            {sortedDays[0].date < today ? 'תכנן לי את המשך השבוע' : 'תכנן לי את השבוע'}
             <Icon name="sparkle" size={18} />
           </button>
         )}
@@ -618,11 +665,7 @@ export function WeekScreen({
       {wizardOpen && (
         <PlanningWizard
           initial={plan.planning_params}
-          weekDays={sortedDays.map((d) => ({
-            date: d.date,
-            notCooking: d.role === 'none',
-            locked: sortedSessions.some((s) => s.is_locked && s.cook_date === d.date),
-          }))}
+          weekDays={wizardDays}
           onClose={() => setWizardOpen(false)}
           onRun={runWizard}
         />
@@ -698,7 +741,9 @@ export function WeekScreen({
                 }
               : undefined
           }
-          onAssigned={(name) => toast(`${name} שובץ ל${dayName(pickingDate)}`)}
+          onAssigned={(name, undo) =>
+            toast(`${name} שובץ ל${dayName(pickingDate)}`, { label: 'בטל', onAction: undo })
+          }
         />
       )}
     </div>
@@ -713,6 +758,12 @@ const PREP_OPTIONS: { label: string; value: number | null }[] = [
   { label: 'ללא הגבלה', value: null },
 ]
 
+interface WizardDay {
+  date: string
+  /** Why the wizard leaves this day alone; null when it's free to plan. */
+  taken: 'לא מבשלים' | 'כבר עבר' | 'כבר בושל' | 'בישול נעול' | 'שאריות' | null
+}
+
 function PlanningWizard({
   initial,
   weekDays,
@@ -720,13 +771,14 @@ function PlanningWizard({
   onRun,
 }: {
   initial: PlanningParams
-  weekDays: { date: string; notCooking: boolean; locked: boolean }[]
+  weekDays: WizardDay[]
   onClose: () => void
   onRun: (p: PlanningParams) => Promise<void>
 }) {
   // A day marked "not cooking" or holding a locked session isn't the
-  // wizard's to plan (EC-15, FR-4.3), so it can't be picked.
-  const pickable = weekDays.filter((d) => !d.notCooking && !d.locked).map((d) => d.date)
+  // wizard's to plan (EC-15, FR-4.3), so it can't be picked. Neither is one
+  // that's gone by or already fed.
+  const pickable = weekDays.filter((d) => !d.taken).map((d) => d.date)
 
   // Start from this week's last choice; a week never planned this way gets
   // the old count spread evenly, each with the old single time limit.
@@ -741,8 +793,9 @@ function PlanningWizard({
 
   // Quick mode: just how many times and how long — the planner spreads the days.
   // EC-15 — never offer more cook days than there are free days.
-  const maxCookDays = weekDays.filter((d) => !d.notCooking).length
-  const countOptions = [2, 3, 4, 5].filter((n) => n <= Math.max(2, maxCookDays))
+  // Cooks still ahead that stay (locked, or made today) count toward the number asked for.
+  const maxCookDays = weekDays.filter((d) => !d.taken || d.taken === 'בישול נעול' || d.taken === 'כבר בושל').length
+  const countOptions = maxCookDays < 2 ? [1] : [2, 3, 4, 5].filter((n) => n <= maxCookDays)
   const [count, setCount] = useState(Math.min(initial.cook_days_count, Math.max(1, maxCookDays)))
   const [maxPrep, setMaxPrep] = useState<number | null>(initial.max_prep_time)
 
@@ -784,7 +837,7 @@ function PlanningWizard({
             </button>
           ))}
         </div>
-        {maxCookDays < 5 && <span className="field__hint">יש {maxCookDays} ימים פנויים השבוע.</span>}
+        {maxCookDays < 5 && <span className="field__hint">{maxCookDays === 1 ? 'נשאר יום אחד לבשל בו השבוע.' : `יש ${maxCookDays} ימים לבשל בהם השבוע.`}</span>}
       </div>
 
       <div className="field">
@@ -822,7 +875,7 @@ function PlanningWizard({
         <div className="stack" style={{ gap: 8, marginTop: 6 }}>
           {weekDays.map((d) => {
             const on = chosen.has(d.date)
-            const disabled = d.notCooking || d.locked
+            const disabled = !!d.taken
             return (
               <div
                 key={d.date}
@@ -840,7 +893,7 @@ function PlanningWizard({
                     {dayName(d.date)} {dayOfMonth(d.date)}
                   </button>
                   {disabled ? (
-                    <span className="field__hint">{d.locked ? 'בישול נעול' : 'לא מבשלים'}</span>
+                    <span className="field__hint">{d.taken}</span>
                   ) : on ? (
                     <div className="chips" style={{ margin: 0 }}>
                       {PREP_OPTIONS.map((o) => (
@@ -878,7 +931,7 @@ function PlanningWizard({
           })
         }}
       >
-        {busy ? 'מתכנן…' : chosen.size === 0 ? 'בחר לפחות יום אחד' : `תכנן ${chosen.size} בישולים`}
+        {busy ? 'מתכנן…' : chosen.size === 0 ? 'בחר לפחות יום אחד' : chosen.size === 1 ? 'תכנן בישול אחד' : `תכנן ${chosen.size} בישולים`}
       </button>
     </Sheet>
   )
@@ -928,6 +981,26 @@ function SessionSheet({
     }
   }
 
+  const diners = sessionDiners(session, settings)
+  const amountsFor = dish?.fixed_servings ?? session.servings
+
+  /** "סיימתי" in cooking mode says the meal was made, so it's marked without asking again. */
+  const finishCooking = async () => {
+    if (session.is_cooked) return
+    const before = await snapshotWeek(session.week_plan_id)
+    await markCooked(householdId, session, true)
+    const undo = await undoSince(before)
+    toast('הבישול סומן כבושל', { label: 'בטל', onAction: () => void undo() })
+  }
+
+  const onDelete = async () => {
+    const before = await snapshotWeek(session.week_plan_id)
+    await deleteSession(session, settings)
+    const undo = await undoSince(before)
+    onClose()
+    toast('הבישול נמחק', { label: 'בטל', onAction: () => void undo() })
+  }
+
   const recipeButton = dish && (
     <button
       type="button"
@@ -958,18 +1031,20 @@ function SessionSheet({
       {/* On the day you cook, the recipe is what you open this for. */}
       {dish?.recipe && dish.recipe.steps.length > 0 ? (
         <div className="field">
-          <span className="label">מצרכים · ל־{dish.base_servings} סועדים</span>
+          {/* The amounts for this cook, the same ones cooking mode and the
+              shopping list use, not the ones the recipe was written for. */}
+          <span className="label">מצרכים · ל־{amountsFor} מנות</span>
           <div className="card" style={{ margin: '6px 0 14px' }}>
-            {dish.ingredients.map((ing, i) => (
+            {cookIngredients(dish, amountsFor).map((ing, i) => (
               <div
                 key={`${ing.name}-${i}`}
                 className="row row--between"
                 style={{ gap: 12, padding: '6px 0', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}
               >
                 <span>{ing.name}</span>
-                {ing.quantity != null && ing.unit && (
+                {ing.amount && (
                   <span className="muted" style={{ textAlign: 'end' }}>
-                    {ing.quantity} {ing.unit}
+                    {ing.amount}
                   </span>
                 )}
               </div>
@@ -982,7 +1057,8 @@ function SessionSheet({
               cooking three days' worth. */}
           <RecipeSteps
             recipe={dish.recipe}
-            cook={{ title: dish.name, ingredients: cookIngredients(dish, session.servings) }}
+            cook={{ title: dish.name, ingredients: cookIngredients(dish, amountsFor) }}
+            onFinish={() => void finishCooking()}
           />
           {recipeButton}
         </div>
@@ -1002,6 +1078,40 @@ function SessionSheet({
           shortOne
         />
       </div>
+
+      {/* "Guests on Friday": this cook alone, for more or fewer people. A dish
+          with a fixed amount is always made whole, so there's nothing to set. */}
+      {!dish?.fixed_servings && (
+        <div className="field">
+          <span className="label">כמה אנשים אוכלים?</span>
+          <div className="counter" role="group" aria-label="מספר סועדים">
+            <button
+              type="button"
+              className="btn btn--glass btn--icon"
+              aria-label="סועד אחד פחות"
+              disabled={diners <= 1}
+              onClick={() => void stepSessionDiners(session.id, -1, settings)}
+            >
+              −
+            </button>
+            <span className="counter__value" aria-live="polite">
+              {diners}
+            </span>
+            <button
+              type="button"
+              className="btn btn--glass btn--icon"
+              aria-label="סועד אחד יותר"
+              disabled={diners >= 30}
+              onClick={() => void stepSessionDiners(session.id, 1, settings)}
+            >
+              +
+            </button>
+          </div>
+          <span className="field__hint">
+            רק לבישול הזה. {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}
+          </span>
+        </div>
+      )}
 
       <div className="field">
         <span className="label">הערה</span>
@@ -1039,21 +1149,25 @@ function SessionSheet({
         {day && (
           <button
             className="btn btn--ghost btn--block"
-            onClick={() => {
-              void setDayRole(day, day.role === 'none' ? 'empty' : 'none')
-              onClose()
-            }}
+            onClick={() =>
+              void (async () => {
+                const before = await snapshotWeek(session.week_plan_id)
+                await setDayRole(day, day.role === 'none' ? 'empty' : 'none')
+                const undo = await undoSince(before)
+                onClose()
+                toast(`לא מבשלים ב${dayName(day.date)}`, {
+                  label: 'בטל',
+                  onAction: () => void undo(),
+                })
+              })()
+            }
           >
             {day.role === 'none' ? 'החזרת היום לתכנון' : 'סמן "לא מבשלים" ביום הזה'}
           </button>
         )}
         <button
           className="btn btn--danger btn--block"
-          onClick={() => {
-            void deleteSession(session, settings)
-            toast('הבישול נמחק')
-            onClose()
-          }}
+          onClick={() => void onDelete()}
         >
           מחיקת הבישול
         </button>

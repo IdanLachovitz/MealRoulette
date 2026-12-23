@@ -42,7 +42,7 @@ function session(overrides: Partial<CookSession> = {}): CookSession {
     carb_id: null,
     veg_id: null,
     covers_days: 1,
-    servings: 2,
+    servings: 2 * (overrides.covers_days ?? 1),
     estimated_minutes: 40,
     is_locked: false,
     is_cooked: false,
@@ -53,6 +53,11 @@ function session(overrides: Partial<CookSession> = {}): CookSession {
 }
 
 describe('targetServingsFor — FR-7.2', () => {
+  it('cooks for the guests one session was set to', () => {
+    expect(targetServingsFor({ covers_days: 2, servings: 12 }, 2, null)).toBe(12)
+    expect(targetServingsFor({ covers_days: 2, servings: 12 }, 2, 8)).toBe(8)
+  })
+
   it('multiplies diners by covered days', () => {
     expect(targetServingsFor({ covers_days: 3 }, 2, null)).toBe(6)
   })

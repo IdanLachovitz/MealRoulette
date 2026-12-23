@@ -4,7 +4,7 @@ import { db } from '../db/db'
 import { CoverDaysChips, Sheet } from '../components/ui'
 import { useApp } from '../state'
 import { addDays, dayName, dayOfMonth, formatWeekRange, weekDates } from '../engine/dates'
-import { assignToDay, currentWeekStart, ensureWeekPlan, loadWeek } from '../services/week'
+import { assignToDay, currentWeekStart, ensureWeekPlan, loadWeek, snapshotWeek, undoSince } from '../services/week'
 import type { SessionDraft } from '../services/week'
 import type { CookSession, DaySlot, WeekPlan } from '../types'
 
@@ -59,8 +59,13 @@ export function AssignSheet({
   const assign = async (date: string) => {
     if (!plan || saving) return
     setSaving(true)
+    const before = await snapshotWeek(plan.id)
     await assignToDay(householdId, plan, date, draft, settings, covers)
-    toast(`שובץ ל${dayName(date)}${weekOffset ? ' בשבוע הבא' : ''}`)
+    const undo = await undoSince(before)
+    toast(`שובץ ל${dayName(date)}${weekOffset ? ' בשבוע הבא' : ''}`, {
+      label: 'בטל',
+      onAction: () => void undo(),
+    })
     onClose()
   }
 

@@ -108,7 +108,7 @@ git init && git add -A && git commit -m "Meal roulette v1.1"
 יוצרים repo ריק ב־GitHub, ואז:
 
 ```bash
-git remote add origin https://github.com/<user>/<repo>.git && git branch -M main && git push -u origin main
+git remote add origin https://github.com/<user>/<repo>.git && git branch -M master && git push -u origin master
 ```
 
 ב־GitHub:
@@ -117,7 +117,7 @@ git remote add origin https://github.com/<user>/<repo>.git && git branch -M main
 2. **Settings ← Secrets and variables ← Actions ← Variables ← New variable** — מוסיפים
    `VITE_SUPABASE_URL` ו־`VITE_SUPABASE_ANON_KEY` (משתנים, לא secrets).
 
-ה־workflow שב־`.github/workflows/deploy.yml` בונה, מריץ טסטים ומפרסם בכל `push` ל־main.
+ה־workflow שב־`.github/workflows/deploy.yml` בונה, מריץ טסטים ומפרסם בכל `push` ל־master.
 
 ### התקנה במסך הבית
 

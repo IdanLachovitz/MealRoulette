@@ -6,7 +6,10 @@ import { currentHouseholdId, save } from './db/repo'
 import { applySeedMains } from './db/seed'
 import { DEFAULT_SETTINGS } from './types'
 import type { Household, HouseholdSettings } from './types'
-import { getSyncState, startSync, subscribeSync } from './sync/sync'
+import { getSyncState, onPlanChange, startSync, subscribeSync } from './sync/sync'
+import { fixOldServings, repairWeeks } from './services/week'
+
+onPlanChange((householdId) => repairWeeks(householdId))
 
 interface ToastMessage {
   id: number
@@ -87,7 +90,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!householdId) return
     void applySeedMains(householdId)
-    return startSync(householdId)
+    // Before the first sync, so cooks go by their corrected numbers from the start.
+    let stop: (() => void) | null = null
+    let cancelled = false
+    void fixOldServings(householdId)
+      .catch((e) => console.warn('[servings]', e))
+      .then(() => {
+        if (!cancelled) stop = startSync(householdId)
+      })
+    return () => {
+      cancelled = true
+      stop?.()
+    }
   }, [householdId])
 
   useEffect(() => {

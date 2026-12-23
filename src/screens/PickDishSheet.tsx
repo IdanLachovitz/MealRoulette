@@ -4,7 +4,8 @@ import { db } from '../db/db'
 import { alive } from '../db/repo'
 import { CoverDaysChips, Sheet, EmptyState } from '../components/ui'
 import { dayName, dayOfMonth } from '../engine/dates'
-import { assignToDay } from '../services/week'
+import { matchesSearch } from '../engine/search'
+import { assignToDay, snapshotWeek, undoSince } from '../services/week'
 import { QuickAddDish } from './QuickAddDish'
 import type { Dish, HouseholdSettings, WeekPlan } from '../types'
 
@@ -30,7 +31,8 @@ export function PickDishSheet({
   onClose: () => void
   /** Back from the dish list to whatever opened it (see Sheet's onBack). */
   onBack?: () => void
-  onAssigned: (name: string) => void
+  /** `undo` puts the week back as it was, including a dish this one replaced. */
+  onAssigned: (name: string, undo: () => void) => void
 }) {
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<Dish | null>(null)
@@ -45,16 +47,16 @@ export function PickDishSheet({
   )
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase()
     return (dishes ?? [])
       .filter((d) => d.is_active && !d.is_excluded)
-      .filter((d) => !q || d.name.toLowerCase().includes(q))
+      .filter((d) => matchesSearch(d, search))
       .sort((a, b) => a.name.localeCompare(b.name, 'he'))
   }, [dishes, search])
 
   const assign = async (dish: Dish, days: number) => {
     if (busy) return
     setBusy(true)
+    const before = await snapshotWeek(plan.id)
     await assignToDay(
       householdId,
       plan,
@@ -63,7 +65,8 @@ export function PickDishSheet({
       settings,
       days,
     )
-    onAssigned(dish.name)
+    const undo = await undoSince(before)
+    onAssigned(dish.name, () => void undo())
     onClose()
   }
 

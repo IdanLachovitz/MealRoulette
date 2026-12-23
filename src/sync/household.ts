@@ -6,10 +6,10 @@
  * sync layer assumes membership already exists, because RLS refuses every row
  * until it does.
  */
-import { db, setMeta } from '../db/db'
+import { db } from '../db/db'
 import { setCurrentHouseholdId } from '../db/repo'
 import { getSupabase } from './supabase'
-import { runSync } from './sync'
+import { resetWatermarks, runSync } from './sync'
 import type { Household } from '../types'
 
 /** Push the local kitchen to the server and make the signed-in user a member. */
@@ -50,7 +50,7 @@ export async function joinHousehold(code: string): Promise<Household> {
   await setCurrentHouseholdId(remote.id)
 
   // Re-pull from the beginning of time so the joined library arrives in full.
-  await setMeta('sync_watermark', '1970-01-01T00:00:00Z')
+  await resetWatermarks()
   await runSync()
 
   return remote

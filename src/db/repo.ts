@@ -29,10 +29,27 @@ export async function setCurrentHouseholdId(id: string): Promise<void> {
   await setMeta('household_id', id)
 }
 
+/**
+ * The time to stamp an edit with: now, but always later than the version being
+ * replaced. Phones' clocks disagree, and with a plain "now" an edit made on a
+ * phone running two minutes slow would lose to the older version it was made
+ * on top of.
+ */
+export function stampAfter(previous: string | undefined): string {
+  const before = previous ? Date.parse(previous) : NaN
+  const time = Date.now()
+  return new Date(Number.isFinite(before) && before >= time ? before + 1 : time).toISOString()
+}
+
+/** The stamp on a row nobody has touched yet; any real edit, from any phone, beats it. */
+export const UNTOUCHED = '1970-01-01T00:00:00.000Z'
+
 /** Local write + outbox entry, in one transaction so they cannot diverge. */
 export async function save<T extends Synced>(table: SyncTable, row: T): Promise<T> {
-  const stamped = { ...row, updated_at: now() }
+  const stamped = { ...row }
   await db.transaction('rw', TABLE_MAP[table]() as never, db.outbox, async () => {
+    const existing = (await TABLE_MAP[table]().get(row.id)) as Synced | undefined
+    stamped.updated_at = stampAfter(existing?.updated_at)
     await (TABLE_MAP[table]() as never as { put(v: unknown): Promise<unknown> }).put(stamped)
     await db.outbox.add({
       table,
@@ -48,8 +65,12 @@ export async function save<T extends Synced>(table: SyncTable, row: T): Promise<
 }
 
 export async function saveMany<T extends Synced>(table: SyncTable, rows: T[]): Promise<T[]> {
-  const stamped = rows.map((r) => ({ ...r, updated_at: now() }))
+  const stamped = rows.map((r) => ({ ...r }))
   await db.transaction('rw', TABLE_MAP[table]() as never, db.outbox, async () => {
+    const existing = await (
+      TABLE_MAP[table]() as never as { bulkGet(ids: string[]): Promise<(Synced | undefined)[]> }
+    ).bulkGet(rows.map((r) => r.id))
+    stamped.forEach((s, i) => (s.updated_at = stampAfter(existing[i]?.updated_at)))
     await (TABLE_MAP[table]() as never as { bulkPut(v: unknown[]): Promise<unknown> }).bulkPut(
       stamped,
     )
@@ -66,6 +87,35 @@ export async function saveMany<T extends Synced>(table: SyncTable, rows: T[]): P
   })
   requestSync()
   return stamped
+}
+
+/**
+ * Write rows the app makes by itself (an empty week), stamped UNTOUCHED and
+ * only where there's nothing yet. A phone opening next week before it has
+ * synced must not wipe the plan the other phone already made for it.
+ */
+export async function saveInitial<T extends Synced>(table: SyncTable, rows: T[]): Promise<void> {
+  const target = TABLE_MAP[table]() as never as {
+    bulkGet(ids: string[]): Promise<unknown[]>
+    bulkPut(v: unknown[]): Promise<unknown>
+  }
+  await db.transaction('rw', TABLE_MAP[table]() as never, db.outbox, async () => {
+    const existing = await target.bulkGet(rows.map((r) => r.id))
+    const fresh = rows.filter((_, i) => !existing[i]).map((r) => ({ ...r, updated_at: UNTOUCHED }))
+    if (fresh.length === 0) return
+    await target.bulkPut(fresh)
+    await db.outbox.bulkAdd(
+      fresh.map((s) => ({
+        table,
+        row_id: s.id,
+        payload: s,
+        queued_at: now(),
+        attempts: 0,
+        last_error: null,
+      })),
+    )
+  })
+  requestSync()
 }
 
 /**

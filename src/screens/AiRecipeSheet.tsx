@@ -58,10 +58,13 @@ export function fetchRecipe(dish: AiDish, servings: number): Promise<AiRecipe | 
 export function RecipeSteps({
   recipe,
   cook,
+  onFinish,
 }: {
   recipe: DishRecipe
   /** When set, a "cooking mode" button opens the recipe step by step (see CookMode). */
   cook?: { title: string; ingredients: CookIngredient[] }
+  /** The last step's "סיימתי" was pressed (not just closed on the way). */
+  onFinish?: () => void
 }) {
   const [cooking, setCooking] = useState(false)
   return (
@@ -83,6 +86,7 @@ export function RecipeSteps({
           steps={recipe.steps}
           tips={recipe.tips}
           onClose={() => setCooking(false)}
+          onFinish={onFinish}
         />
       )}
       <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>

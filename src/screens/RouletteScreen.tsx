@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta, setMeta } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
+import { useToday } from '../components/useToday'
 import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { Reel } from '../components/Reel'
@@ -22,8 +23,8 @@ import {
 import type { Drawable } from '../engine/roulette'
 import { drawCombo } from '../engine/comboPairing'
 import { makeRng, randomSeed } from '../engine/rng'
-import { dayName, formatMinutes, startOfWeek, toISODate } from '../engine/dates'
-import { assignToDay, ensureWeekPlan } from '../services/week'
+import { dayName, formatMinutes, startOfWeek } from '../engine/dates'
+import { assignToDay, ensureWeekPlan, snapshotWeek, undoSince } from '../services/week'
 import type { SessionDraft } from '../services/week'
 import type { Component, ComponentType, CookHistory, Dish } from '../types'
 import { COMPONENT_LABEL, COMPONENT_LABEL_PLURAL, isFiltered } from '../types'
@@ -132,7 +133,7 @@ export function RouletteScreen({
     [settings.max_prep_time_filter, settings.min_prep_time_filter],
   )
   const hasFilter = isFiltered(timeFilter)
-  const today = useMemo(() => toISODate(new Date()), [])
+  const today = useToday()
 
   // No default: undefined until the library has been read, so the screen
   // doesn't show "צריך לפחות 2 מנות" for a frame on its way in (see the
@@ -457,8 +458,10 @@ export function RouletteScreen({
     setAssigningTarget(true)
     try {
       const plan = await ensureWeekPlan(householdId, startOfWeek(targetDate, settings.week_starts_on), settings)
+      const before = await snapshotWeek(plan.id)
       await assignToDay(householdId, plan, targetDate, currentDraft(), settings, 1)
-      toast(`שובץ ל${dayName(targetDate)}`)
+      const undo = await undoSince(before)
+      toast(`שובץ ל${dayName(targetDate)}`, { label: 'בטל', onAction: () => void undo() })
       onTargetDone?.()
     } finally {
       setAssigningTarget(false)

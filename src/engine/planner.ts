@@ -23,6 +23,14 @@ export interface PlannerInput {
   /** Days the user marked "not cooking" (role = none). */
   excludedDates: string[]
   lockedSessions: LockedSession[]
+  /**
+   * Days that can't get a new cook but aren't "not cooking" either: the part
+   * of the week already behind us, and days fed by something already cooked.
+   * Sessions on past days are passed in lockedSessions, and stay.
+   */
+  reservedDates?: string[]
+  /** The first day still ahead, when the week has already started. */
+  planFrom?: string
   dishes: Dish[]
   history: CookHistory[]
   params: PlanningParams
@@ -166,7 +174,9 @@ export function planWeek(input: PlannerInput): PlanResult {
   }
 
   const excluded = new Set(excludedDates)
-  const availableDates = dates.filter((d) => !excluded.has(d))
+  const reserved = new Set(input.reservedDates ?? [])
+  const planFrom = input.planFrom ?? ''
+  const availableDates = dates.filter((d) => !excluded.has(d) && !reserved.has(d) && d >= planFrom)
   const lockedDates = new Set(lockedSessions.map((s) => s.cook_date))
 
   // The user picked the exact days (and a time budget for each) — cook on
@@ -178,7 +188,8 @@ export function planWeek(input: PlannerInput): PlanResult {
     : null
 
   // Step 2 — locked sessions count against the requested quota (FR-4.3).
-  const lockedCount = lockedSessions.length
+  // Ones on days gone by don't: mid-week, the question is about what's left.
+  const lockedCount = lockedSessions.filter((s) => s.cook_date >= planFrom).length
   const requested = chosenDays
     ? chosenDays.length + lockedCount
     : Math.min(params.cook_days_count, availableDates.length)
@@ -193,7 +204,7 @@ export function planWeek(input: PlannerInput): PlanResult {
 
   if (lockedCount > 0 && sessionsNeeded === 0) {
     // EC-5
-    pushNotice('all_locked', 'כל הבישולים נעולים. פתח נעילה כדי לתכנן מחדש.')
+    pushNotice('all_locked', 'הבישולים שביקשת כבר נעולים או בושלו. בחר יותר בישולים, או פתח נעילה.')
   }
 
   // Step 3 — how many days each cook should stretch to.
@@ -327,6 +338,15 @@ export function planWeek(input: PlannerInput): PlanResult {
     cookDates = spreadEvenly(freeDates, chosen.length)
   }
 
+  // The planner picked these lengths itself, so a last cook that would run past
+  // Saturday is simply planned shorter. Only a length the user set (a locked
+  // cook) is worth a notice when the week cuts it (EC-14).
+  const lastDate = dates[dates.length - 1]
+  chosen.forEach((c, i) => {
+    const room = dates.filter((d) => d >= cookDates[i] && d <= lastDate && !excluded.has(d)).length
+    c.covers = Math.max(1, Math.min(c.covers, room))
+  })
+
   const sessions: DraftSession[] = lockedSessions.map((s) => ({
     cook_date: s.cook_date,
     dish_id: s.dish_id ?? '',
@@ -348,7 +368,7 @@ export function planWeek(input: PlannerInput): PlanResult {
   // ---- Steps 6-7: lay the sessions out over the days --------------------------
   const days = layOutDays(dates, excluded, sessions, pushNotice)
 
-  const uncovered = days.filter((d) => d.role === 'empty').length
+  const uncovered = days.filter((d) => d.role === 'empty' && d.date >= planFrom).length
   if (uncovered > 0) {
     // FR-4.5
     pushNotice(

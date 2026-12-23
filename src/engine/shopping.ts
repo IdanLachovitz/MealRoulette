@@ -21,11 +21,14 @@ export interface AggregatedItem {
 
 /** FR-7.2 — how many servings one cook session has to produce. */
 export function targetServingsFor(
-  session: Pick<CookSession, 'covers_days'>,
+  session: Pick<CookSession, 'covers_days'> & Partial<Pick<CookSession, 'servings'>>,
   diners: number,
   fixedServings: number | null,
 ): number {
   if (fixedServings && fixedServings > 0) return fixedServings
+  // What the cook itself says wins: it's what cooking mode scales to, and it
+  // carries "guests on Friday" (setSessionDiners in services/week.ts).
+  if (session.servings && session.servings > 0) return session.servings
   return Math.max(1, diners) * Math.max(1, session.covers_days)
 }
 

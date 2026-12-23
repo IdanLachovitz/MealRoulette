@@ -10,7 +10,7 @@
  *
  * Pure, so which days get a reminder and what it says is unit-tested.
  */
-import { addDays, parseISODate, toISODate } from './dates'
+import { addDays, formatMinutes, parseISODate, toISODate } from './dates'
 import type { Component, CookSession, Dish } from '../types'
 
 export const REMINDER_HOUR = 18
@@ -83,12 +83,4 @@ function sessionName(
 function joinHebrew(names: string[]): string {
   if (names.length <= 1) return names[0] ?? ''
   return `${names.slice(0, -1).join(', ')} ו${names[names.length - 1]}`
-}
-
-function formatMinutes(minutes: number): string {
-  if (minutes < 60) return `${minutes} דק׳`
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  const h = hours === 1 ? 'שעה' : hours === 2 ? 'שעתיים' : `${hours} שעות`
-  return rest === 0 ? h : `${h} ו־${rest} דק׳`
 }

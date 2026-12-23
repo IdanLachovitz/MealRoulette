@@ -2,8 +2,9 @@
  * Everything that turns a plan into stored rows. The decisions are made by the
  * pure engine; this module only persists them.
  */
-import { db } from '../db/db'
-import { alive, newId, now, remove, save, saveMany } from '../db/repo'
+import { db, getMeta, setMeta, TABLE_MAP } from '../db/db'
+import { alive, newId, now, remove, save, saveInitial, saveMany } from '../db/repo'
+import { stableId } from '../db/ids'
 import { addDays, daysBetween, startOfWeek, toISODate, weekDates } from '../engine/dates'
 import { diversifyByCategory } from '../engine/dish-art'
 import { eligibleDishes, planWeek } from '../engine/planner'
@@ -21,8 +22,11 @@ import type {
   HouseholdSettings,
   PlanningParams,
   ShoppingItem,
+  Synced,
   WeekPlan,
 } from '../types'
+import { DEFAULT_SETTINGS } from '../types'
+import type { SyncTable } from '../db/db'
 
 function base(householdId: string) {
   return { id: newId(), household_id: householdId, updated_at: now(), deleted_at: null }
@@ -32,19 +36,135 @@ export function currentWeekStart(settings: HouseholdSettings): string {
   return startOfWeek(toISODate(new Date()), settings.week_starts_on)
 }
 
+/**
+ * The one plan for a week. Copies made before plans had stable ids can still
+ * exist. Which one counts goes by its id alone, never by what's in it: a rule
+ * that looked at the cooking could change its mind after an edit, or answer
+ * differently on the two phones.
+ */
+function canonicalPlan(householdId: string, weekStart: string, plans: WeekPlan[]): WeekPlan | undefined {
+  const live = plans.filter((p) => !p.deleted_at && p.week_start_date === weekStart)
+  const stable = stableId(householdId, 'week', weekStart)
+  return live.find((p) => p.id === stable) ?? live.sort((x, y) => x.id.localeCompare(y.id))[0]
+}
+
+/** Folds every other copy of a week into the one that counts, so nothing planned is lost. */
+async function mergeWeekCopies(householdId: string, weekStart: string): Promise<WeekPlan | undefined> {
+  const plans = (await db.weekPlans.where('household_id').equals(householdId).toArray()).filter(
+    (p) => p.week_start_date === weekStart,
+  )
+  const keep = canonicalPlan(householdId, weekStart, plans)
+  if (!keep) return undefined
+  // Copies already folded in are looked at again: the other phone may have
+  // sent a cook for one after it was.
+  for (const copy of plans.filter((p) => p.id !== keep.id)) {
+    const sessions = alive(await db.cookSessions.where('week_plan_id').equals(copy.id).toArray())
+    const items = alive(await db.shoppingItems.where('week_plan_id').equals(copy.id).toArray())
+    if (sessions.length) await saveMany('cook_sessions', sessions.map((x) => ({ ...x, week_plan_id: keep.id })))
+    if (items.length) await saveMany('shopping_items', items.map((x) => ({ ...x, week_plan_id: keep.id })))
+    if (!copy.deleted_at) await remove('week_plans', copy)
+    if (sessions.length) await keepOneCookPerDay(keep.id)
+  }
+  return keep
+}
+
+/**
+ * Two phones can each put a dish on the same day before hearing from each
+ * other. The week only ever shows one, while the shopping list bought for both.
+ * What was really cooked stays, then a locked one, then the later choice.
+ */
+async function keepOneCookPerDay(planId: string): Promise<void> {
+  const { sessions } = await loadWeek(planId)
+  const ranked = [...sessions].sort(
+    (x, y) =>
+      Number(y.is_cooked) - Number(x.is_cooked) ||
+      Number(y.is_locked) - Number(x.is_locked) ||
+      Date.parse(y.updated_at) - Date.parse(x.updated_at) ||
+      x.id.localeCompare(y.id),
+  )
+  const taken = new Set<string>()
+  for (const session of ranked) {
+    if (taken.has(session.cook_date)) await remove('cook_sessions', session)
+    else taken.add(session.cook_date)
+  }
+}
+
+/** Every day of the week has its row. A plan can arrive from the other phone before its empty days do. */
+async function fillMissingDays(plan: WeekPlan): Promise<void> {
+  const have = new Set((await loadWeek(plan.id)).days.map((d) => d.date))
+  const missing = weekDates(plan.week_start_date).filter((date) => !have.has(date))
+  if (missing.length) await saveInitial('day_slots', missing.map((date) => emptyDay(plan, date)))
+}
+
+function emptyDay(plan: WeekPlan, date: string): DaySlot {
+  return {
+    ...base(plan.household_id),
+    id: stableId(plan.id, 'day', date),
+    week_plan_id: plan.id,
+    date,
+    role: 'empty',
+    cook_session_id: null,
+  }
+}
+
+/**
+ * Makes one week whole again: one cook a day, days that point at their cooks,
+ * and a shopping list that covers all of them. The days and the list are worked
+ * out from the cooks, but they sync as rows of their own, so when both phones
+ * plan at once each sends a list that only knows its own half.
+ */
+async function repairWeek(plan: WeekPlan, settings: HouseholdSettings): Promise<void> {
+  await fillMissingDays(plan)
+  await keepOneCookPerDay(plan.id)
+  const { sessions, days } = await loadWeek(plan.id)
+  await relayoutDays(plan.id, days, sessions)
+  // A cook whose dish hasn't arrived yet would drop off the list, ticks and
+  // all. The sync that brings the dish comes back here.
+  const missing = await Promise.all(
+    sessions.flatMap((s) => [
+      s.dish_id ? db.dishes.get(s.dish_id) : true,
+      ...[s.protein_id, s.carb_id, s.veg_id].map((id) => (id ? db.components.get(id) : true)),
+    ]),
+  )
+  if (missing.every(Boolean)) await regenerateShoppingList(plan.household_id, plan, settings.default_diners)
+}
+
+/** Runs after a sync brought in changes: repairs this week and the ones after it. */
+export async function repairWeeks(householdId: string, today = toISODate(new Date())): Promise<void> {
+  const settings = await settingsOf(householdId)
+  const weeks = new Set(
+    (await db.weekPlans.where('household_id').equals(householdId).toArray())
+      .map((p) => p.week_start_date)
+      .filter((start) => addDays(start, 6) >= today),
+  )
+  for (const weekStart of weeks) {
+    const plan = await mergeWeekCopies(householdId, weekStart)
+    if (plan) await repairWeek(plan, settings)
+  }
+}
+
+async function settingsOf(householdId: string): Promise<HouseholdSettings> {
+  return { ...DEFAULT_SETTINGS, ...((await db.households.get(householdId))?.settings ?? {}) }
+}
+
 /** Find or create the plan for a week, along with its seven day slots. */
 export async function ensureWeekPlan(
   householdId: string,
   weekStart: string,
   settings: HouseholdSettings,
 ): Promise<WeekPlan> {
-  const existing = alive(
-    await db.weekPlans.where('household_id').equals(householdId).toArray(),
-  ).find((w) => w.week_start_date === weekStart)
-  if (existing) return existing
+  const existing = await mergeWeekCopies(householdId, weekStart)
+  if (existing) {
+    // Only for a plan with a stable id, whose missing days get the ids the
+    // other phone gave them. An older plan's days may simply still be on their
+    // way, under ids of their own; repairWeek fills those once a sync is done.
+    if (existing.id === stableId(householdId, 'week', weekStart)) await fillMissingDays(existing)
+    return existing
+  }
 
   const plan: WeekPlan = {
     ...base(householdId),
+    id: stableId(householdId, 'week', weekStart),
     week_start_date: weekStart,
     planning_params: {
       cook_days_count: settings.default_cook_days_count,
@@ -53,26 +173,84 @@ export async function ensureWeekPlan(
     },
     status: 'draft',
   }
-  await save('week_plans', plan)
-
-  const slots: DaySlot[] = weekDates(weekStart).map((date) => ({
-    ...base(householdId),
-    id: newId(),
-    week_plan_id: plan.id,
-    date,
-    role: 'empty' as const,
-    cook_session_id: null,
-  }))
-  await saveMany('day_slots', slots)
+  const slots = weekDates(weekStart).map((date) => emptyDay(plan, date))
+  // Days first: a screen that finds the plan can count on its days being there.
+  await saveInitial('day_slots', slots)
+  await saveInitial('week_plans', [plan])
 
   // EC-10 — moving into a new week archives every earlier one, confirmed or not
   // (there's no separate confirm step any more — the shopping list builds itself).
+  // Earlier than the real current week, that is: opening next week to plan it
+  // doesn't make this week old.
+  const current = currentWeekStart(settings)
   const stale = alive(await db.weekPlans.where('household_id').equals(householdId).toArray()).filter(
-    (w) => w.id !== plan.id && w.week_start_date < weekStart,
+    (w) => w.status !== 'archived' && w.week_start_date < current && w.week_start_date < weekStart,
   )
   for (const old of stale) await save('week_plans', { ...old, status: 'archived' })
 
-  return plan
+  return (await db.weekPlans.get(plan.id)) ?? plan
+}
+
+/** Every row of one week, deleted ones included, as it was at one moment. */
+export interface WeekSnapshot {
+  planId: string
+  tables: { table: SyncTable; rows: Synced[] }[]
+}
+
+export async function snapshotWeek(planId: string): Promise<WeekSnapshot> {
+  const plan = await db.weekPlans.get(planId)
+  const dates = new Set(plan ? weekDates(plan.week_start_date) : [])
+  const [sessions, days, items, history] = await Promise.all([
+    db.cookSessions.where('week_plan_id').equals(planId).toArray(),
+    db.daySlots.where('week_plan_id').equals(planId).toArray(),
+    db.shoppingItems.where('week_plan_id').equals(planId).toArray(),
+    plan ? db.cookHistory.where('household_id').equals(plan.household_id).toArray() : [],
+  ])
+  return {
+    planId,
+    tables: [
+      { table: 'cook_sessions', rows: sessions },
+      { table: 'day_slots', rows: days },
+      { table: 'cook_history', rows: history.filter((h) => dates.has(h.cooked_on)) },
+      { table: 'shopping_items', rows: items },
+      { table: 'week_plans', rows: plan ? [plan] : [] },
+    ],
+  }
+}
+
+const sameVersion = (x: Synced | undefined, y: Synced | undefined) =>
+  !!x && !!y && Date.parse(x.updated_at) === Date.parse(y.updated_at)
+
+/**
+ * Call right after a change to a week, with the snapshot from right before it:
+ * resolves to the function that undoes exactly that change. Only rows the
+ * change wrote go back, and only if nobody has touched them since, so a cook
+ * the other phone added or marked while the button was showing stays as it is.
+ * The lines that were ticked off as bought come back ticked.
+ */
+export async function undoSince(before: WeekSnapshot): Promise<() => Promise<void>> {
+  const after = await snapshotWeek(before.planId)
+  const changes = after.tables.map(({ table, rows }, i) => {
+    const old = new Map(before.tables[i].rows.map((r) => [r.id, r]))
+    return {
+      table,
+      rows: rows.filter((r) => !sameVersion(r, old.get(r.id))).map((r) => ({ was: old.get(r.id), became: r })),
+    }
+  })
+  return async () => {
+    for (const { table, rows } of changes) {
+      const back: Synced[] = []
+      for (const { was, became } of rows) {
+        const current = (await TABLE_MAP[table]().get(became.id)) as Synced | undefined
+        if (!sameVersion(current, became)) continue
+        if (was) back.push(was)
+        else if (!became.deleted_at) back.push({ ...became, deleted_at: now() })
+      }
+      if (back.length) await saveMany(table, back)
+    }
+    const plan = await db.weekPlans.get(before.planId)
+    if (plan) await repairWeek(plan, await settingsOf(plan.household_id))
+  }
 }
 
 export async function loadWeek(planId: string) {
@@ -83,6 +261,12 @@ export async function loadWeek(planId: string) {
   return { sessions: alive(sessions), days: alive(days).sort((a, b) => a.date.localeCompare(b.date)) }
 }
 
+export interface WizardResult extends PlanResult {
+  /** How many new cooks were planned. 0 means the week was left as it was. */
+  made: number
+  undo: () => Promise<void>
+}
+
 /** Run the wizard: build a plan with the engine, then write it. FR-4.2. */
 export async function runPlanningWizard(
   householdId: string,
@@ -90,12 +274,17 @@ export async function runPlanningWizard(
   params: PlanningParams,
   settings: HouseholdSettings,
   seed = seedFrom(`${plan.id}:${Date.now()}`),
-): Promise<PlanResult> {
-  const { sessions, days } = await loadWeek(plan.id)
+  today = toISODate(new Date()),
+): Promise<WizardResult> {
+  let { sessions, days } = await loadWeek(plan.id)
   const dishes = alive(await db.dishes.where('household_id').equals(householdId).toArray())
   const history = alive(await db.cookHistory.where('household_id').equals(householdId).toArray())
 
-  const locked = sessions.filter((s) => s.is_locked)
+  // What this run leaves alone: locked cooks, anything already cooked, and the
+  // days behind us. Planning on a Wednesday used to put cooks on Sunday and
+  // throw away the week's record of what had actually been made.
+  const stays = (s: CookSession) => s.is_locked || s.is_cooked || s.cook_date < today
+  let locked = sessions.filter(stays)
   // Re-running the wizard replaces every unlocked session below. remove() only
   // soft-deletes (sets deleted_at), so every dish this week's wizard has *ever*
   // proposed — not just the immediately-preceding generation — is still sitting
@@ -147,6 +336,17 @@ export async function runPlanningWizard(
       ).map((d) => d.id)
     : null
 
+  // The suggestion can take a while, and the week may have changed meanwhile
+  // (here or on the other phone): plan around what's there now.
+  ;({ sessions, days } = await loadWeek(plan.id))
+  locked = sessions.filter(stays)
+  const lockedIds = new Set(locked.map((s) => s.id))
+  // Food that's already in the fridge gets eaten before anything new is cooked.
+  const cookedIds = new Set(sessions.filter((s) => s.is_cooked).map((s) => s.id))
+  const reservedDates = days
+    .filter((d) => d.role === 'leftovers' && d.cook_session_id && cookedIds.has(d.cook_session_id))
+    .map((d) => d.date)
+
   const input: PlannerInput = {
     dates: weekDates(plan.week_start_date),
     excludedDates: days.filter((d) => d.role === 'none').map((d) => d.date),
@@ -155,6 +355,8 @@ export async function runPlanningWizard(
       covers_days: s.covers_days,
       dish_id: s.dish_id,
     })),
+    reservedDates,
+    planFrom: today,
     dishes,
     history,
     params,
@@ -166,20 +368,28 @@ export async function runPlanningWizard(
   }
 
   const result = planWeek(input)
+  const made = result.sessions.filter((d) => !d.is_locked).length
+  if (made === 0) {
+    // Nothing fits (a time limit no dish meets, say). Going on would clear the
+    // week and put nothing in its place, so it's left alone; the notices that
+    // describe the plan that wasn't used go too.
+    return {
+      ...result,
+      notices: result.notices.filter((n) => n.code === 'empty_pool' || n.code === 'all_locked'),
+      made,
+      undo: async () => {},
+    }
+  }
+  const before = await snapshotWeek(plan.id)
 
   // Unlocked sessions are replaced wholesale; locked ones survive untouched.
-  for (const s of sessions.filter((x) => !x.is_locked)) await remove('cook_sessions', s)
+  for (const s of sessions.filter((x) => !lockedIds.has(x.id))) await remove('cook_sessions', s)
 
   const lockedByDate = new Map(locked.map((s) => [s.cook_date, s]))
   const created: CookSession[] = []
-  const indexToId = new Map<number, string>()
 
-  result.sessions.forEach((draft, index) => {
-    const existing = draft.is_locked ? lockedByDate.get(draft.cook_date) : undefined
-    if (existing) {
-      indexToId.set(index, existing.id)
-      return
-    }
+  result.sessions.forEach((draft) => {
+    if (draft.is_locked && lockedByDate.has(draft.cook_date)) return
     const dish = dishes.find((d) => d.id === draft.dish_id)
     const row: CookSession = {
       ...base(householdId),
@@ -200,26 +410,17 @@ export async function runPlanningWizard(
       covered_dates: null,
     }
     created.push(row)
-    indexToId.set(index, row.id)
   })
 
   if (created.length) await saveMany('cook_sessions', created)
 
-  const updatedDays = days.map((day) => {
-    const assignment = result.days.find((d) => d.date === day.date)
-    if (!assignment) return day
-    return {
-      ...day,
-      role: assignment.role,
-      cook_session_id:
-        assignment.sessionIndex === null ? null : (indexToId.get(assignment.sessionIndex) ?? null),
-    }
-  })
-  await saveMany('day_slots', updatedDays)
+  // Laid out from the stored rows, like every other change to the week, so a
+  // kept cook whose leftovers were dragged to other days keeps them there.
+  await relayoutDays(plan.id, days, [...locked, ...created])
   await save('week_plans', { ...plan, planning_params: params })
   await syncShoppingListAfterSessionChange(householdId, plan.id, settings.default_diners)
 
-  return result
+  return { ...result, made, undo: await undoSince(before) }
 }
 
 export interface SessionDraft {
@@ -242,9 +443,11 @@ export async function assignToDay(
 ): Promise<CookSession> {
   const { sessions, days } = await loadWeek(plan.id)
 
-  // One cook per day: replace whatever unlocked session was already there.
-  const clash = sessions.find((s) => s.cook_date === date && !s.is_locked)
-  if (clash) await remove('cook_sessions', clash)
+  // One cook per day: replace whatever was already there. A lock keeps a cook
+  // safe from re-planning, not from the user picking another dish for that very
+  // day; leaving it in place put two cooks on one day.
+  const clashes = sessions.filter((s) => s.cook_date === date)
+  for (const clash of clashes) await remove('cook_sessions', clash)
 
   const dish = draft.dish_id ? await db.dishes.get(draft.dish_id) : undefined
   const session: CookSession = {
@@ -266,9 +469,184 @@ export async function assignToDay(
     covered_dates: null,
   }
   await save('cook_sessions', session)
-  await relayoutDays(plan.id, days, [...sessions.filter((s) => s.id !== clash?.id), session])
+  await relayoutDays(plan.id, days, [...sessions.filter((s) => s.cook_date !== date), session])
   await syncShoppingListAfterSessionChange(householdId, plan.id, settings.default_diners)
   return session
+}
+
+/** How many people a cook feeds each day: the household's number, unless guests were set. */
+export function sessionDiners(session: CookSession, settings: HouseholdSettings): number {
+  const perDay = session.servings / Math.max(1, session.covers_days)
+  return Number.isInteger(perDay) && perDay > 0 ? perDay : settings.default_diners
+}
+
+let stepping: Promise<void> = Promise.resolve()
+/**
+ * One more or one fewer person, counted from the stored row and one tap at a
+ * time: two quick taps used to both count from the number on screen.
+ */
+export function stepSessionDiners(sessionId: string, by: number, settings: HouseholdSettings): Promise<void> {
+  const step = async () => {
+    const session = await db.cookSessions.get(sessionId)
+    if (session && !session.deleted_at) {
+      await setSessionDiners(session, sessionDiners(session, settings) + by, settings)
+    }
+  }
+  stepping = stepping.then(step, step)
+  return stepping
+}
+
+/** "Guests on Friday": this one cook for a different number of people. */
+export async function setSessionDiners(
+  session: CookSession,
+  diners: number,
+  settings: HouseholdSettings,
+): Promise<void> {
+  await save('cook_sessions', { ...session, servings: Math.max(1, diners) * session.covers_days })
+  await syncShoppingListAfterSessionChange(
+    session.household_id,
+    session.week_plan_id,
+    settings.default_diners,
+  )
+}
+
+/**
+ * EC-20 — the household's number of diners changed: every cook still ahead that
+ * was planned for the old number moves to the new one, and its list with it.
+ * One set to its own number of guests keeps it.
+ */
+export async function applyDinersChange(
+  householdId: string,
+  before: number,
+  after: number,
+  today = toISODate(new Date()),
+): Promise<void> {
+  if (before === after) return
+  const plans = alive(await db.weekPlans.where('household_id').equals(householdId).toArray()).filter(
+    (p) => addDays(p.week_start_date, 6) >= today,
+  )
+  for (const plan of plans) {
+    const { sessions } = await loadWeek(plan.id)
+    const dishes = new Map(
+      (await db.dishes.where('household_id').equals(householdId).toArray()).map((d) => [d.id, d]),
+    )
+    const affected = sessions.filter(
+      (s) =>
+        !s.is_cooked &&
+        s.cook_date >= today &&
+        !(s.dish_id && dishes.get(s.dish_id)?.fixed_servings) &&
+        s.servings === before * s.covers_days,
+    )
+    if (affected.length === 0) continue
+    await saveMany('cook_sessions', affected.map((s) => ({ ...s, servings: after * s.covers_days })))
+    await regenerateShoppingList(householdId, plan, after)
+  }
+}
+
+/** This week's and later cooks of a dish (or with a component) that haven't been made yet. */
+export async function upcomingSessionsOf(
+  itemId: string,
+  householdId: string,
+  today = toISODate(new Date()),
+): Promise<CookSession[]> {
+  return alive(await db.cookSessions.toArray()).filter(
+    (s) =>
+      s.household_id === householdId &&
+      [s.dish_id, s.protein_id, s.carb_id, s.veg_id].includes(itemId) &&
+      !s.is_cooked &&
+      s.cook_date >= today,
+  )
+}
+
+/** A dish's or component's ingredients changed: bring the lists it's on up to date. */
+export async function refreshListsFor(
+  itemId: string,
+  householdId: string,
+  settings: HouseholdSettings,
+): Promise<void> {
+  const planIds = new Set((await upcomingSessionsOf(itemId, householdId)).map((s) => s.week_plan_id))
+  for (const planId of planIds) {
+    await syncShoppingListAfterSessionChange(householdId, planId, settings.default_diners)
+  }
+}
+
+/**
+ * A dish's fixed amount was set, changed or cleared: its upcoming cooks take the
+ * new amount. Without this, clearing "always for 8" left them reading as eight
+ * guests.
+ */
+export async function applyFixedServings(dishId: string, householdId: string, settings: HouseholdSettings): Promise<void> {
+  const dish = await db.dishes.get(dishId)
+  const sessions = await upcomingSessionsOf(dishId, householdId)
+  if (!dish || sessions.length === 0) return
+  await saveMany(
+    'cook_sessions',
+    sessions.map((s) => ({ ...s, servings: dish.fixed_servings ?? settings.default_diners * s.covers_days })),
+  )
+}
+
+/** Set before cooks had their own number of people; see fixOldServings. */
+const GUESTS_SINCE = Date.parse('2026-12-23T06:16:00Z')
+
+/**
+ * Once per phone. The shopping list used to ignore what a cook said it was for
+ * and go by the household's number, so a cook planned before that number
+ * changed can still carry the old one. It counts now, so it's corrected. Only
+ * rows from before guests could be set, so nobody's guests are undone.
+ *
+ * A cook could also be set to cover up to a week, which the server never
+ * accepted: it stayed on this phone, waiting to be sent. Those come down to
+ * four days, deleted ones too, as their deletion was stuck the same way.
+ */
+export async function fixOldServings(householdId: string, today = toISODate(new Date())): Promise<void> {
+  const key = `old_servings_fixed:${householdId}`
+  if (await getMeta<boolean>(key, false)) return
+  const settings = await settingsOf(householdId)
+  const tooLong = (await db.cookSessions.toArray()).filter(
+    (s) => s.household_id === householdId && s.covers_days > 4,
+  )
+  if (tooLong.length) {
+    await saveMany(
+      'cook_sessions',
+      tooLong.map((s) => ({ ...s, covers_days: 4, servings: Math.round((s.servings / s.covers_days) * 4) })),
+    )
+    for (const planId of new Set(tooLong.map((s) => s.week_plan_id))) {
+      const { sessions, days } = await loadWeek(planId)
+      await relayoutDays(planId, days, sessions)
+    }
+  }
+  const stale: CookSession[] = []
+  for (const s of alive(await db.cookSessions.toArray())) {
+    if (s.household_id !== householdId || s.is_cooked || s.cook_date < today) continue
+    if (Date.parse(s.updated_at) >= GUESTS_SINCE) continue
+    const fixed = s.dish_id ? (await db.dishes.get(s.dish_id))?.fixed_servings : null
+    const servings = fixed ?? settings.default_diners * s.covers_days
+    if (s.servings !== servings) stale.push({ ...s, servings })
+  }
+  if (stale.length) await saveMany('cook_sessions', stale)
+  await setMeta(key, true)
+}
+
+/**
+ * EC-3 — delete a dish and empty the cooks it was planned for. Resolves to a
+ * function that puts all of it back.
+ */
+export async function deleteDish(dish: Dish, settings: HouseholdSettings): Promise<() => Promise<void>> {
+  const affected = await upcomingSessionsOf(dish.id, dish.household_id)
+  const snapshots: WeekSnapshot[] = []
+  for (const planId of new Set(affected.map((s) => s.week_plan_id))) snapshots.push(await snapshotWeek(planId))
+  if (affected.length) {
+    await saveMany('cook_sessions', affected.map((s) => ({ ...s, dish_id: null, estimated_minutes: 0 })))
+  }
+  await remove('dishes', dish)
+  for (const { planId } of snapshots) {
+    await syncShoppingListAfterSessionChange(dish.household_id, planId, settings.default_diners)
+  }
+  const undos = await Promise.all(snapshots.map(undoSince))
+  return async () => {
+    await save('dishes', { ...dish, deleted_at: null })
+    for (const undo of undos) await undo()
+  }
 }
 
 /** FR-4.7 — changing coverage immediately re-flows the leftover days. */
@@ -281,7 +659,7 @@ export async function setCoversDays(
   await save('cook_sessions', {
     ...session,
     covers_days: coversDays,
-    servings: dish?.fixed_servings ?? settings.default_diners * coversDays,
+    servings: dish?.fixed_servings ?? sessionDiners(session, settings) * coversDays,
   })
   const { sessions, days } = await loadWeek(session.week_plan_id)
   await relayoutDays(session.week_plan_id, days, sessions)
@@ -306,11 +684,19 @@ export async function deleteSession(session: CookSession, settings: HouseholdSet
 export async function setDayRole(day: DaySlot, role: DaySlot['role']): Promise<void> {
   await save('day_slots', { ...day, role, cook_session_id: null })
   const { sessions, days } = await loadWeek(day.week_plan_id)
+  // "Not cooking" on a day with a cook means that cook is off. Left in place,
+  // it took the day straight back in the layout below, and nothing changed.
+  const dropped = role === 'none' ? sessions.filter((s) => s.cook_date === day.date) : []
+  for (const s of dropped) await remove('cook_sessions', s)
   await relayoutDays(
     day.week_plan_id,
     days.map((d) => (d.id === day.id ? { ...d, role, cook_session_id: null } : d)),
-    sessions,
+    sessions.filter((s) => !dropped.includes(s)),
   )
+  if (dropped.length) {
+    const { default_diners } = await settingsOf(day.household_id)
+    await syncShoppingListAfterSessionChange(day.household_id, day.week_plan_id, default_diners)
+  }
 }
 
 /**
@@ -423,10 +809,17 @@ export async function relayoutDays(
   days: DaySlot[],
   sessions: CookSession[],
 ): Promise<void> {
-  const live = sessions.filter((s) => !s.deleted_at)
+  // In date order, so both phones lay the same cooks out the same way.
+  const live = sessions
+    .filter((s) => !s.deleted_at)
+    .sort((x, y) => x.cook_date.localeCompare(y.cook_date) || x.id.localeCompare(y.id))
   const byDate = new Map(days.map((d) => [d.date, { ...d }]))
+  // A day can arrive before the cook it points at. That isn't an empty day.
+  const linked = days.map((d) => d.cook_session_id).filter((id): id is string => !!id)
+  const known = new Set((await db.cookSessions.bulkGet(linked)).map((s) => s?.id))
   for (const day of byDate.values()) {
     if (day.role === 'none') continue
+    if (day.cook_session_id && !known.has(day.cook_session_id)) continue
     day.role = 'empty'
     day.cook_session_id = null
   }
@@ -462,13 +855,13 @@ export async function relayoutDays(
     }
   }
 
-  await saveMany(
-    'day_slots',
-    [...byDate.values()].filter((d) => {
-      const original = days.find((o) => o.id === d.id)
-      return !original || original.role !== d.role || original.cook_session_id !== d.cook_session_id
-    }),
-  )
+  // Compared with what's stored now, not with `days`: a sync may have written since they were read.
+  const stored = new Map((await db.daySlots.bulkGet(days.map((d) => d.id))).map((d) => [d?.id, d]))
+  const changed = [...byDate.values()].filter((d) => {
+    const original = stored.get(d.id)
+    return !original || original.role !== d.role || original.cook_session_id !== d.cook_session_id
+  })
+  if (changed.length) await saveMany('day_slots', changed)
   void planId
 }
 
@@ -558,13 +951,26 @@ export async function regenerateShoppingList(
   })
 
   const live = alive(existing)
-  const previousAuto = new Map(live.filter((i) => i.source === 'auto').map((i) => [i.match_key, i]))
+  const previousAuto = new Map<string, ShoppingItem>()
+  for (const item of live.filter((i) => i.source === 'auto')) {
+    // Two phones could each add the same line back when ids were random. One
+    // stays, bought if either was.
+    const twin = previousAuto.get(item.match_key)
+    if (twin) {
+      await remove('shopping_items', item)
+      if (item.is_checked && !twin.is_checked) {
+        previousAuto.set(item.match_key, await save('shopping_items', { ...twin, is_checked: true }))
+      }
+    } else {
+      previousAuto.set(item.match_key, item)
+    }
+  }
 
   const rows: ShoppingItem[] = computed.map((item) => {
     const prev = previousAuto.get(item.match_key)
     return {
       ...base(householdId),
-      id: prev?.id ?? newId(),
+      id: prev?.id ?? stableId(plan.id, 'item', item.match_key),
       week_plan_id: plan.id,
       name: item.name,
       quantity_text: item.quantity_text,
@@ -580,7 +986,16 @@ export async function regenerateShoppingList(
     if (!keptKeys.has(stale.match_key)) await remove('shopping_items', stale)
   }
 
-  if (rows.length) await saveMany('shopping_items', rows)
+  // Only what really changed. Rewriting the whole list on every change stamped
+  // every line as newest, and could undo a line the other phone had just
+  // ticked off in the shop.
+  const changed = rows.filter((row) => {
+    const prev = previousAuto.get(row.match_key)
+    return (
+      !prev || prev.name !== row.name || prev.quantity_text !== row.quantity_text || prev.aisle !== row.aisle
+    )
+  })
+  if (changed.length) await saveMany('shopping_items', changed)
 }
 
 export type { Dish, Component }

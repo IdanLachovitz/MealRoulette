@@ -3,11 +3,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, newId, now, remove, save } from '../db/repo'
 import { useApp } from '../state'
+import { useToday } from '../components/useToday'
 import { EmptyState, Field, Sheet } from '../components/ui'
 import { IngredientIcon } from '../components/IngredientIcon'
 import { guessAisle } from '../engine/ingredient-art'
 import { formatQuantity } from '../engine/shopping'
 import { splitByFridge } from '../engine/fridge'
+import { addDays, formatWeekRange } from '../engine/dates'
+import { HeaderSubtitle } from '../components/shell'
 import { currentWeekStart, ensureWeekPlan, regenerateShoppingList } from '../services/week'
 import { AISLES } from '../types'
 import type { Aisle, FridgeItem, ShoppingItem, Unit, WeekPlan } from '../types'
@@ -29,10 +32,21 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
   const { settings, toast } = useApp()
   const [plan, setPlan] = useState<WeekPlan | null>(null)
   const [adding, setAdding] = useState(false)
+  // 0 = this week, 1 = next week. The shopping for a week is usually done just
+  // before it starts, and its list was already being built, only never shown.
+  const [weekOffset, setWeekOffset] = useState(0)
+  useToday() // re-renders at midnight, so a new week brings its own list
+  const weekStart = addDays(currentWeekStart(settings), weekOffset * 7)
 
   useEffect(() => {
-    void ensureWeekPlan(householdId, currentWeekStart(settings), settings).then(setPlan)
-  }, [householdId, settings])
+    let cancelled = false
+    void ensureWeekPlan(householdId, weekStart, settings).then((p) => {
+      if (!cancelled) setPlan(p)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [householdId, weekStart, settings])
 
   const items = useLiveQuery(
     async () =>
@@ -97,18 +111,37 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
       try {
         await navigator.share({ title: 'רשימת קניות', text })
         return
-      } catch {
-        // User dismissed the share sheet — fall through to clipboard.
+      } catch (e) {
+        // Closing the share sheet is a "no", not a request to copy instead.
+        if (e instanceof Error && e.name === 'AbortError') return
       }
     }
-    await navigator.clipboard.writeText(text)
-    toast('הרשימה הועתקה')
+    try {
+      await navigator.clipboard.writeText(text)
+      toast('הרשימה הועתקה')
+    } catch {
+      toast('לא הצלחתי לשתף או להעתיק את הרשימה')
+    }
   }
 
   if (!plan) return <div className="muted">טוען…</div>
 
   return (
     <div>
+      <HeaderSubtitle>{formatWeekRange(weekStart)}</HeaderSubtitle>
+      <div className="segmented" style={{ marginBottom: 12 }} role="group" aria-label="איזה שבוע">
+        {[0, 1].map((offset) => (
+          <button
+            key={offset}
+            type="button"
+            className="segmented__btn"
+            aria-pressed={weekOffset === offset}
+            onClick={() => setWeekOffset(offset)}
+          >
+            {offset === 0 ? 'השבוע' : 'שבוע הבא'}
+          </button>
+        ))}
+      </div>
       <div className="row row--between" style={{ marginBottom: 10 }}>
         <span className="label">
           {done}/{total} נקנו
@@ -136,7 +169,7 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
         <EmptyState
           icon="🛒"
           title="הרשימה ריקה"
-          body="הרשימה נבנית מהבישולים של השבוע. אחרי שתתכנן שבוע — ותוסיף מצרכים למנות — היא תתמלא לבד."
+          body="הרשימה נבנית מהבישולים של אותו שבוע. אחרי שתתכנן שבוע — ותוסיף מצרכים למנות — היא תתמלא לבד."
           action={
             <button className="btn btn--ghost" onClick={() => setAdding(true)}>
               הוספה ידנית
@@ -184,6 +217,11 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
 }
 
 function ItemRow({ item }: { item: ShoppingItem }) {
+  const { toast } = useApp()
+  const onDelete = async () => {
+    await remove('shopping_items', item)
+    toast(`"${item.name}" נמחק`, { label: 'בטל', onAction: () => void save('shopping_items', item) })
+  }
   return (
     <div className={`item${item.is_checked ? ' item--checked' : ''}`}>
       <button
@@ -203,7 +241,7 @@ function ItemRow({ item }: { item: ShoppingItem }) {
         <button
           className="btn btn--danger btn--icon btn--sm"
           aria-label={`מחיקת ${item.name}`}
-          onClick={() => void remove('shopping_items', item)}
+          onClick={() => void onDelete()}
         >
           ✕
         </button>

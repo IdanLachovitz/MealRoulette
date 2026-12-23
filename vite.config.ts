@@ -100,5 +100,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Tests never touch the real backend. Vitest reads .env like the app does,
+    // so on a computer with the keys in it the wizard's tests called the live
+    // AI function: slow, against its quota, and failing without a network.
+    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
   },
 })

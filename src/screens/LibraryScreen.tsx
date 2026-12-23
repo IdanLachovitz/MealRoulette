@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, remove, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, Field, Notice, Sheet, Switch, TimeFilterButton } from '../components/ui'
+import { EmptyState, Field, Notice, NumberInput, Sheet, Switch, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
@@ -16,6 +16,8 @@ import { fetchRealPhoto } from '../services/dishPhotos'
 import { fileToCompressedDataUrl } from '../engine/image'
 import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
+import { matchesSearch } from '../engine/search'
+import { applyFixedServings, deleteDish, refreshListsFor, upcomingSessionsOf } from '../services/week'
 import { formatMinutes } from '../engine/dates'
 import type { Component, ComponentType, Dish } from '../types'
 import { COMPONENT_LABEL } from '../types'
@@ -55,7 +57,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       tab === 'dish' ? (dishes ?? []) : (components ?? []).filter((c) => c.type === tab)
     return source
       .filter((item) => passesTimeFilter(item.prep_time_minutes, filter))
-      .filter((item) => !query || item.name.toLowerCase().includes(query))
+      .filter((item) => matchesSearch(item, query))
       .filter((item) => !(favOnly && tab === 'dish') || !!(item as Dish).is_favorite)
       .sort((a, b) => a.name.localeCompare(b.name, 'he'))
   }, [tab, dishes, components, filter, query, favOnly])
@@ -258,8 +260,8 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
           dish={editingDish}
           householdId={householdId}
           onClose={() => setEditingDish(null)}
-          onDeleted={() => {
-            toast('המנה נמחקה')
+          onDeleted={(undo) => {
+            toast('המנה נמחקה', { label: 'בטל', onAction: undo })
             setEditingDish(null)
           }}
         />
@@ -269,8 +271,8 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
         <ComponentSheet
           component={editingComponent}
           onClose={() => setEditingComponent(null)}
-          onDeleted={() => {
-            toast('הרכיב נמחק')
+          onDeleted={(undo) => {
+            toast('הרכיב נמחק', { label: 'בטל', onAction: undo })
             setEditingComponent(null)
           }}
         />
@@ -290,40 +292,6 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
 const offered = (item: { is_active: boolean; is_excluded: boolean }) => item.is_active && !item.is_excluded
 const offerPatch = (on: boolean) => (on ? { is_active: true, is_excluded: false } : { is_excluded: true })
 
-/**
- * A number box that can be emptied while typing. Bound straight to the
- * number, clearing it to type a new value snapped right back to the
- * fallback (0 minutes, 1 diner) with the cursor stuck behind it. It keeps
- * its own text instead, saves each valid number as it's typed, and only
- * puts the last saved value back if it's left empty or invalid.
- */
-function NumberInput({
-  value,
-  min,
-  onCommit,
-}: {
-  value: number
-  min: number
-  onCommit: (n: number) => void
-}) {
-  const [text, setText] = useState(String(value))
-  return (
-    <input
-      className="field__input"
-      type="number"
-      inputMode="numeric"
-      min={min}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value)
-        const n = Math.round(Number(e.target.value))
-        if (e.target.value.trim() !== '' && Number.isFinite(n) && n >= min) onCommit(n)
-      }}
-      onBlur={() => setText(String(value))}
-    />
-  )
-}
-
 function DishSheet({
   dish,
   householdId,
@@ -333,10 +301,13 @@ function DishSheet({
   dish: Dish
   householdId: string
   onClose: () => void
-  onDeleted: () => void
+  onDeleted: (undo: () => void) => void
 }) {
   const { toast, settings } = useApp()
   const [draft, setDraft] = useState<Dish>(dish)
+  // The name being typed is kept apart from the draft: every other change saves
+  // the whole draft, and would have saved a half-typed or taken name with it.
+  const [name, setName] = useState(dish.name)
   const realPhoto = realPhotoOf(draft)
   const [realBusy, setRealBusy] = useState(false)
   // Photo pages already shown for this dish, so "another" never repeats one.
@@ -353,18 +324,52 @@ function DishSheet({
 
   // EC-3 — deleting a dish that is scheduled has to say what it will break.
   const affected = useLiveQuery(
-    async () =>
-      alive(await db.cookSessions.toArray()).filter(
-        (s) => s.dish_id === dish.id && !s.is_cooked,
-      ),
-    [dish.id],
+    () => upcomingSessionsOf(dish.id, householdId),
+    [dish.id, householdId],
+    [],
+  )
+
+  // New amounts reach the shopping list when the sheet closes, once, rather
+  // than on every keystroke in the ingredients.
+  const listStale = useRef(false)
+  useEffect(
+    () => () => {
+      if (!listStale.current) return
+      const fixedChanged = latestDraft.current.fixed_servings !== dish.fixed_servings
+      void (async () => {
+        if (fixedChanged) await applyFixedServings(dish.id, householdId, settings)
+        await refreshListsFor(dish.id, householdId, settings)
+      })()
+    },
+    // Only on the way out, with the settings the sheet was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
 
   const patch = (p: Partial<Dish>) => {
     const next = { ...draft, ...p }
+    if ('ingredients' in p || 'base_servings' in p || 'fixed_servings' in p) listStale.current = true
     setDraft(next)
     void save('dishes', next)
+  }
+
+  /** Dishes are matched by name (the starter library, a restored backup), so two can't share one. */
+  const rename = async () => {
+    const typed = name.trim()
+    const taken = alive(await db.dishes.where('household_id').equals(householdId).toArray()).some(
+      (d) => d.id !== dish.id && d.name.trim() === typed,
+    )
+    const current = latestDraft.current
+    if (typed && !taken) {
+      setName(typed)
+      if (typed === current.name) return
+      const next = { ...current, name: typed }
+      setDraft(next)
+      void save('dishes', next)
+      return
+    }
+    if (taken) toast('כבר יש מנה בשם הזה')
+    setName(current.name)
   }
 
   const onPickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -438,10 +443,10 @@ function DishSheet({
       <Field label="שם">
         <input
           className="field__input"
-          value={draft.name}
+          value={name}
           maxLength={60}
-          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          onBlur={() => draft.name.trim() && patch({ name: draft.name.trim() })}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => void rename()}
         />
       </Field>
 
@@ -546,7 +551,7 @@ function DishSheet({
           placeholder="לפי מספר הסועדים"
           value={draft.fixed_servings ?? ''}
           onChange={(e) =>
-            patch({ fixed_servings: e.target.value ? Number(e.target.value) : null })
+            patch({ fixed_servings: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null })
           }
         />
       </Field>
@@ -595,8 +600,10 @@ function DishSheet({
         <div style={{ marginTop: 14 }}>
           <Notice warn>
             {affected && affected.length > 0
-              ? `המנה משובצת ל־${affected.length} בישולים השבוע. הם יתרוקנו.`
-              : 'המחיקה סופית. אפשר במקום זה לכבות את המנה.'}
+              ? affected.length === 1
+                ? 'המנה משובצת לבישול אחד שעוד לא בושל. הוא יתרוקן.'
+                : `המנה משובצת ל־${affected.length} בישולים שעוד לא בושלו. הם יתרוקנו.`
+              : 'למחוק את המנה מהמאגר? אפשר במקום זה לכבות אותה.'}
           </Notice>
           <div className="row">
             <button className="btn btn--ghost" style={{ flex: 1 }} onClick={() => setConfirmDelete(false)}>
@@ -606,11 +613,9 @@ function DishSheet({
               className="btn btn--danger"
               style={{ flex: 1 }}
               onClick={async () => {
-                for (const s of affected ?? []) {
-                  await save('cook_sessions', { ...s, dish_id: null, estimated_minutes: 0 })
-                }
-                await remove('dishes', draft)
-                onDeleted()
+                listStale.current = false
+                const undo = await deleteDish(draft, settings)
+                onDeleted(() => void undo())
               }}
             >
               מחיקה
@@ -638,12 +643,23 @@ function ComponentSheet({
 }: {
   component: Component
   onClose: () => void
-  onDeleted: () => void
+  onDeleted: (undo: () => void) => void
 }) {
+  const { settings } = useApp()
   const [draft, setDraft] = useState<Component>(component)
+  // As in DishSheet: combos planned with it get their new amounts on closing.
+  const listStale = useRef(false)
+  useEffect(
+    () => () => {
+      if (listStale.current) void refreshListsFor(component.id, component.household_id, settings)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
 
   const patch = (p: Partial<Component>) => {
     const next = { ...draft, ...p }
+    if ('ingredients' in p || 'base_servings' in p) listStale.current = true
     setDraft(next)
     void save('components', next)
   }
@@ -714,7 +730,7 @@ function ComponentSheet({
         style={{ marginTop: 14 }}
         onClick={async () => {
           await remove('components', draft)
-          onDeleted()
+          onDeleted(() => void save('components', { ...draft, deleted_at: null }))
         }}
       >
         מחיקת הרכיב

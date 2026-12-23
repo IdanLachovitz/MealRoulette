@@ -493,6 +493,72 @@ export function Field({
   )
 }
 
+/**
+ * A number box that can be emptied while typing. Bound straight to the
+ * number, clearing it to type a new value snapped right back to the
+ * fallback (0 minutes, 1 diner) with the cursor stuck behind it. It keeps
+ * its own text instead, saves each valid number as it's typed, and only
+ * puts the last saved value back if it's left empty or invalid.
+ *
+ * `lazy` waits until the box is left (or Enter): for a number whose every
+ * change does real work, where typing 12 shouldn't first act on the 1.
+ */
+export function NumberInput({
+  value,
+  min,
+  onCommit,
+  lazy = false,
+}: {
+  value: number
+  min: number
+  onCommit: (n: number) => void
+  lazy?: boolean
+}) {
+  const [text, setText] = useState(String(value))
+  // Something was typed and not acted on yet. Without it, only touching the box
+  // sent back the number it was opened with, over one that had since arrived
+  // from the other phone.
+  const typed = useRef(false)
+  useEffect(() => {
+    if (!typed.current) setText(String(value))
+  }, [value])
+  const parse = (raw: string): number | null => {
+    const n = Math.round(Number(raw))
+    return raw.trim() !== '' && Number.isFinite(n) && n >= min ? n : null
+  }
+  const commitTyped = () => {
+    const n = lazy && typed.current ? parse(text) : null
+    typed.current = false
+    if (n !== null && n !== value) onCommit(n)
+    return n
+  }
+  // Leaving the screen straight from the box doesn't always blur it first.
+  const latestCommit = useRef(commitTyped)
+  latestCommit.current = commitTyped
+  useEffect(() => () => void latestCommit.current(), [])
+  return (
+    <input
+      className="field__input"
+      type="number"
+      inputMode="numeric"
+      min={min}
+      value={text}
+      onChange={(e) => {
+        typed.current = true
+        setText(e.target.value)
+        const n = parse(e.target.value)
+        if (!lazy && n !== null) onCommit(n)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
+      onBlur={() => {
+        setText(String(commitTyped() ?? value))
+      }}
+    />
+  )
+}
+
 /** FR-6.1 — הכל / עד 20 / עד 40 / מעל 40. */
 export const TIME_FILTERS: { label: string; filter: TimeFilter }[] = [
   { label: 'הכל', filter: { max: null, min: null } },
@@ -589,11 +655,10 @@ export function CoverDaysChips({
   /** "יום" instead of "יום אחד", where the row is tight. */
   shortOne?: boolean
 }) {
-  // The chips offer what the dish is set up for; "אחר" opens a counter for
-  // any length up to a whole week, for the time it's a bigger pot than usual.
-  // The week's layout already copes with any length: the leftovers stop at
-  // the next cooking day or the end of the week.
-  const limit = Math.min(4, Math.max(1, max))
+  // The chips offer what the dish is set up for; "אחר" opens a counter up to
+  // the app-wide ceiling, for the time it's a bigger pot than usual. A dish
+  // that already reaches the ceiling has nothing more to offer there.
+  const limit = Math.min(MAX_COVER_DAYS, Math.max(1, max))
   const [custom, setCustom] = useState(value > limit)
   const showCounter = custom || value > limit
   const label = (n: number) => (n === 1 ? (shortOne ? 'יום' : 'יום אחד') : `${n} ימים`)
@@ -614,17 +679,19 @@ export function CoverDaysChips({
             {label(n)}
           </button>
         ))}
-        <button
-          type="button"
-          className="chip"
-          aria-pressed={showCounter}
-          onClick={() => {
-            setCustom(true)
-            if (value <= limit) onChange(Math.min(MAX_COVER_DAYS, limit + 1))
-          }}
-        >
-          אחר
-        </button>
+        {limit < MAX_COVER_DAYS && (
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={showCounter}
+            onClick={() => {
+              setCustom(true)
+              if (value <= limit) onChange(limit + 1)
+            }}
+          >
+            אחר
+          </button>
+        )}
       </div>
       {showCounter && (
         <div className="counter" role="group" aria-label="מספר ימים">
@@ -651,7 +718,7 @@ export function CoverDaysChips({
           </button>
         </div>
       )}
-      {limit < 4 && !showCounter && (
+      {limit < MAX_COVER_DAYS && !showCounter && (
         <span className="field__hint">
           {limit === 1
             ? 'המנה הזו מוגדרת כמספיקה ליום אחד.'
@@ -663,8 +730,8 @@ export function CoverDaysChips({
   )
 }
 
-/** The longest a meal can be set to cover by hand: a whole week. */
-const MAX_COVER_DAYS = 7
+/** The longest one cook can cover. The server refuses more (covers_days in schema.sql). */
+const MAX_COVER_DAYS = 4
 
 /**
  * ♥ on a dish — a favorite comes up more often in the roulette and the

@@ -4,7 +4,7 @@ import { db } from '../db/db'
 import { alive, save } from '../db/repo'
 import { importSeedLibrary, SEED_COUNTS } from '../db/seed'
 import { notifyHouseholdChanged, useApp, useSyncStatus } from '../state'
-import { EmptyState, Field, Notice, Switch } from '../components/ui'
+import { EmptyState, Field, Notice, NumberInput, Switch } from '../components/ui'
 import { getSupabase, isSyncConfigured } from '../sync/supabase'
 import { runSync } from '../sync/sync'
 import { currentUserEmail, joinHousehold, registerHousehold, signOut } from '../sync/household'
@@ -21,6 +21,8 @@ import type { PushPrefs } from '../sync/push'
 import { REMINDER_HOUR } from '../engine/reminders'
 import { licenseLabel, realPhotoOf } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
+import { exportLibrary, importBackup } from '../services/backup'
+import { applyDinersChange } from '../services/week'
 import { daysBetween, toISODate } from '../engine/dates'
 import type { Component, CookHistory, Dish, Household } from '../types'
 import { COMPONENT_LABEL } from '../types'
@@ -81,15 +83,16 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
           </div>
 
           <div className="card">
-            <Field label="כמה אנשים אוכלים" hint="בסיס חישוב הכמויות ברשימת הקניות.">
-              <input
-                className="field__input"
-                type="number"
-                inputMode="numeric"
+            <Field label="כמה אנשים אוכלים" hint="בסיס חישוב הכמויות ברשימת הקניות. לארוחה עם אורחים אפשר לשנות גם בבישול עצמו.">
+              <NumberInput
+                lazy
                 min={1}
                 value={settings.default_diners}
-                onChange={(e) =>
-                  void updateSettings({ default_diners: Math.max(1, Number(e.target.value) || 1) })
+                onCommit={(n) =>
+                  void (async () => {
+                    await updateSettings({ default_diners: n })
+                    await applyDinersChange(householdId, settings.default_diners, n)
+                  })()
                 }
               />
             </Field>
@@ -110,30 +113,20 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
             </Field>
 
             <Field label="צינון מנה (ימים)" hint="מנה שבושלה לא תוגרל שוב בתוך התקופה הזו.">
-              <input
-                className="field__input"
-                type="number"
-                inputMode="numeric"
+              <NumberInput
+                lazy
                 min={0}
                 value={settings.dish_cooldown_days}
-                onChange={(e) =>
-                  void updateSettings({ dish_cooldown_days: Math.max(0, Number(e.target.value) || 0) })
-                }
+                onCommit={(n) => void updateSettings({ dish_cooldown_days: n })}
               />
             </Field>
 
             <Field label="צינון רכיב (ימים)">
-              <input
-                className="field__input"
-                type="number"
-                inputMode="numeric"
+              <NumberInput
+                lazy
                 min={0}
                 value={settings.component_cooldown_days}
-                onChange={(e) =>
-                  void updateSettings({
-                    component_cooldown_days: Math.max(0, Number(e.target.value) || 0),
-                  })
-                }
+                onCommit={(n) => void updateSettings({ component_cooldown_days: n })}
               />
             </Field>
           </div>
@@ -474,7 +467,7 @@ function DishImagesSection({
 }
 
 function SyncSection({ household }: { household: Household }) {
-  const { state, pending } = useSyncStatus()
+  const { state, pending, problem } = useSyncStatus()
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
@@ -528,6 +521,14 @@ function SyncSection({ household }: { household: Household }) {
           {pending > 0 && ` · ${pending} ממתינים`}
         </span>
       </div>
+      {state === 'error' && (
+        <p className="field__hint" style={{ marginTop: 6, lineHeight: 1.6 }}>
+          {pending > 0
+            ? 'השינויים שמורים בטלפון הזה, אבל חלק מהם עוד לא הגיעו לטלפון השני. האפליקציה תנסה שוב לבד.'
+            : 'לא הצלחתי לקבל שינויים מהטלפון השני. האפליקציה תנסה שוב לבד.'}
+          {problem && <span dir="ltr" style={{ display: 'block', textAlign: 'start' }}>{problem}</span>}
+        </p>
+      )}
 
       {!signedInAs ? (
         <>
@@ -640,6 +641,16 @@ function SyncSection({ household }: { household: Household }) {
   )
 }
 
+/** "נוספו 3 מנות ורכיב אחד", leaving out a kind nothing was added of. */
+function addedText(dishes: number, components: number): string {
+  const parts: string[] = []
+  if (dishes) parts.push(dishes === 1 ? 'מנה אחת' : `${dishes} מנות`)
+  if (components) parts.push(components === 1 ? 'רכיב אחד' : `${components} רכיבים`)
+  const verb = dishes + components > 1 ? 'נוספו' : dishes ? 'נוספה' : 'נוסף'
+  const joined = parts.length === 2 ? `${parts[0]} ו${/^\d/.test(parts[1]) ? '־' : ''}${parts[1]}` : parts[0]
+  return `${verb} ${joined}`
+}
+
 function BackupSection({
   householdId,
   onToast,
@@ -650,16 +661,7 @@ function BackupSection({
   const [busy, setBusy] = useState(false)
 
   const exportJson = async () => {
-    const [dishes, components] = await Promise.all([
-      db.dishes.where('household_id').equals(householdId).toArray(),
-      db.components.where('household_id').equals(householdId).toArray(),
-    ])
-    const payload = {
-      schema: 'meal-planner v1.1',
-      exported_at: new Date().toISOString(),
-      dishes: alive(dishes),
-      components: alive(components),
-    }
+    const payload = await exportLibrary(householdId)
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -669,13 +671,48 @@ function BackupSection({
     URL.revokeObjectURL(url)
   }
 
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const importJson = async (file: File) => {
+    setBusy(true)
+    try {
+      const added = await importBackup(await file.text(), householdId)
+      onToast(
+        added.dishes + added.components > 0
+          ? addedText(added.dishes, added.components)
+          : 'הכל כבר נמצא במאגר',
+      )
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'לא הצלחתי לקרוא את הקובץ')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="card">
       <span className="label">גיבוי ומאגר</span>
       <div className="stack" style={{ marginTop: 10 }}>
         <button className="btn btn--ghost btn--block" onClick={() => void exportJson()}>
-          ייצוא המאגר כ־JSON
+          שמירת גיבוי של המאגר לקובץ
         </button>
+        <button
+          className="btn btn--ghost btn--block"
+          disabled={busy}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          שחזור מאגר מקובץ גיבוי
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = '' // lets the same file be picked again
+            if (file) void importJson(file)
+          }}
+        />
         <button
           className="btn btn--ghost btn--block"
           disabled={busy}
@@ -684,7 +721,7 @@ function BackupSection({
             const added = await importSeedLibrary(householdId)
             const parts: string[] = []
             if (added.dishes + added.components > 0) {
-              parts.push(`נוספו ${added.dishes} מנות ו־${added.components} רכיבים`)
+              parts.push(addedText(added.dishes, added.components))
             }
             if (added.backfilled > 0) {
               parts.push(`עודכנו מצרכים ב־${added.backfilled} פריטים קיימים`)
@@ -697,11 +734,17 @@ function BackupSection({
         </button>
       </div>
       <p className="field__hint" style={{ marginTop: 8 }}>
-        הייבוא מדלג על פריטים שכבר קיימים ומעדכן מצרכים חסרים בפריטים שכבר יובאו, אז אפשר
-        להריץ אותו שוב בלי לשכפל.
+        בגיבוי נשמרים המנות והרכיבים, בלי השבוע, ההיסטוריה וההגדרות. השחזור והייבוא מוסיפים רק מה שחסר, לפי שם, ולא משנים את המנות הקיימות. ייבוא מאגר
+        ההתחלה גם משלים מצרכים חסרים בפריטים שכבר יובאו.
       </p>
     </div>
   )
+}
+
+/** "23.12", for a list where the year is always clear. */
+const shortDate = (iso: string) => {
+  const [, month, day] = iso.split('-').map(Number)
+  return `${day}.${month}`
 }
 
 /** FR-5.6 — what was cooked, when, and how often over the last three months. */
@@ -730,7 +773,7 @@ function HistorySection({ householdId }: { householdId: string }) {
     for (const c of components ?? []) nameOf.set(c.id, c.name)
 
     const recent = (history ?? []).filter((h) => daysBetween(h.cooked_on, today) <= 92)
-    const grouped = new Map<string, { name: string; count: number; last: string; type: string }>()
+    const grouped = new Map<string, { id: string; name: string; count: number; last: string; type: string }>()
     for (const h of recent) {
       const key = h.entity_id
       const existing = grouped.get(key)
@@ -739,6 +782,7 @@ function HistorySection({ householdId }: { householdId: string }) {
         if (h.cooked_on > existing.last) existing.last = h.cooked_on
       } else {
         grouped.set(key, {
+          id: key,
           name: nameOf.get(h.entity_id) ?? 'פריט שנמחק',
           count: 1,
           last: h.cooked_on,
@@ -798,11 +842,12 @@ function HistorySection({ householdId }: { householdId: string }) {
         <>
           <Notice>שלושת החודשים האחרונים. הצינון מחושב מהתאריך האחרון בכל שורה.</Notice>
           {rows.map((row) => (
-            <div key={row.name + row.last} className="list-row">
+            <div key={row.id} className="list-row">
               <span className="list-row__name">{row.name}</span>
               <span className="item__qty">
                 {row.type !== 'dish' && `${COMPONENT_LABEL[row.type as 'protein']} · `}
                 {row.count === 1 ? 'פעם אחת' : `${row.count} פעמים`}
+                {` · ${row.last === today ? 'היום' : shortDate(row.last)}`}
               </span>
             </div>
           ))}

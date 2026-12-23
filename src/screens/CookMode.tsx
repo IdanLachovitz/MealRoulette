@@ -37,12 +37,14 @@ export function CookMode({
   steps,
   tips,
   onClose,
+  onFinish,
 }: {
   title: string
   ingredients: CookIngredient[]
   steps: string[]
   tips: string[]
   onClose: () => void
+  onFinish?: () => void
 }) {
   const pages: ({ kind: 'ingredients' } | { kind: 'step'; index: number })[] = [
     ...(ingredients.length > 0 ? [{ kind: 'ingredients' as const }] : []),
@@ -195,7 +197,10 @@ export function CookMode({
           → הקודם
         </button>
         {last ? (
-          <button type="button" className="btn btn--primary" style={{ flex: 2 }} onClick={onClose}>
+          <button type="button" className="btn btn--primary" style={{ flex: 2 }} onClick={() => {
+              onFinish?.()
+              onClose()
+            }}>
             סיימתי, בתיאבון 🍽️
           </button>
         ) : (
