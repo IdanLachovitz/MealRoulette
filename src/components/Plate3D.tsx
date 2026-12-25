@@ -9,12 +9,10 @@
  * little, turns three times and settles; the speckles and the uneven glaze
  * turn with it against light that stays put, so the turn is plain to see.
  *
- * The meal's picture is an ordinary <img> laid over the plate's well, not a
- * texture on the model: the picture usually comes straight from
- * Pollinations (quickMealPicture in sync/ai.ts), which serves a plain image
- * but refuses the cross-origin request WebGL would need to read it. The
- * camera never moves, so the well is projected once (per size) and the
- * picture is shaped to the ellipse it makes on screen.
+ * The meal's picture is put together from its foods' cut-outs
+ * (plateFoods.ts) and lies on the plate as a low 3D mound. The camera never
+ * moves, so the well is projected to the screen once (per size), for the
+ * tap target over the food and the glow while a picture is on its way.
  *
  * It only draws while something moves (a spin, a resize, a theme change),
  * so an idle plate costs nothing. Loaded lazily (see RouletteScreen), so
@@ -95,145 +93,33 @@ function foodGeometry(heightAt: (x: number, z: number, r: number) => number, rin
 }
 
 /**
- * Cuts the food out of its picture and reads its shape. The pictures are
- * asked for as food heaped in the middle of a plain background (see
- * generate-dish-image), so the background's colour, read off the border,
- * is made see-through: the food then sits straight on the 3D plate. The
- * edge also fades out round the rim, for a picture whose background isn't
- * plain after all.
+ * Reads the food's shape off its picture, which comes already cut out, on a
+ * see-through background (see plateFoods.ts).
  *
- * Returns the cut-out as a canvas for the texture, and a lookup of how
- * high the food is at a point: zero off the food, and on it brighter
- * parts higher (in a food photo the lit tops of things are brighter than
- * the gaps between them). Not true depth, but enough relief for the light
- * to catch a schnitzel, a heap of rice or a pile of salad.
+ * Returns the picture as a canvas for the texture, and a lookup of how high
+ * the food is at a point: zero off the food, and on it brighter parts higher
+ * (in a food photo the lit tops of things are brighter than the gaps between
+ * them). Not true depth, but enough relief for the light to catch a
+ * schnitzel, a heap of rice or a pile of salad.
  */
-function cutOutFood(img: HTMLImageElement) {
-  const size = 512
+function readFood(img: HTMLImageElement) {
+  const size = 640
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(img, 0, 0, size, size)
-  const image = ctx.getImageData(0, 0, size, size)
-  const px = image.data
-
-  // The background: the average of the outermost ring of pixels.
-  let br = 0
-  let bg = 0
-  let bb = 0
-  let n = 0
-  for (let i = 0; i < size; i += 4) {
-    for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) {
-      const k = (y * size + x) * 4
-      br += px[k]
-      bg += px[k + 1]
-      bb += px[k + 2]
-      n++
-    }
-  }
-  br /= n
-  bg /= n
-  bb /= n
-
-  // Pictures are asked for on a bright blue background (a "blue screen"):
-  // white rice or mashed potato on white can't be told from the background,
-  // and the soft shadows round the food stayed behind as a white rim. On a
-  // coloured background the cut goes by colour, not brightness, so shadows
-  // (darker blue) go with it and white food stays. Pictures made before
-  // that, on white, are still cut by brightness.
-  // Whether there is a background at all: the picture services now and
-  // then ignore the brief and send a close-up, food to the very edges. The
-  // ring's "background colour" is then just an average of food, and cutting
-  // by it left scattered crumbs on the plate. A plain background barely
-  // varies round the ring; such a picture is laid on the plate whole,
-  // cropped to a round portion, instead.
-  let spread = 0
-  for (let i = 0; i < size; i += 4) {
-    for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) {
-      const k = (y * size + x) * 4
-      spread += Math.sqrt((px[k] - br) ** 2 + (px[k + 1] - bg) ** 2 + (px[k + 2] - bb) ** 2) / 441
-    }
-  }
-  // Measured: plain backgrounds 0.01-0.09 (light falling unevenly on the
-  // blue), close-ups 0.19 and up.
-  const plain = spread / n < 0.14
-  const keyed = plain && Math.max(br, bg, bb) - Math.min(br, bg, bb) > 60
-  // The background's own channel (blue), and how far it stands above the
-  // other two there. A point is background as far as its blue stands above
-  // its red and green by as much: that holds in the background's shadows
-  // too (darker, but just as blue), which a cut by colour proportion kept,
-  // tinted teal, as a patch beside the food.
-  const keyChannel = bb >= br && bb >= bg ? 2 : bg >= br ? 1 : 0
-  const bgRgb = [br, bg, bb]
-  const bgExcess = Math.max(1, bgRgb[keyChannel] - Math.max(bgRgb[(keyChannel + 1) % 3], bgRgb[(keyChannel + 2) % 3]))
-
-  const smooth = (a: number, b: number, x: number) => {
-    const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
-    return t * t * (3 - 2 * t)
-  }
+  const px = ctx.getImageData(0, 0, size, size).data
   const alpha = new Float32Array(size * size)
   const lum = new Float32Array(size * size)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = y * size + x
-      const k = i * 4
-      let distance: number
-      if (!plain) {
-        distance = 1
-      } else if (keyed) {
-        const others = Math.max(px[k + ((keyChannel + 1) % 3)], px[k + ((keyChannel + 2) % 3)])
-        // 0 on the background, below 0 on food (no food is that blue).
-        distance = 1 - (px[k + keyChannel] - others) / bgExcess
-        // Blue held down to the other two, so no blue fringe from the
-        // background is left on the food's edges.
-        px[k + keyChannel] = Math.min(px[k + keyChannel], others)
-      } else {
-        const dr = px[k] - br
-        const dg = px[k + 1] - bg
-        const db = px[k + 2] - bb
-        distance = Math.sqrt(dr * dr + dg * dg + db * db) / 441
-      }
-      const dx = x / (size - 1) - 0.5
-      const dy = y / (size - 1) - 0.5
-      // A whole picture (no background) is cut to a round portion a little
-      // inside the frame, with a soft edge.
-      const edge = plain
-        ? 1 - smooth(0.4, 0.5, Math.sqrt(dx * dx + dy * dy))
-        : 1 - smooth(0.36, 0.42, Math.sqrt(dx * dx + dy * dy))
-      alpha[i] = (keyed ? smooth(0.45, 0.8, distance) : smooth(0.07, 0.17, distance)) * edge
-      lum[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255
-    }
-  }
-
-  // Specks and holes left by the cut, smoothed away: each point's alpha
-  // averaged with its neighbours'.
-  const soft = new Float32Array(alpha.length)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let sum = 0
-      let count = 0
-      for (let oy = -2; oy <= 2; oy++) {
-        for (let ox = -2; ox <= 2; ox++) {
-          const xx = x + ox * 2
-          const yy = y + oy * 2
-          if (xx < 0 || yy < 0 || xx >= size || yy >= size) continue
-          sum += alpha[yy * size + xx]
-          count++
-        }
-      }
-      soft[y * size + x] = sum / count
-    }
-  }
   let foodLum = 0
   let foodArea = 0
-  for (let i = 0; i < soft.length; i++) {
-    const a = smooth(0.25, 0.6, soft[i])
-    soft[i] = a
-    px[i * 4 + 3] = Math.round(a * 255)
-    foodLum += lum[i] * a
-    foodArea += a
+  for (let i = 0; i < alpha.length; i++) {
+    const k = i * 4
+    alpha[i] = px[k + 3] / 255
+    lum[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) / 255
+    foodLum += lum[i] * alpha[i]
+    foodArea += alpha[i]
   }
-  ctx.putImageData(image, 0, 0)
   const mean = foodArea ? foodLum / foodArea : 0.5
 
   // u, v as on the texture: v = 1 is the picture's top row. Averaged over
@@ -244,13 +130,15 @@ function cutOutFood(img: HTMLImageElement) {
     let a = 0
     let l = 0
     let count = 0
-    for (let oy = -6; oy <= 6; oy += 3) {
-      for (let ox = -6; ox <= 6; ox += 3) {
+    for (let oy = -8; oy <= 8; oy += 4) {
+      for (let ox = -8; ox <= 8; ox += 4) {
         const xx = Math.min(size - 1, Math.max(0, cx + ox))
         const yy = Math.min(size - 1, Math.max(0, cy + oy))
         const i = yy * size + xx
-        a += soft[i]
-        l += lum[i]
+        a += alpha[i]
+        // See-through points count as average, not as black: no dents
+        // round the food's edge.
+        l += lum[i] * alpha[i] + mean * (1 - alpha[i])
         count++
       }
     }
@@ -402,16 +290,13 @@ export interface Plate3DProps {
   /** Shown instead when the phone can't draw WebGL. */
   fallback: ReactNode
   /**
-   * Tapping the meal's picture: shows it full size. Gets the food cut out of
-   * its blue background (a PNG), when the 3D plate made one.
+   * Tapping the meal's picture: shows it full size.
    */
-  onOpenPhoto?: (cutOut?: string) => void
+  onOpenPhoto?: () => void
 }
 
 export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallback, onOpenPhoto }: Plate3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
-  /** The food cut out of the current picture, for the full-size view. */
-  const cutOutRef = useRef<string | null>(null)
   const [failed, setFailed] = useState(false)
   // Where the well lands on screen, as percentages of the plate box.
   const [well, setWell] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
@@ -522,7 +407,6 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     let foodToken = 0
     let foodStart = -1
     const removeFood = () => {
-      cutOutRef.current = null
       if (!food) return
       plate.remove(food)
       food.geometry.dispose()
@@ -545,16 +429,16 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
         return
       }
       if (token !== foodToken) return
-      const { canvas, sample } = cutOutFood(img)
-      cutOutRef.current = canvas.toDataURL('image/png')
+      const { canvas, sample } = readFood(img)
       // Off the food the surface lies flat on the plate (and can't be seen);
       // on it, it rises toward the middle like a served heap, with the
-      // picture's relief on top.
+      // picture's relief on top. Low at the rim: a tall edge there stretched
+      // the picture's last pixels into streaks down its side.
       const geometry = foodGeometry((x, z, r) => {
         const t = r / FOOD_R
         const dome = Math.pow(Math.max(0, 1 - t * t), 0.9)
         const { alpha, relief } = sample((x / FOOD_R + 1) / 2, (-z / FOOD_R + 1) / 2)
-        const height = FOOD_HEIGHT * (0.35 + 0.65 * dome) + relief * FOOD_RELIEF
+        const height = FOOD_HEIGHT * (0.12 + 0.88 * dome) + relief * FOOD_RELIEF
         return WELL_Y + 0.004 + Math.max(0, height) * Math.pow(alpha, 0.7)
       })
       const map = new THREE.CanvasTexture(canvas)
@@ -694,14 +578,9 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     if (spinKey > 0) api.current?.spin()
   }, [spinKey])
 
-  // A picture the app holds itself (a data URL, as Cloudflare's are) becomes
-  // 3D food on the plate. One from another site (Pollinations, the backup)
-  // can't be drawn by WebGL, which may not read another site's images, so
-  // it's laid flat over the plate instead.
-  const photo3d = !!photo && photo.startsWith('data:')
   useEffect(() => {
-    api.current?.setFood(photo3d ? photo : null)
-  }, [photo, photo3d])
+    api.current?.setFood(photo)
+  }, [photo])
 
   useEffect(() => {
     // The theme's colours are read from CSS, which updates in the same
@@ -717,27 +596,15 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     : undefined
   return (
     <div ref={hostRef} className="plate3d">
-      {wellStyle && photo && photo3d && (
+      {wellStyle && photo && (
         // Over the 3D food, invisible: tapping it opens the picture full size.
         <button
           type="button"
           className="plate3d__hit"
           style={wellStyle}
-          onClick={() => onOpenPhoto?.(cutOutRef.current ?? undefined)}
-          aria-label="הצגת התמונה של הארוחה בגדול"
-        />
-      )}
-      {wellStyle && photo && !photo3d && (
-        <button
-          key={photo}
-          type="button"
-          className="plate3d__photo"
-          style={wellStyle}
           onClick={() => onOpenPhoto?.()}
           aria-label="הצגת התמונה של הארוחה בגדול"
-        >
-          <img src={photo} alt="" decoding="async" referrerPolicy="no-referrer" />
-        </button>
+        />
       )}
       {wellStyle && loading && <div className="plate3d__waiting" style={wellStyle} />}
     </div>

@@ -50,7 +50,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        // The plates' foods too (28 small cut-outs), so the roulette's plate
+        // has its food offline from the start.
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2}', 'plate-foods/*.webp'],
         // Supabase responses are never precached — sync owns freshness, not the SW.
         navigateFallback: 'index.html',
         // Push notifications (public/push-sw.js) — kept as a plain file next

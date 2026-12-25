@@ -109,7 +109,7 @@ async function shrink(dataUrl: string, maxDim: number): Promise<string> {
 }
 
 /**
- * The shared picture of a combo, if any household has made it already: a
+ * The shared picture of a food, if any household has made it already: a
  * public file in the combo-photos bucket, named by comboShareKey. Nothing
  * there (or offline) resolves to null.
  */
@@ -126,15 +126,17 @@ async function sharedMealPicture(name: string): Promise<string | null> {
 }
 
 /**
- * The roulette's meal picture. One picture per combo is shared by every
- * household: the stored one if someone has rolled this plate before (well
+ * The picture of one food on the roulette's plate, for a food the household
+ * added; the starter foods' pictures come with the app, and the plate is put
+ * together from them (see components/plateFoods.ts). One picture per name is
+ * shared by every household: the stored one if there is one already (well
  * under a second, and none of the daily picture allowance), otherwise a new
  * one, which the function then stores for everyone (`share`). A new one is
  * Cloudflare FLUX.2 (about 5 s), or once its free daily allowance is used
  * up, NVIDIA's copy of the same model (slower at busy times, up to a minute
  * or two). Never Pollinations: its pictures looked nothing like the rest.
- * Asked for on a plain blue background, which the 3D plate cuts away (see
- * Plate3D).
+ * Asked for on a plain blue background, which is then cut away (see cutOut
+ * in components/plateFoods.ts).
  */
 export async function quickMealPicture(
   name: string,
