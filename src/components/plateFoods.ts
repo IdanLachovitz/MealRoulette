@@ -1,7 +1,7 @@
 /**
  * The roulette's plate of food, put together on the phone from one cut-out
- * picture per food: the carb as a bed, the vegetable and the protein on it
- * (see engine/plateLayout.ts for what goes where).
+ * picture per food: the protein on half the plate, the carb and the vegetable
+ * on a quarter each (see engine/plateLayout.ts).
  *
  * It used to be one AI picture per combination. There are hundreds of those,
  * each took seconds to minutes to make and the free services have a daily
@@ -12,7 +12,17 @@
  */
 import { db, getMeta, setMeta } from '../db/db'
 import { comboShareText } from '../engine/comboKey'
-import { bundledFoodFile, fitFood, plateSpots } from '../engine/plateLayout'
+import {
+  bundledFoodFile,
+  fitPiece,
+  foodKind,
+  loosePatches,
+  outsideSpot,
+  plateSpots,
+  spotCentre,
+  spotReach,
+} from '../engine/plateLayout'
+import type { FoodSpot } from '../engine/plateLayout'
 import { quickMealPicture } from '../sync/ai'
 import type { ComponentType } from '../types'
 
@@ -153,29 +163,186 @@ async function foodFromOnline(food: PlateFood): Promise<Picture | null> {
   }
 }
 
+/**
+ * A soft food in the shape of its section. The cut-outs are round, so each is
+ * stretched outward from its middle, by direction, until its own rough edge
+ * lies on the section's edge: nothing is sliced, and no straight cut runs
+ * through the rice.
+ */
+function shapeSoft(picture: Picture, spot: FoodSpot): HTMLCanvasElement {
+  const source = document.createElement('canvas')
+  const sw = (source.width = picture.width)
+  const sh = (source.height = picture.height)
+  const sctx = source.getContext('2d', { willReadFrequently: true })!
+  sctx.drawImage(picture, 0, 0)
+  const from = sctx.getImageData(0, 0, sw, sh).data
+
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  const ctx = canvas.getContext('2d')!
+  const out = ctx.createImageData(SIZE, SIZE)
+  const steps = 360
+  const reach = spotReach(spot, steps)
+  const furthest = Math.max(...reach)
+  const c = spotCentre(spot)
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const dx = (x + 0.5) / SIZE - 0.5 - c.x
+      const dy = (y + 0.5) / SIZE - 0.5 - c.y
+      const d = Math.hypot(dx, dy)
+      if (d > furthest || d === 0) continue
+      const turn = ((Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1) * steps
+      const i0 = Math.floor(turn) % steps
+      const edge = reach[i0] + (reach[(i0 + 1) % steps] - reach[i0]) * (turn - Math.floor(turn))
+      const share = d / edge
+      if (share >= 1) continue
+      // Where that is on the round picture, blended from its four pixels
+      // (weighted by how solid they are, so no dark rim comes in).
+      const sx = (0.5 + (dx / d) * share * 0.5) * (sw - 1)
+      const sy = (0.5 + (dy / d) * share * 0.5) * (sh - 1)
+      const x0 = Math.min(sw - 2, Math.floor(sx))
+      const y0 = Math.min(sh - 2, Math.floor(sy))
+      let red = 0
+      let green = 0
+      let blue = 0
+      let alpha = 0
+      for (let k = 0; k < 4; k++) {
+        const ox = k & 1
+        const oy = k >> 1
+        const p = ((y0 + oy) * sw + x0 + ox) * 4
+        const weight = (ox ? sx - x0 : 1 - sx + x0) * (oy ? sy - y0 : 1 - sy + y0) * from[p + 3]
+        red += from[p] * weight
+        green += from[p + 1] * weight
+        blue += from[p + 2] * weight
+        alpha += weight
+      }
+      if (!alpha) continue
+      const o = (y * SIZE + x) * 4
+      out.data[o] = red / alpha
+      out.data[o + 1] = green / alpha
+      out.data[o + 2] = blue / alpha
+      out.data[o + 3] = alpha
+    }
+  }
+  ctx.putImageData(out, 0, 0)
+  return canvas
+}
+
+/**
+ * A section filled with loose pieces at their real shape. Peas cut in half
+ * along a straight line looked wrong, so the trimming goes round pieces: the
+ * lit top of each is brighter than the gaps between them, so every point
+ * climbs to the brightest one near it, the points that end up together are
+ * one piece, and a piece stays if most of it is inside the section.
+ *
+ * Worked out at half size, and only the mask is: at full size it held a
+ * phone up for seconds.
+ */
+function trimLoose(picture: Picture, spot: FoodSpot): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  for (const p of loosePatches(spot)) {
+    const scale = (p.size * SIZE) / Math.max(picture.width, picture.height)
+    ctx.setTransform(1, 0, 0, 1, (0.5 + p.x) * SIZE, (0.5 + p.y) * SIZE)
+    ctx.rotate((p.turn * Math.PI) / 180)
+    ctx.scale(scale, scale)
+    ctx.drawImage(picture, -picture.width / 2, -picture.height / 2)
+  }
+  if (spot.to - spot.from >= 360) return canvas
+
+  const side = SIZE / 2
+  const n = side * side
+  const mask = document.createElement('canvas')
+  mask.width = mask.height = side
+  const mctx = mask.getContext('2d', { willReadFrequently: true })!
+  mctx.drawImage(canvas, 0, 0, side, side)
+  const image = mctx.getImageData(0, 0, side, side)
+  const px = image.data
+
+  // Brightness, smoothed, so that a piece has one top, not one per crumb.
+  // The outermost points stay 0 throughout, so no neighbour is off the grid.
+  let light = new Float32Array(n)
+  for (let i = 0, k = 0; i < n; i++, k += 4) light[i] = (0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]) * px[k + 3]
+  let next = new Float32Array(n)
+  for (let pass = 0; pass < 8; pass++) {
+    const step = pass % 2 ? side : 1
+    for (let i = side; i < n - side; i++) next[i] = light[i - step] + light[i] + light[i + step]
+    const swap = light
+    light = next
+    next = swap
+  }
+  // Each point's brightest neighbour, then followed up to the top.
+  const top = new Int32Array(n)
+  const around = [-1, 1, -side, side, -side - 1, -side + 1, side - 1, side + 1]
+  for (let i = 0; i < n; i++) {
+    let best = i
+    if (light[i] > 0) {
+      for (let k = 0; k < 8; k++) {
+        const j = i + around[k]
+        if (light[j] > light[best]) best = j
+      }
+    }
+    top[i] = best
+  }
+  for (let i = 0; i < n; i++) {
+    let t = i
+    while (top[t] !== t) {
+      top[t] = top[top[t]]
+      t = top[t]
+    }
+    top[i] = t
+  }
+  const inside = new Int32Array(n)
+  for (let i = 0; i < n; i++) {
+    if (px[i * 4 + 3] < 128) continue
+    const out = outsideSpot(spot, ((i % side) + 0.5) / side - 0.5, (Math.floor(i / side) + 0.5) / side - 0.5)
+    inside[top[i]] += out < 0 ? 1 : -1
+  }
+  for (let i = 0; i < n; i++) px[i * 4 + 3] = inside[top[i]] > 0 ? 255 : 0
+  mctx.putImageData(image, 0, 0)
+  // Enlarged, the mask's edge comes out soft, so the trim isn't jagged.
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(mask, 0, 0, SIZE, SIZE)
+  return canvas
+}
+
+/** Lets the phone draw a few frames: the plate is spinning while its food is put together. */
+const breathe = () => new Promise((r) => setTimeout(r, 40))
+
 /** Draws the foods onto one see-through picture; null when there's nothing to draw. */
-function compose(foods: PlateFood[], pictures: (Picture | null)[]): string | null {
-  const byType = new Map<ComponentType, Picture>()
+async function compose(foods: PlateFood[], pictures: (Picture | null)[]): Promise<string | null> {
+  const byType = new Map<ComponentType, { name: string; picture: Picture }>()
   foods.forEach((f, i) => {
     const picture = pictures[i]
-    if (picture) byType.set(f.type, picture)
+    if (picture) byType.set(f.type, { name: f.name, picture })
   })
   if (byType.size === 0) return null
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = SIZE
   const ctx = canvas.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
+  // A soft shadow round each food, away from the light at the top left, so
+  // it sits on the plate and stands apart from its neighbours.
+  ctx.shadowColor = 'rgba(35, 20, 8, 0.5)'
+  ctx.shadowBlur = SIZE * 0.018
+  ctx.shadowOffsetX = SIZE * 0.005
+  ctx.shadowOffsetY = SIZE * 0.008
   for (const spot of plateSpots([...byType.keys()])) {
-    const picture = byType.get(spot.type)!
-    const { w, h } = fitFood(picture.width, picture.height, spot.size * SIZE)
-    // A soft shadow under each food, away from the light at the top left, so
-    // it sits on what's below it. Neutral and brown, whatever the plate.
-    ctx.shadowColor = 'rgba(35, 20, 8, 0.5)'
-    ctx.shadowBlur = SIZE * 0.022
-    ctx.shadowOffsetX = SIZE * 0.007
-    ctx.shadowOffsetY = SIZE * 0.011
-    ctx.drawImage(picture, spot.x * SIZE - w / 2, spot.y * SIZE - h / 2, w, h)
+    await breathe()
+    const { name, picture } = byType.get(spot.type)!
+    const how = foodKind(name, picture.width, picture.height)
+    if (how.kind === 'piece') {
+      const { w, h } = fitPiece(picture.width, picture.height, how.stretch, spot)
+      const c = spotCentre(spot)
+      ctx.drawImage(picture, (0.5 + c.x - w / 2) * SIZE, (0.5 + c.y - h / 2) * SIZE, w * SIZE, h * SIZE)
+    } else {
+      ctx.drawImage(how.kind === 'soft' ? shapeSoft(picture, spot) : trimLoose(picture, spot), 0, 0)
+    }
   }
+  await breathe()
   return canvas.toDataURL('image/png')
 }
 
@@ -187,10 +354,10 @@ function compose(foods: PlateFood[], pictures: (Picture | null)[]): string | nul
 export async function buildPlate(foods: PlateFood[], show: (url: string | null, done: boolean) => void): Promise<void> {
   const pictures = await Promise.all(foods.map(foodAtHand))
   const missing = pictures.some((p, i) => !p && !bundledFoodFile(foods[i].name))
-  show(compose(foods, pictures), !missing)
+  show(await compose(foods, pictures), !missing)
   if (!missing) return
   const all = await Promise.all(pictures.map((p, i) => p ?? foodFromOnline(foods[i])))
-  show(compose(foods, all), true)
+  show(await compose(foods, all), true)
 }
 
 /** Removes the pictures of whole plates this phone kept before plates were built from foods (up to 4 MB). */
