@@ -198,59 +198,63 @@ function isRowError(error: { code?: string }): boolean {
 /**
  * Send everything waiting. A table that fails doesn't hold up the others, and a
  * single row the server won't take doesn't hold up its table: it stays queued,
- * with the reason, while the rest go through. Returns the first failure.
+ * with the reason, while the rest go through. The tables go up side by side, so
+ * planning a day (a cook, its days, its shopping) takes as long as one table
+ * rather than all of them in a row. Returns the first failure.
  */
 export async function push(client: SupabaseClient, householdId: string): Promise<unknown> {
-  let failure: unknown = null
   const pending = await pendingRows(householdId)
+  const failures = await Promise.all(TABLES.map((table) => pushTable(client, table, pending)))
+  return failures.find((f) => f != null) ?? null
+}
 
-  for (const table of TABLES) {
-    const queued = pending.filter((r) => r.table === table)
-    // Collapse repeated writes to the same row — only the last payload matters.
-    const latest = new Map<string, Synced>()
-    for (const row of queued) latest.set(row.row_id, row.payload)
-    const rows = [...latest.values()]
+async function pushTable(client: SupabaseClient, table: SyncTable, pending: PendingRow[]): Promise<unknown> {
+  let failure: unknown = null
+  const queued = pending.filter((r) => r.table === table)
+  // Collapse repeated writes to the same row — only the last payload matters.
+  const latest = new Map<string, Synced>()
+  for (const row of queued) latest.set(row.row_id, row.payload)
+  const rows = [...latest.values()]
 
-    for (let i = 0; i < rows.length; i += PUSH_BATCH) {
-      const batch = rows.slice(i, i + PUSH_BATCH)
-      const refused = new Set<string>()
-      try {
-        const checked = await dropOutdated(client, table, batch)
-        // Rows the app made by itself only fill a gap. Someone's real edit can
-        // land between the check above and this write, and must not be replaced.
-        const fillers = checked.filter((r) => time(r.updated_at) <= time(UNTOUCHED))
-        if (fillers.length) {
-          const { error } = await client
-            .from(table)
-            .upsert(fillers as never[], { onConflict: 'id', ignoreDuplicates: true })
-          if (error) throw error
-        }
-        const ready = checked.filter((r) => !fillers.includes(r))
-        if (ready.length) {
-          const { error } = await client.from(table).upsert(ready as never[], { onConflict: 'id' })
-          if (error && !isRowError(error)) throw error
-          if (error) {
-            for (const row of ready) {
-              const { error: rowError } = await client.from(table).upsert([row] as never[], { onConflict: 'id' })
-              if (!rowError) continue
-              if (!isRowError(rowError)) throw rowError
-              refused.add(row.id)
-              failure ??= rowError
-              const seqs = queued.filter((q) => q.row_id === row.id).map((q) => q.seq!)
-              await db.outbox.where('seq').anyOf(seqs).modify((q) => {
-                q.attempts++
-                q.last_error = rowError.message
-              })
-            }
+  for (let i = 0; i < rows.length; i += PUSH_BATCH) {
+    const batch = rows.slice(i, i + PUSH_BATCH)
+    const refused = new Set<string>()
+    try {
+      const checked = await dropOutdated(client, table, batch)
+      // Rows the app made by itself only fill a gap. Someone's real edit can
+      // land between the check above and this write, and must not be replaced.
+      const fillers = checked.filter((r) => time(r.updated_at) <= time(UNTOUCHED))
+      if (fillers.length) {
+        const { error } = await client
+          .from(table)
+          .upsert(fillers as never[], { onConflict: 'id', ignoreDuplicates: true })
+        if (error) throw error
+      }
+      const ready = checked.filter((r) => !fillers.includes(r))
+      if (ready.length) {
+        const { error } = await client.from(table).upsert(ready as never[], { onConflict: 'id' })
+        if (error && !isRowError(error)) throw error
+        if (error) {
+          for (const row of ready) {
+            const { error: rowError } = await client.from(table).upsert([row] as never[], { onConflict: 'id' })
+            if (!rowError) continue
+            if (!isRowError(rowError)) throw rowError
+            refused.add(row.id)
+            failure ??= rowError
+            const seqs = queued.filter((q) => q.row_id === row.id).map((q) => q.seq!)
+            await db.outbox.where('seq').anyOf(seqs).modify((q) => {
+              q.attempts++
+              q.last_error = rowError.message
+            })
           }
         }
-      } catch (err) {
-        failure ??= err
-        break
       }
-      const sent = new Set(batch.map((r) => r.id).filter((id) => !refused.has(id)))
-      await db.outbox.bulkDelete(queued.filter((q) => sent.has(q.row_id)).map((q) => q.seq!))
+    } catch (err) {
+      failure ??= err
+      break
     }
+    const sent = new Set(batch.map((r) => r.id).filter((id) => !refused.has(id)))
+    await db.outbox.bulkDelete(queued.filter((q) => sent.has(q.row_id)).map((q) => q.seq!))
   }
   return failure
 }
@@ -299,21 +303,29 @@ export async function resetWatermarks(householdId: string): Promise<void> {
  * more changes than fit in a request had its remainder skipped for good once
  * another table's newer rows moved the mark past it. Only this kitchen's rows
  * are asked for: an account that joined a partner's is still a member of its own.
+ *
+ * The first pages are fetched together, since usually there's nothing past them,
+ * but merged in table order, so a cook is here before the days that point at it.
  */
 export async function pull(client: SupabaseClient, householdId: string): Promise<void> {
   const marks = await getMeta<Partial<Record<SyncTable, string>>>(watermarksKey(householdId), {})
-  for (const table of TABLES) {
-    const since = marks[table] ?? '1900-01-01T00:00:00Z' // before UNTOUCHED rows, so they arrive too
+  const sinceOf = (table: SyncTable) => marks[table] ?? '1900-01-01T00:00:00Z' // before UNTOUCHED rows, so they arrive too
+  const page = async (table: SyncTable, since: string, from: number) =>
+    client
+      .from(table)
+      .select('*')
+      .eq('household_id', householdId)
+      .gt('updated_at', since)
+      .order('updated_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PULL_PAGE - 1)
+  const first = await Promise.all(TABLES.map((table) => page(table, sinceOf(table), 0)))
+
+  for (const [i, table] of TABLES.entries()) {
+    const since = sinceOf(table)
     let newest = since
     for (let from = 0; ; from += PULL_PAGE) {
-      const { data, error } = await client
-        .from(table)
-        .select('*')
-        .eq('household_id', householdId)
-        .gt('updated_at', since)
-        .order('updated_at', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, from + PULL_PAGE - 1)
+      const { data, error } = from === 0 ? first[i] : await page(table, since, from)
       if (error) throw error
       const rows = (data ?? []) as Synced[]
       if (rows.length === 0) break
@@ -402,6 +414,25 @@ export function shouldKeepLocal(table: SyncTable, local: Synced, remote: Synced,
   return time(local.updated_at) > time(remote.updated_at)
 }
 
+/**
+ * Tables whose rows are taken straight from the realtime message, so a tick on
+ * the shopping list shows on the other phone at once. Not dishes, components or
+ * the household: a big row (a dish with its photo) can arrive with fields cut.
+ */
+const LIVE_TABLES = new Set<SyncTable>(['week_plans', 'cook_sessions', 'day_slots', 'cook_history', 'shopping_items'])
+
+/**
+ * A change the server just announced. False when it's no news here, which is
+ * mostly this phone's own writes coming back: those used to cost a full sync each.
+ */
+export async function receiveLive(table: SyncTable, row: Partial<Synced>, complete: boolean): Promise<boolean> {
+  if (!row.id || !row.updated_at) return true
+  const here = (await TABLE_MAP[table]().get(row.id)) as Synced | undefined
+  if (here && time(here.updated_at) >= time(row.updated_at)) return false
+  if (complete && LIVE_TABLES.has(table)) await applyRemote(table, [row as Synced])
+  return true
+}
+
 /** Realtime + connectivity wiring. Called once at start-up. */
 export function startSync(householdId: string): () => void {
   if (!isSyncConfigured) return () => {}
@@ -422,11 +453,10 @@ export function startSync(householdId: string): () => void {
           void (async () => {
             const row = change.new as Partial<Synced>
             const mark = (await getMeta<Partial<Record<SyncTable, string>>>(watermarksKey(householdId), {}))[table]
+            if (!(await receiveLive(table, row, !change.errors?.length))) return
             // An edit made earlier and only sent now: the watermark is past it.
-            if (row.id && row.updated_at && mark && time(row.updated_at) <= time(mark)) {
-              const here = (await TABLE_MAP[table]().get(row.id)) as Synced | undefined
-              if (!here || time(here.updated_at) < time(row.updated_at)) lastReconcile = 0
-            }
+            if (row.updated_at && mark && time(row.updated_at) <= time(mark)) lastReconcile = 0
+            // Still a full sync: it brings what the message couldn't, and repairs the week.
             requestSync()
           })()
         },

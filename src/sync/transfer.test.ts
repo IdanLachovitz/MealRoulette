@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { save, saveInitial, stampAfter } from '../db/repo'
-import { ensurePublished, pull, push, reconcile, resetWatermarks } from './sync'
+import { ensurePublished, receiveLive, pull, push, reconcile, resetWatermarks } from './sync'
 import { FakeServer } from './fakeServer'
 import type { SyncTable } from '../db/db'
 import type { Synced } from '../types'
@@ -102,6 +102,28 @@ describe('publishing on sign-in', () => {
     accept(calls)
     await ensurePublished(server.client(), 'me', 'k3')
     expect(calls).toEqual(['create_household k3'])
+  })
+})
+
+describe('live changes', () => {
+  it('shows a tick from the other phone without waiting for a sync', async () => {
+    await db.shoppingItems.put(row('milk', '2026-12-01T10:00:00Z', { is_checked: false }) as never)
+    expect(await receiveLive('shopping_items', row('milk', '2026-12-01T10:00:01+00:00', { is_checked: true }), true)).toBe(true)
+    expect(await db.shoppingItems.get('milk')).toMatchObject({ is_checked: true })
+  })
+
+  it("ignores this phone's own write coming back, and an older one", async () => {
+    await db.shoppingItems.put(row('milk', '2026-12-01T10:00:00.000Z', { is_checked: true }) as never)
+    expect(await receiveLive('shopping_items', row('milk', '2026-12-01T10:00:00+00:00'), true)).toBe(false)
+    expect(await receiveLive('shopping_items', row('milk', '2026-12-01T09:00:00+00:00', { is_checked: false }), true)).toBe(false)
+    expect(await db.shoppingItems.get('milk')).toMatchObject({ is_checked: true })
+  })
+
+  it('leaves a dish, or a message with fields cut, to the sync', async () => {
+    expect(await receiveLive('dishes', row('d', '2026-12-01T10:00:00Z'), true)).toBe(true)
+    expect(await receiveLive('shopping_items', row('s', '2026-12-01T10:00:00Z'), false)).toBe(true)
+    expect(await db.dishes.count()).toBe(0)
+    expect(await db.shoppingItems.count()).toBe(0)
   })
 })
 
