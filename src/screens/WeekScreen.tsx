@@ -402,7 +402,7 @@ export function WeekScreen({
           strong: true,
           secIcon: 'swap',
           secLabel: 'החלף מנה',
-          onSecondary: () => openPicker(day.date),
+          onSecondary: () => setChooserDate(day.date),
         }
       : kind === 'leftovers'
         ? {
@@ -706,8 +706,8 @@ export function WeekScreen({
         />
       )}
 
-      {/* "בכל זאת לבשל" on a leftovers day asks how to fill it: spin, or
-          pick straight from the library. */}
+      {/* The swap arrows, on a cook day and a leftovers day alike, ask how to
+          choose the dish: spin, or pick straight from the library. */}
       {chooserDate && (
         <Sheet title={`מה מבשלים ב${dayName(chooserDate)}?`} onClose={() => setChooserDate(null)}>
           <div className="stack">
