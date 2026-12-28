@@ -260,7 +260,8 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
                 אפשר להכין — בלי שום דבר חסר
               </div>
               {fullMatches.length > 0 ? (
-                fullMatches.map(({ dish, total }) => (
+                <div className="card-grid">
+                {fullMatches.map(({ dish, total }) => (
                   <div key={dish.id} className="card" style={{ marginBottom: 8 }}>
                     <div className="row row--between">
                       <span style={{ fontWeight: 500 }}>{dish.name}</span>
@@ -268,7 +269,8 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
                     </div>
                     <AssignButton onClick={() => setAssigning(dish)} />
                   </div>
-                ))
+                ))}
+                </div>
               ) : (
                 <p className="muted">
                   אין עדיין מנה מהמאגר שמכוסה לגמרי — אבל יש מנות שהמרכיב העיקרי שלהן אצלך, למטה.
@@ -284,6 +286,7 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
               <div className="label" style={{ marginBottom: 8, marginTop: 14 }}>
                 יש לך את העיקר — חסר עוד
               </div>
+              <div className="card-grid">
               {partialMatches.map(({ dish, missing, covered, total }) => (
                 <div key={dish.id} className="card" style={{ marginBottom: 8 }}>
                   <div className="row row--between">
@@ -303,6 +306,7 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
                   <AssignButton onClick={() => setAssigning(dish)} />
                 </div>
               ))}
+              </div>
             </>
           )}
 

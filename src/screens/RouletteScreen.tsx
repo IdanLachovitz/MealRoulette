@@ -6,6 +6,8 @@ import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { useIsDesktop } from '../components/device'
+import { DishPicture } from '../components/DishArt'
 import { Reel } from '../components/Reel'
 import type { ReelItem } from '../components/Reel'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
@@ -114,7 +116,14 @@ export function RouletteScreen({
   // around the reel takes up (header, mode switch, filters, result, buttons,
   // nav), measured on the screen itself.
   const viewportH = useViewportHeight()
-  const dishRow = Math.round(Math.max(56, Math.min(96, (viewportH - 500) / 3)))
+  const desktop = useIsDesktop()
+  // On a desktop the result sits beside the reel, not under it, so the reel
+  // has nearly the whole height to itself.
+  const dishRow = Math.round(
+    desktop
+      ? Math.max(80, Math.min(150, (viewportH - 240) / 3))
+      : Math.max(56, Math.min(96, (viewportH - 500) / 3)),
+  )
 
   const timeFilter = useMemo(
     () => ({ max: settings.max_prep_time_filter, min: settings.min_prep_time_filter }),
@@ -656,6 +665,8 @@ function DishMode({
   onClearFilter: () => void
   onAddDish: () => void
 }) {
+  const desktop = useIsDesktop()
+  const { settings } = useApp()
   // EC-2 / EC-4 — too few dishes, or a filter that empties the reel.
   if (pool.length < 2) {
     return (
@@ -686,7 +697,7 @@ function DishMode({
   const landed = winner && !spinning
 
   return (
-    <div>
+    <div className="spin-board">
       <Reel
         items={items}
         winnerId={winner?.id ?? null}
@@ -696,9 +707,18 @@ function DishMode({
         ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
       />
 
+      {/* A box only on a desktop, where it stands beside the reel (and has
+          room for the dish's photo); display: contents on a phone. */}
+      <div className="spin-side">
       <div className="reel-result" aria-live="polite">
         {landed ? (
           <>
+            {desktop && (
+              <>
+                <DishPicture className="dish-shot" name={winner.name} imageUrl={dishPhotoUrl(winner, settings)} />
+                <p className="reel-result__title">{winner.name}</p>
+              </>
+            )}
             <div className="meta meta--center">
               <span>
                 <Icon name="people" size={18} />
@@ -742,6 +762,7 @@ function DishMode({
           <Icon name="wheel" size={22} />
           {spinning ? 'מסתובב…' : winner ? 'שוב' : 'סובב'}
         </button>
+      </div>
       </div>
     </div>
   )
@@ -963,6 +984,8 @@ function ComboMode({
         </Modal>
       )}
 
+      {/* Beside the plate on a desktop; display: contents on a phone. */}
+      <div className="spin-side">
       {/* FR-3.3, extended to every part: each chip says what's on the plate
           now ("עם ירק" / "בלי ירק") and flips it. The last part left can't be
           taken off. */}
@@ -1082,6 +1105,7 @@ function ComboMode({
             <Icon name="more" size={24} />
           </button>
         )}
+      </div>
       </div>
 
       {/* Saving and "לא להציע שוב" are in the "⋯" menu beside the main

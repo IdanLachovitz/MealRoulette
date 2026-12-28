@@ -7,6 +7,7 @@ import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { CoverDaysChips, Notice, Sheet, Switch } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { useIsDesktop } from '../components/device'
 import { DishPicture } from '../components/DishArt'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { PickDishSheet } from './PickDishSheet'
@@ -54,6 +55,7 @@ export function WeekScreen({
   onWeekOffsetChange: (offset: number) => void
 }) {
   const { settings, toast } = useApp()
+  const desktop = useIsDesktop()
   const [plan, setPlan] = useState<WeekPlan | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [notices, setNotices] = useState<PlanNotice[]>([])
@@ -457,9 +459,14 @@ export function WeekScreen({
               aria-label={`יום ${dayName(d.date)} ${dayOfMonth(d.date)}`}
               onClick={() => setSelDate(d.date)}
             >
-              <span className="day-strip__letter">{DAY_LETTERS[parseISODate(d.date).getDay()]}</span>
+              <span className="day-strip__letter">
+                {desktop ? dayName(d.date) : DAY_LETTERS[parseISODate(d.date).getDay()]}
+              </span>
               <span className="day-strip__num">{dayOfMonth(d.date)}</span>
               <span className={`day-strip__dot day-strip__dot--${d.role}`} />
+              {/* A desktop has the width to show the whole week at once:
+                  each day's tab carries its dish. */}
+              {desktop && <DayTile role={d.role} pic={pictureFor(sessionOf(d))} />}
             </button>
           )
         })}
@@ -498,7 +505,10 @@ export function WeekScreen({
 
       {/* The selected day as one big card, with the next day peeking out on
           the left. Tapping the card's right or left edge (or swiping) moves a
-          day; tapping its middle opens the cooking. */}
+          day; tapping its middle opens the cooking.
+          The two wrappers are only boxes on a desktop, where the details sit
+          beside the photo; on a phone they're display: contents. */}
+      <div className="week__day">
       <div className="day-stage">
         {nextDay && (
           <div key={nextDay.date} className="day-peek" aria-hidden="true">
@@ -603,6 +613,7 @@ export function WeekScreen({
         </div>
       </div>
 
+      <div className="week__side">
       <section key={day.date} className="day-info" aria-live="polite">
         <p className="day-info__when">{when}</p>
         <h2 className="day-info__title">{title}</h2>
@@ -660,6 +671,8 @@ export function WeekScreen({
             <Icon name="sparkle" size={18} />
           </button>
         )}
+      </div>
+      </div>
       </div>
 
       {wizardOpen && (
@@ -750,6 +763,24 @@ export function WeekScreen({
   )
 }
 
+
+/** A day's dish on its tab in the desktop's week row: small photo and name. */
+function DayTile({ role, pic }: { role: DaySlot['role']; pic: { name: string; imageUrl: string | null } | null }) {
+  return (
+    <>
+      <span className="day-strip__pic">
+        {pic?.imageUrl ? (
+          <img src={pic.imageUrl} alt="" decoding="async" />
+        ) : (
+          <Icon name={pic ? 'dish' : role === 'none' ? 'bedtime' : 'add'} size={24} />
+        )}
+      </span>
+      <span className="day-strip__dish">
+        {pic ? pic.name : role === 'none' ? 'לא מבשלים' : 'עוד לא נבחר'}
+      </span>
+    </>
+  )
+}
 
 /** FR-4.1 — the three-question wizard. */
 const PREP_OPTIONS: { label: string; value: number | null }[] = [

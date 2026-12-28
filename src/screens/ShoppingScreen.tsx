@@ -177,7 +177,8 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
           }
         />
       ) : (
-        grouped.map(([aisle, list]) => (
+        <div className="aisles">
+        {grouped.map(([aisle, list]) => (
           <div key={aisle} className="aisle">
             <div className="aisle__head">
               <span>{aisle}</span>
@@ -187,7 +188,8 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
               <ItemRow key={item.id} item={item} />
             ))}
           </div>
-        ))
+        ))}
+        </div>
       )}
 
       {atHome.length > 0 && (

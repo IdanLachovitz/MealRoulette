@@ -10,6 +10,7 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
+import { useIsDesktop } from './components/device'
 import { ShellContext, Wallpaper, barColorFor, useGlidingColor, useImageSample } from './components/shell'
 import { dayName } from './engine/dates'
 import { usePushSchedule } from './sync/push'
@@ -28,6 +29,8 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 
 function Shell() {
   const { household, ready, resolvedTheme } = useApp()
+  // A desktop gets a side menu (SideNav) in place of the bottom bar.
+  const desktop = useIsDesktop()
   const [tab, setTab] = useState<Tab>('week')
   const mainRef = useRef<HTMLElement>(null)
   // Which side the new screen comes in from: the side of the tab that was
@@ -42,7 +45,8 @@ function Shell() {
     prevTabRef.current = tab
     const order = (t: Tab) => TABS.findIndex((x) => x.id === t)
     panelFromRef.current =
-      tab === 'settings' || prev === 'settings'
+      // The desktop's menu runs down the side, so there every screen rises.
+      desktop || tab === 'settings' || prev === 'settings'
         ? ({ '--panel-dx': '0px', '--panel-dy': '14px' } as React.CSSProperties)
         : // Later in the bar is further left (RTL): it comes in from the left.
           ({ '--panel-dx': order(tab) > order(prev) ? '-28px' : '28px', '--panel-dy': '0px' } as React.CSSProperties)
@@ -166,7 +170,7 @@ function Shell() {
   // pill would just never appear until the next tab switch.
   useLayoutEffect(() => {
     updatePill(displayTab)
-  }, [displayTab, updatePill, household])
+  }, [displayTab, updatePill, household, desktop])
 
   useEffect(() => {
     const onResize = () => updatePill(displayTab)
@@ -234,12 +238,16 @@ function Shell() {
   return (
     <ShellContext.Provider value={shell}>
     <Wallpaper urls={wallpaper} />
-    <div className="app">
+    <div className={`app${desktop ? ' app--side' : ''}`}>
+      {desktop && <SideNav tab={tab} onSelect={setTab} />}
       <header className="topbar">
         <div className="topbar__text">
           <h1 className={`topbar__title${title.length > 8 ? ' topbar__title--long' : ''}`}>
-            {/* The app's own logo, the same as its home-screen icon. */}
-            <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
+            {/* The app's own logo, the same as its home-screen icon. On a
+                desktop it's at the top of the side menu instead. */}
+            {!desktop && (
+              <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
+            )}
             {/* Keyed by the title, so a new one fades in rather than
                 swapping in place. */}
             <span key={title} className="topbar__title-text">{title}</span>
@@ -258,7 +266,7 @@ function Shell() {
 
         <div ref={setActionsSlot} className="topbar__actions" />
 
-        <button
+        {!desktop && <button
           className="btn btn--glass btn--icon"
           aria-label={tab === 'settings' ? 'חזרה' : 'הגדרות'}
           onClick={() => {
@@ -271,7 +279,7 @@ function Shell() {
           }}
         >
           <Icon name={tab === 'settings' ? 'back' : 'gear'} size={20} />
-        </button>
+        </button>}
       </header>
 
       <main ref={mainRef} className={`app__main${tab === 'settings' ? ' app__main--no-nav' : ''}`}>
@@ -307,7 +315,7 @@ function Shell() {
 
       {/* Hidden, not unmounted, on the settings screen: the bar stays measured
           (the sliding pill keeps its place) and slides back in on return. */}
-      <div className={`nav-dock${tab === 'settings' ? ' nav-dock--away' : ''}`}
+      {!desktop && <div className={`nav-dock${tab === 'settings' ? ' nav-dock--away' : ''}`}
         {...(tab === 'settings' ? { inert: '', 'aria-hidden': true } : {})}
       >
         <nav
@@ -356,9 +364,39 @@ function Shell() {
             </button>
           ))}
         </nav>
-      </div>
+      </div>}
     </div>
     </ShellContext.Provider>
+  )
+}
+
+/**
+ * The desktop's main menu: a glass column down the right side with every
+ * screen by name, settings included (it has no header button there).
+ */
+function SideNav({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
+  const item = (id: Tab, label: string, icon: IconName) => (
+    <button
+      key={id}
+      type="button"
+      className={`side-nav__item${id === 'roulette' ? ' side-nav__item--roulette' : ''}`}
+      aria-current={tab === id ? 'page' : undefined}
+      onClick={() => onSelect(id)}
+    >
+      <Icon name={icon} size={22} strokeWidth={tab === id ? 2.2 : 1.7} />
+      {label}
+    </button>
+  )
+  return (
+    <nav className="side-nav glass" aria-label="ניווט ראשי">
+      <div className="side-nav__brand">
+        <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
+        בישולי
+      </div>
+      {TABS.map((t) => item(t.id, t.label, t.icon))}
+      <div className="side-nav__spacer" />
+      {item('settings', 'הגדרות', 'gear')}
+    </nav>
   )
 }
 

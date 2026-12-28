@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Icon } from './Icon'
 import { backStack } from './backStack'
+import { isDesktop } from './device'
 import type { TimeFilter } from '../types'
 
 /**
@@ -173,7 +174,9 @@ export function Sheet({
     // keep overriding the transform below.
     sheet.style.animation = 'none'
     sheet.style.transition = `transform ${SHEET_OUT_MS}ms cubic-bezier(0.4, 0, 1, 1)`
-    sheet.style.transform = 'translateY(100%)'
+    // On a desktop a sheet is a window in the middle of the screen, so it only
+    // sinks a little as it fades.
+    sheet.style.transform = isDesktop() ? 'translateY(24px)' : 'translateY(100%)'
     backdrop.style.animation = 'none'
     backdrop.style.transition = `opacity ${SHEET_OUT_MS}ms ease`
     backdrop.style.opacity = '0'

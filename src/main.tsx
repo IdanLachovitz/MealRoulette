@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import './styles/theme.css'
+import { installDevice } from './components/device'
 import { installViewportHeal } from './viewportHeal'
 
+installDevice()
 installViewportHeal()
 
 // The photo cache from before the starter dishes' photos were redone

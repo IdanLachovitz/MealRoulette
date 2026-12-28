@@ -2967,9 +2967,14 @@ body {
   animation: rise 0.2s var(--ease-em);
 }
 
+/* The bar is filled with the text colour, and --saf is that same ink, so the
+   action takes the bar's own text colour; the underline marks it as a button. */
 .toast__action {
+  flex: none;
   font-weight: 600;
-  color: var(--saf);
+  color: var(--bg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
   min-height: 32px;
   padding-inline: 4px;
 }
@@ -3204,4 +3209,386 @@ body {
   text-align: center;
   font-size: 17px;
   font-weight: 500;
+}
+
+/* ---- Desktop ------------------------------------------------------------------
+   <html data-device="desktop"> is set by components/device.ts: a wide window
+   with a mouse. Everything above is the phone layout and stays untouched; this
+   only rearranges it for a wide screen. The wrappers below are boxes on a
+   desktop alone, so on a phone their contents lay out as if they weren't there. */
+.week__day,
+.week__side,
+.spin-side {
+  display: contents;
+}
+
+/* A menu column on the right, the screen (header over scroller) beside it. */
+[data-device='desktop'] .app--side {
+  max-width: none;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+[data-device='desktop'] .app--side > .side-nav {
+  grid-row: 1 / -1;
+}
+
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px;
+  margin-inline-end: 0;
+  padding: 16px 12px;
+  border-radius: 28px;
+  overflow-y: auto;
+}
+
+.side-nav__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 8px 18px;
+  font-size: 22px;
+}
+
+.side-nav__item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  font-size: 16px;
+  color: var(--txt);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.side-nav__item:focus-visible {
+  border-radius: 24px;
+}
+
+.side-nav__item:hover {
+  background: var(--w2);
+}
+
+/* The roulette keeps its own colour here too, as in the bottom bar. */
+.side-nav__item--roulette,
+.side-nav__item--roulette:hover {
+  background: var(--tint);
+  color: var(--tint-ink);
+}
+
+.side-nav__item[aria-current='page'] {
+  background: var(--saf);
+  color: var(--saf-ink);
+  font-weight: 500;
+}
+
+.side-nav__spacer {
+  flex: 1;
+}
+
+/* Header and content share one centred measure; the scroller itself runs to
+   the window's edge, so its scrollbar does too. The header leaves room for
+   that scrollbar (10px, see ::-webkit-scrollbar) to stay lined up. */
+[data-device='desktop'] .app--side {
+  --page-pad: max(32px, calc((100vw - 232px - 1200px) / 2));
+}
+
+[data-device='desktop'] .app--side .topbar {
+  padding: 28px var(--page-pad) 0;
+  padding-inline-end: calc(var(--page-pad) + 10px);
+}
+
+[data-device='desktop'] .app--side .topbar__title {
+  font-size: 38px;
+  height: 44px;
+}
+
+[data-device='desktop'] .app--side .app__main {
+  padding: 20px var(--page-pad) 32px;
+}
+
+/* A mode switch stretched over the whole width reads as a banner. */
+[data-device='desktop'] .app__main .segmented {
+  max-width: 420px;
+}
+
+/* What a mouse can press says so when it's under the pointer. */
+[data-device='desktop'] :is(.dish-row, .list-row, .chip[aria-pressed='false'], .btn--glass, .btn--ghost, .segmented__btn[aria-pressed='false']):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--txt) 9%, var(--glass-bg));
+}
+
+/* Week: seven days with their dishes across the top, the chosen one below,
+   photo beside details. */
+[data-device='desktop'] .day-strip {
+  gap: 6px;
+  padding: 8px;
+  border-radius: 28px;
+}
+
+[data-device='desktop'] .day-strip__day {
+  position: relative;
+  height: auto;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 20px;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  justify-items: start;
+  gap: 8px 6px;
+}
+
+[data-device='desktop'] .day-strip__day:not([aria-selected='true']):hover {
+  background: var(--w1);
+}
+
+[data-device='desktop'] .day-strip__letter {
+  font-size: 14px;
+  padding-inline-start: 4px;
+}
+
+[data-device='desktop'] .day-strip__num {
+  font-size: 15px;
+}
+
+[data-device='desktop'] .day-strip__dot {
+  justify-self: end;
+  margin-inline-end: 4px;
+}
+
+.day-strip__pic {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(64px, 13vh, 112px);
+  border-radius: 14px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.day-strip__pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.day-strip__dish {
+  grid-column: 1 / -1;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 4px 2px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-device='desktop'] .week__day {
+  flex: 1 1 205px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  gap: 32px;
+  min-height: 205px;
+  max-height: 560px;
+}
+
+[data-device='desktop'] .week__side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+[data-device='desktop'] .day-stage {
+  margin: 0;
+  max-height: none;
+  border-radius: 24px;
+}
+
+/* The row of days above shows what's next, so nothing peeks in here, and
+   the whole photo opens the dish. */
+[data-device='desktop'] :is(.day-peek, .day-card__tap--prev, .day-card__tap--next) {
+  display: none;
+}
+
+[data-device='desktop'] .day-card {
+  right: 0;
+  width: 100%;
+}
+
+[data-device='desktop'] .day-card__tap--open {
+  right: 0;
+  left: 0;
+}
+
+[data-device='desktop'] .day-info {
+  margin-top: 0;
+}
+
+[data-device='desktop'] .day-info__title {
+  font-size: 34px;
+}
+
+[data-device='desktop'] .week-links {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+
+/* Library, fridge, shopping and settings: as many columns as fit. */
+[data-device='desktop'] .dish-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+
+[data-device='desktop'] .dish-row {
+  height: 100%;
+}
+
+[data-device='desktop'] .library .chips--fit {
+  max-width: 480px;
+}
+
+[data-device='desktop'] .card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+[data-device='desktop'] .aisles {
+  columns: 320px;
+  column-gap: 24px;
+}
+
+[data-device='desktop'] .aisle {
+  break-inside: avoid;
+}
+
+[data-device='desktop'] .item__name {
+  text-align: start;
+}
+
+[data-device='desktop'] .settings-cols {
+  columns: 2;
+  column-gap: 20px;
+}
+
+[data-device='desktop'] .settings-cols > .card {
+  break-inside: avoid;
+}
+
+/* Roulette: the reel or the plate on one side, what came out on the other. */
+[data-device='desktop'] .roulette-bar {
+  justify-content: space-between;
+}
+
+[data-device='desktop'] :is(.spin-board, .combo) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
+  gap: 0 40px;
+  align-items: center;
+}
+
+[data-device='desktop'] .spin-side {
+  display: block;
+  min-width: 0;
+}
+
+[data-device='desktop'] .reel {
+  margin-top: 0;
+}
+
+[data-device='desktop'] .reel__row {
+  grid-template-columns: calc(var(--row) - 28px) minmax(0, 1fr);
+  gap: 20px;
+}
+
+[data-device='desktop'] .reel__img {
+  width: calc(var(--row) - 28px);
+  height: calc(var(--row) - 28px);
+}
+
+[data-device='desktop'] .reel__name {
+  font-size: 24px;
+  line-height: 1.25;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+[data-device='desktop'] .reel-result .dish-shot {
+  /* What's left once the header, the name and the buttons have their room,
+     so the spin button stays on screen in a short window. */
+  height: clamp(110px, calc(100dvh - 450px), 400px);
+  aspect-ratio: auto;
+  margin-bottom: 14px;
+  border-radius: 24px;
+}
+
+[data-device='desktop'] .reel-result__title {
+  font-size: 26px;
+}
+
+[data-device='desktop'] .combo__hint {
+  grid-column: 1 / -1;
+}
+
+[data-device='desktop'] .plate3d {
+  width: var(--plate-fit, min(100%, clamp(240px, calc(100dvh - 260px), 520px)));
+}
+
+[data-device='desktop'] .plate {
+  width: var(--plate-fit, min(100%, clamp(220px, calc((100dvh - 260px) * 0.84), 440px)));
+}
+
+/* Sheets are windows in the middle rather than drawers from the bottom, so
+   there's nothing to pull down by. */
+[data-device='desktop'] .sheet-backdrop {
+  align-items: center;
+  padding: 24px;
+}
+
+[data-device='desktop'] .sheet {
+  max-width: 620px;
+  max-height: min(86vh, 900px);
+  border-radius: var(--radius-lg);
+  padding: 18px 24px 24px;
+  box-shadow: var(--shadow-lift), 0 0 0 1px var(--line);
+}
+
+/* The photo leaves room for what's under it, even in a short window. */
+[data-device='desktop'] .sheet .dish-shot {
+  max-height: 40vh;
+}
+
+[data-device='desktop'] .sheet__head {
+  top: -18px;
+  margin: -18px -24px 0;
+  padding: 18px 24px 0;
+}
+
+[data-device='desktop'] .sheet__grip-area {
+  display: none;
+}
+
+[data-device='desktop'] .modal {
+  max-width: 480px;
+}
+
+/* No bottom bar to clear. */
+[data-device='desktop'] .toast {
+  bottom: 28px;
+}
+
+/* Cooking mode keeps a readable line instead of running across the screen. */
+[data-device='desktop'] .cook {
+  padding-inline: max(18px, calc((100vw - 820px) / 2));
 }

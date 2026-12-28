@@ -55,7 +55,7 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
       {section === 'history' ? (
         <HistorySection householdId={householdId} />
       ) : (
-        <>
+        <div className="settings-cols">
           <SyncSection household={household} />
 
           {/* Light / dark: only here now, right under sync (the header's
@@ -138,7 +138,7 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
           <DishImagesSection householdId={householdId} onToast={toast} />
 
           <BackupSection householdId={householdId} onToast={toast} />
-        </>
+        </div>
       )}
     </div>
   )
