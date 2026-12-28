@@ -49,6 +49,7 @@ const GLYPHS = {
   dish: 'restaurant',
   expand: 'expand_more',
   more: 'more_horiz',
+  edit: 'edit',
 } as const
 
 export type IconName = keyof typeof GLYPHS

@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, remove, save } from '../db/repo'
 import { useApp } from '../state'
-import { EmptyState, Field, Notice, NumberInput, Sheet, Switch, TimeFilterButton } from '../components/ui'
+import { EditCard, EmptyState, Field, Notice, NumberInput, Sheet, Switch, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { DishRow } from '../components/DishRow'
@@ -408,6 +408,8 @@ function DishSheet({
       const next = { ...latestDraft.current, recipe }
       setDraft(next)
       void save('dishes', next)
+      // The steps show further down than the button, maybe off the screen.
+      toast('המתכון מוכן, למטה תחת "אופן ההכנה"')
     } finally {
       setRecipeBusy(false)
     }
@@ -432,45 +434,51 @@ function DishSheet({
       </div>
 
       <Field label="תמונה (אופציונלי)" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
-        <div className="row" style={{ gap: 8 }}>
+        {/* One row, so the labels are a word or two; the full wording is in
+            each button's aria-label and tooltip. */}
+        <div className="photo-actions">
           <button
             type="button"
             className="btn btn--ghost"
-            style={{ flex: 1 }}
+            aria-label={draft.image_url ? 'שינוי תמונה מהגלריה' : 'בחירה מהגלריה'}
+            title={draft.image_url ? 'שינוי תמונה מהגלריה' : 'בחירה מהגלריה'}
             disabled={photoBusy || aiPhotoBusy}
             onClick={() => fileInputRef.current?.click()}
           >
-            {photoBusy ? 'טוען…' : `${draft.image_url ? 'שינוי תמונה מהגלריה' : 'בחירה מהגלריה'}🏞️`}
+            {photoBusy ? 'טוען…' : 'מהגלריה 🏞️'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            aria-label={draft.image_url ? 'יצירת תמונה מחדש (AI)' : 'יצירת תמונה (AI)'}
+            title={draft.image_url ? 'יצירת תמונה מחדש (AI)' : 'יצירת תמונה (AI)'}
+            disabled={photoBusy || aiPhotoBusy}
+            onClick={() => void onRegeneratePhoto()}
+          >
+            {aiPhotoBusy ? 'יוצר…' : 'AI 🎨'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            aria-label={realPhoto ? 'תמונה אמיתית אחרת' : 'חיפוש תמונה אמיתית'}
+            title={realPhoto ? 'תמונה אמיתית אחרת' : 'חיפוש תמונה אמיתית'}
+            disabled={realBusy}
+            onClick={() => void onFindRealPhoto()}
+          >
+            {realBusy ? 'מחפש…' : 'אמיתית 🔎'}
           </button>
           {draft.image_url && (
             <button
               type="button"
               className="btn btn--ghost btn--icon"
               aria-label="הסרת תמונה"
+              title="הסרת תמונה"
               onClick={() => patch({ image_url: null })}
             >
               ✕
             </button>
           )}
         </div>
-        <button
-          type="button"
-          className="btn btn--ghost btn--block"
-          style={{ marginTop: 8 }}
-          disabled={photoBusy || aiPhotoBusy}
-          onClick={() => void onRegeneratePhoto()}
-        >
-          {aiPhotoBusy ? 'יוצר תמונה…' : `${draft.image_url ? 'יצירת תמונה מחדש (AI)' : 'יצירת תמונה (AI)'}🎨`}
-        </button>
-        <button
-          type="button"
-          className="btn btn--ghost btn--block"
-          style={{ marginTop: 8 }}
-          disabled={realBusy}
-          onClick={() => void onFindRealPhoto()}
-        >
-          {realBusy ? 'מחפש תמונה…' : realPhoto ? 'תמונה אמיתית אחרת 🔎' : 'חיפוש תמונה אמיתית 🔎'}
-        </button>
         <input
           ref={fileInputRef}
           type="file"
@@ -480,84 +488,96 @@ function DishSheet({
         />
       </Field>
 
-      <div className="row" style={{ gap: 10 }}>
-        <Field label="זמן הכנה (דק׳)">
-          <NumberInput
-            value={draft.prep_time_minutes}
-            min={0}
-            onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
-          />
-        </Field>
-        <Field label="לכמה סועדים כתובה">
-          <NumberInput
-            value={draft.base_servings}
-            min={1}
-            onCommit={(base_servings) => patch({ base_servings })}
-          />
-        </Field>
-      </div>
-
-      <Field
-        label="מספיק לכמה ימים"
-        hint="התקרה שהתכנון מסתמך עליה כשהוא מציע בישול מרוכז."
+      <button
+        type="button"
+        className="btn btn--ghost btn--block"
+        style={{ marginBottom: 14 }}
+        disabled={recipeBusy}
+        onClick={() => void onGenerateRecipe()}
       >
-        <div className="chips">
-          {[1, 2, 3, 4].map((n) => (
-            <button
-              key={n}
-              className="chip"
-              aria-pressed={draft.max_cover_days === n}
-              onClick={() => patch({ max_cover_days: n })}
-            >
-              {n === 1 ? 'יום אחד' : `${n} ימים`}
-            </button>
-          ))}
-        </div>
-      </Field>
-
-      <Field
-        label="כמות קבועה (אופציונלי)"
-        hint='למנה ש"תמיד בתבנית גדולה" — דורס את חישוב הסועדים ברשימת הקניות.'
-      >
-        <input
-          className="field__input"
-          type="number"
-          inputMode="numeric"
-          placeholder="לפי מספר הסועדים"
-          value={draft.fixed_servings ?? ''}
-          onChange={(e) =>
-            patch({ fixed_servings: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null })
-          }
-        />
-      </Field>
+        {recipeBusy ? 'כותב מתכון…' : draft.recipe ? 'מתכון חדש (AI) 🔄' : 'יצירת מתכון (AI) 📖'}
+      </button>
 
       <IngredientsEditor
         ingredients={draft.ingredients}
         onChange={(ingredients) => patch({ ingredients })}
       />
 
-      <div style={{ marginTop: 14 }}>
-        {draft.recipe && draft.recipe.steps.length > 0 && (
-          <>
-            <div className="label" style={{ marginBottom: 8 }}>
-              אופן ההכנה
-            </div>
-            <RecipeSteps
-              recipe={draft.recipe}
-              cook={{ title: draft.name, ingredients: cookIngredients(draft) }}
+      <EditCard
+        title="זמן וכמויות"
+        editLabel="עריכת זמן וכמויות"
+        summary={[
+          formatMinutes(draft.prep_time_minutes),
+          draft.base_servings === 1 ? 'לסועד אחד' : `ל־${draft.base_servings} סועדים`,
+          draft.max_cover_days === 1 ? 'מספיק ליום אחד' : `מספיק ל־${draft.max_cover_days} ימים`,
+          draft.fixed_servings ? `כמות קבועה: ${draft.fixed_servings}` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+      >
+        <div className="row" style={{ gap: 10 }}>
+          <Field label="זמן הכנה (דק׳)">
+            <NumberInput
+              value={draft.prep_time_minutes}
+              min={0}
+              onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
             />
-          </>
-        )}
-        <button
-          type="button"
-          className="btn btn--ghost btn--block"
-          style={{ marginTop: draft.recipe ? 10 : 0 }}
-          disabled={recipeBusy}
-          onClick={() => void onGenerateRecipe()}
+          </Field>
+          <Field label="לכמה סועדים כתובה">
+            <NumberInput
+              value={draft.base_servings}
+              min={1}
+              onCommit={(base_servings) => patch({ base_servings })}
+            />
+          </Field>
+        </div>
+
+        <Field
+          label="מספיק לכמה ימים"
+          hint="התקרה שהתכנון מסתמך עליה כשהוא מציע בישול מרוכז."
         >
-          {recipeBusy ? 'כותב מתכון…' : draft.recipe ? 'מתכון חדש (AI) 🔄' : 'יצירת מתכון (AI) 📖'}
-        </button>
-      </div>
+          <div className="chips">
+            {[1, 2, 3, 4].map((n) => (
+              <button
+                key={n}
+                className="chip"
+                aria-pressed={draft.max_cover_days === n}
+                onClick={() => patch({ max_cover_days: n })}
+              >
+                {n === 1 ? 'יום אחד' : `${n} ימים`}
+              </button>
+            ))}
+          </div>
+        </Field>
+
+        <Field
+          label="כמות קבועה (אופציונלי)"
+          hint='למנה ש"תמיד בתבנית גדולה" — דורס את חישוב הסועדים ברשימת הקניות.'
+        >
+          <input
+            className="field__input"
+            type="number"
+            inputMode="numeric"
+            placeholder="לפי מספר הסועדים"
+            value={draft.fixed_servings ?? ''}
+            onChange={(e) =>
+              patch({ fixed_servings: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null })
+            }
+          />
+        </Field>
+      </EditCard>
+
+      {draft.recipe && draft.recipe.steps.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div className="label" style={{ marginBottom: 8 }}>
+            אופן ההכנה
+          </div>
+          <RecipeSteps
+            recipe={draft.recipe}
+            cook={{ title: draft.name, ingredients: cookIngredients(draft) }}
+          />
+        </div>
+      )}
 
       <div className="card row row--between" style={{ marginTop: 14 }}>
         <div>

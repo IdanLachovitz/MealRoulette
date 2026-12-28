@@ -995,11 +995,39 @@ body {
   text-align: center;
 }
 
-.ing-summary {
-  margin: 6px 0 2px;
-  padding: 0 18px 0 0;
+/* A dish page's closed-by-default part (EditCard in ui.tsx). */
+.edit-card__summary {
+  margin: 2px 0 0;
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.6;
+  color: var(--mut);
+}
+
+.edit-card__fields {
+  margin-top: 10px;
+}
+
+/* The dish page's photo buttons, all on one row. */
+.photo-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.photo-actions .btn {
+  min-height: 40px;
+}
+
+.photo-actions .btn:not(.btn--icon) {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.photo-actions .btn--icon {
+  width: 40px;
+  height: 40px;
 }
 
 .ing {

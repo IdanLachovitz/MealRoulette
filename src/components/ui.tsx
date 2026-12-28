@@ -640,6 +640,50 @@ export function TimeFilterButton({
 }
 
 /**
+ * A part of a dish's page that's read far more often than it's changed: closed
+ * it's a title and one short summary, and only its pencil opens the fields.
+ * The rest of the card does nothing when tapped, so scrolling past can't open it.
+ */
+export function EditCard({
+  title,
+  count,
+  summary,
+  editLabel,
+  children,
+}: {
+  title: string
+  count?: number
+  summary: ReactNode
+  /** What the pencil does, for screen readers and the tooltip. */
+  editLabel: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const label = open ? 'סיום עריכה' : editLabel
+  return (
+    <div className="card edit-card">
+      <div className="row row--between">
+        <span className="ing-title">
+          {title}
+          {!!count && <span className="ing-count">{count}</span>}
+        </span>
+        <button
+          type="button"
+          className={`btn btn--icon btn--sm ${open ? 'btn--primary' : 'btn--ghost'}`}
+          aria-expanded={open}
+          aria-label={label}
+          title={label}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <Icon name={open ? 'check' : 'edit'} size={18} />
+        </button>
+      </div>
+      {open ? <div className="edit-card__fields">{children}</div> : <p className="edit-card__summary">{summary}</p>}
+    </div>
+  )
+}
+
+/**
  * "How many days does this cook cover?" — one chip per day, up to the dish's
  * max_cover_days and no further. The chips past the limit used to show up
  * greyed out, which read as "not right now" rather than "this dish doesn't
