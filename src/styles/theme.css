@@ -1998,12 +1998,20 @@ body {
   padding: 0;
 }
 
-/* The meal's name on one line, so the space under the plate is the same
-   whatever was rolled; its parts are spelled out on the chips below. */
+/* The meal's name, whole and on one line: a long one gets smaller letters
+   (components/FitLine.tsx). The line's height is fixed, so the space under
+   the plate is the same whatever was rolled. */
 .combo__result .reel-result__title {
+  height: 28px;
+  line-height: 28px;
+}
+
+.fit-line {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.fit-line > span {
+  display: inline-block;
 }
 
 /* Before the first roll the result's rows are there but unseen, so the
@@ -2272,6 +2280,26 @@ body {
 
 .dish-row__fav-btn:active {
   transform: scale(0.9);
+}
+
+/* The same list in the week's dish picker (PickDishSheet), scrolling on its
+   own so the search and the tabs stay in reach. The sheet behind is a plain
+   colour, so the rows skip the blur: dozens of them made scrolling heavy. */
+.dish-list--pick {
+  max-height: 55vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 8px;
+}
+
+.dish-list--pick > li {
+  flex: none;
+}
+
+.dish-list--pick .dish-row {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--glass-hi);
 }
 
 /* An ingredient's remove button: just the ✕, no circle round it. */
@@ -3535,6 +3563,11 @@ body {
 
 [data-device='desktop'] .reel-result__title {
   font-size: 26px;
+}
+
+[data-device='desktop'] .combo__result .reel-result__title {
+  height: 36px;
+  line-height: 36px;
 }
 
 [data-device='desktop'] .combo__hint {

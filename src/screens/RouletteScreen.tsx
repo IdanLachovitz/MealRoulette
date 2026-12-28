@@ -5,6 +5,7 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterButton } from '../components/ui'
+import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
 import { DishPicture } from '../components/DishArt'
@@ -1047,7 +1048,7 @@ function ComboMode({
         )}
         {comboReady && (
           <>
-            <p className="reel-result__title">{comboLabel(parts)}</p>
+            <FitLine className="reel-result__title" text={comboLabel(parts)} />
             {/* Each part on its own button: tapping one swaps only it, and
                 the plate spins for the new meal. */}
             <div className="combo__swap">

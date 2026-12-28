@@ -7,6 +7,7 @@ import { useApp } from '../state'
 import { EmptyState, Field, Notice, NumberInput, Sheet, Switch, TimeFilterButton } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
+import { DishRow } from '../components/DishRow'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
@@ -181,64 +182,38 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       ) : (
         <ul className="dish-list">
           {visible.map((item) => {
-            const dish = tab === 'dish' ? (item as Dish) : null
-            // The one or two ingredients the dish is built around, else its
-            // first few: the line that says what it actually is.
-            const mains = dish
-              ? (dish.ingredients.some((i) => i.is_main)
-                  ? dish.ingredients.filter((i) => i.is_main)
-                  : dish.ingredients.slice(0, 3)
-                ).map((i) => i.name)
-              : []
+            if (tab === 'dish') {
+              const dish = item as Dish
+              return (
+                <DishRow
+                  key={dish.id}
+                  dish={dish}
+                  imageUrl={dishPhotoUrl(dish, settings)}
+                  onOpen={() => setEditingDish(dish)}
+                />
+              )
+            }
             return (
               <li key={item.id} className="dish-list__item">
                 <button
                   type="button"
-                  className={`dish-row glass${dish ? '' : ' dish-row--plain'}${item.is_active && !item.is_excluded ? '' : ' dish-row--off'}`}
-                  onClick={() => (dish ? setEditingDish(dish) : setEditingComponent(item as Component))}
+                  className={`dish-row glass dish-row--plain${item.is_active && !item.is_excluded ? '' : ' dish-row--off'}`}
+                  onClick={() => setEditingComponent(item as Component)}
                 >
-                  {dish && (
-                    <DishPicture
-                      className="dish-row__img"
-                      name={dish.name}
-                      imageUrl={dishPhotoUrl(dish, settings)}
-                    />
-                  )}
                   <span className="dish-row__body">
-                    {dish && dish.tags.length > 0 && <span className="dish-row__tag">{dish.tags.join(', ')}</span>}
                     <span className="dish-row__name">
                       {item.name}
                       {item.is_excluded && <Icon name="ban" size={16} aria-label="מודר" />}
                       {!item.is_active && !item.is_excluded && <Icon name="moon" size={16} aria-label="כבוי" />}
                     </span>
                     <span className="meta meta--sm">
-                      {dish && (
-                        <span>
-                          <Icon name="people" size={16} />
-                          {dish.base_servings}
-                        </span>
-                      )}
                       <span>
                         <Icon name="clock" size={16} />
                         {formatMinutes(item.prep_time_minutes)}
                       </span>
                     </span>
-                    {mains.length > 0 && <span className="dish-row__mains">{mains.join(', ')}</span>}
                   </span>
                 </button>
-                {/* Favorite, right on the row: a separate button laid over
-                    its left edge (a button can't sit inside the row's own). */}
-                {dish && (
-                  <button
-                    type="button"
-                    className="dish-row__fav-btn"
-                    aria-pressed={!!dish.is_favorite}
-                    aria-label={dish.is_favorite ? `הסרה מהמועדפות: ${dish.name}` : `סימון כמועדפת: ${dish.name}`}
-                    onClick={() => void save('dishes', { ...dish, is_favorite: !dish.is_favorite })}
-                  >
-                    <Icon name="heart" size={18} filled={!!dish.is_favorite} />
-                  </button>
-                )}
               </li>
             )
           })}
