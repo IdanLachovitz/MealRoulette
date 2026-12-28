@@ -391,7 +391,7 @@ export function WeekScreen({
     onPrimary: () => void
     /** The dark, filled button is for cooking; everything else is glass. */
     strong: boolean
-    secIcon: 'swap' | 'skillet' | 'wheel'
+    secIcon: 'swap' | 'wheel'
     secLabel: string
     onSecondary: () => void
   } =
@@ -409,7 +409,9 @@ export function WeekScreen({
             primary: 'פרטי המנה',
             onPrimary: () => session && setEditingId(session.id),
             strong: false,
-            secIcon: 'skillet',
+            // The same arrows as on a cook day: either way another dish takes the
+            // day. It was a pan ("cook after all"), which read as a different button.
+            secIcon: 'swap',
             secLabel: 'בכל זאת לבשל',
             // Cooking on a leftovers day: once a dish is on it, the earlier
             // cook stops covering it (relayoutDays never covers a cook day).
