@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db/db'
+import { db, getMeta, setMeta } from '../db/db'
 import { alive, save } from '../db/repo'
 import { importSeedLibrary, SEED_COUNTS } from '../db/seed'
 import { notifyHouseholdChanged, useApp, useSyncStatus } from '../state'
@@ -466,10 +466,16 @@ function DishImagesSection({
   )
 }
 
+/** Where the pending login's address is kept (local meta), and for how long its code is good. */
+const LOGIN_SENT_KEY = 'login_sent'
+const LOGIN_CODE_MS = 60 * 60 * 1000
+
 function SyncSection({ household }: { household: Household }) {
   const { state, pending, problem } = useSyncStatus()
   const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
+  // The address a login email was sent to, while its code is still awaited.
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [loginCode, setLoginCode] = useState('')
   const [code, setCode] = useState('')
   const [signedInAs, setSignedInAs] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -478,6 +484,32 @@ function SyncSection({ household }: { household: Household }) {
   useEffect(() => {
     void currentUserEmail().then(setSignedInAs)
   }, [state])
+
+  // Kept on the device, not only in state: going to the mail app for the code
+  // can make an iPhone reload this one, and the code box has to still be here.
+  useEffect(() => {
+    void getMeta<{ email: string; at: number } | null>(LOGIN_SENT_KEY, null).then((kept) => {
+      if (!kept || Date.now() - kept.at > LOGIN_CODE_MS) return
+      setEmail(kept.email)
+      setSentTo(kept.email)
+    })
+  }, [])
+
+  /** Signs this very app in, where the email's link can only sign in the browser it opens. */
+  const submitLoginCode = async () => {
+    const client = await getSupabase()!
+    const { error: err } = await client.auth.verifyOtp({ email: sentTo!, token: loginCode, type: 'email' })
+    if (err) {
+      throw new Error(
+        err.code === 'otp_expired' ? 'הקוד לא נכון או שכבר לא בתוקף. אפשר לבקש מייל חדש ולנסות שוב.' : err.message,
+      )
+    }
+    await setMeta(LOGIN_SENT_KEY, null)
+    setSentTo(null)
+    setLoginCode('')
+    setSignedInAs(await currentUserEmail())
+    void runSync()
+  }
 
   const guard = async (fn: () => Promise<void>) => {
     setError(null)
@@ -555,17 +587,44 @@ function SyncSection({ household }: { household: Household }) {
                     options: { emailRedirectTo: window.location.origin + window.location.pathname },
                   })
                   if (err) throw err
-                  setSent(true)
+                  setLoginCode('')
+                  setSentTo(email)
+                  await setMeta(LOGIN_SENT_KEY, { email, at: Date.now() })
                 })
               }
             >
               התחברות
             </button>
           </div>
-          {sent && (
-            <p className="field__hint">
-              נשלח קישור התחברות ל־{email}. אחרי שתלחץ עליו, חזור לכאן.
-            </p>
+          {sentTo && (
+            <>
+              <p className="field__hint" style={{ lineHeight: 1.6 }}>
+                נשלח מייל ל־{sentTo}. הקלד כאן את הקוד שבו. הקישור שבמייל מחבר רק את הדפדפן שהוא
+                נפתח בו, אז באפליקציה ממסך הבית משתמשים בקוד בלי ללחוץ על הקישור.
+              </p>
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  className="field__input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  dir="ltr"
+                  aria-label="הקוד מהמייל"
+                  placeholder="הקוד מהמייל"
+                  value={loginCode}
+                  onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && loginCode.length >= 6 && !busy) void guard(submitLoginCode)
+                  }}
+                />
+                <button
+                  className="btn btn--primary"
+                  disabled={loginCode.length < 6 || busy}
+                  onClick={() => void guard(submitLoginCode)}
+                >
+                  אישור
+                </button>
+              </div>
+            </>
           )}
         </>
       ) : (
