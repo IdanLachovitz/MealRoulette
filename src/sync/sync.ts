@@ -25,7 +25,7 @@ import { getSupabase, isSyncConfigured } from './supabase'
  * the fresh ones, and the joined kitchen's older rows were skipped.
  */
 const watermarksKey = (householdId: string) => `sync_watermarks:${householdId}`
-/** How often the ids-and-stamps comparison runs while the app is open. */
+/** The ids-and-stamps comparison joins a sync at most this often. */
 const RECONCILE_MS = 10 * 60_000
 let lastReconcile = 0
 /** The account and kitchen already known to belong together, so it's asked once per launch. */
@@ -81,6 +81,17 @@ function emit(next: SyncState) {
   listeners.forEach((l) => l())
 }
 
+/**
+ * How long to wait before trying again after the nth failure in a row, or null
+ * when trying again won't help: a row the server finds unacceptable stays so.
+ */
+export function retryDelay(failures: number, error: unknown): number | null {
+  if (isRowError((error ?? {}) as { code?: string })) return null
+  return Math.min(15_000 * 2 ** (failures - 1), 5 * 60_000)
+}
+let failures = 0
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+
 /** Fire-and-forget nudge. Safe to call on every write. */
 export function requestSync(): void {
   if (!isSyncConfigured) return
@@ -98,6 +109,7 @@ export async function runSync(): Promise<void> {
     return
   }
   running = true
+  clearTimeout(retryTimer)
   emit('syncing')
 
   try {
@@ -125,6 +137,7 @@ export async function runSync(): Promise<void> {
     }
     if (failure) throw failure
     problem = null
+    failures = 0
     pendingCount = (await pendingRows(householdId)).length
     emit('idle')
   } catch (err) {
@@ -134,6 +147,10 @@ export async function runSync(): Promise<void> {
     problem = (err as { message?: string } | null)?.message ?? null
     emit(navigator.onLine ? 'error' : 'offline')
     console.warn('[sync]', err)
+    // Nothing runs on a clock, so a failure has to arrange its own second try.
+    // With no network there's no point: coming back online starts a sync.
+    const wait = navigator.onLine ? retryDelay(++failures, err) : null
+    if (wait !== null) retryTimer = setTimeout(requestSync, wait)
   } finally {
     running = false
     if (queuedAgain) {
@@ -433,16 +450,27 @@ export async function receiveLive(table: SyncTable, row: Partial<Synced>, comple
   return true
 }
 
-/** Realtime + connectivity wiring. Called once at start-up. */
+/**
+ * Realtime + connectivity wiring. Called once at start-up.
+ *
+ * Syncs only when there's a reason to: a change here (repo.ts), a change the
+ * server announces, or a stretch in which announcements could have been missed
+ * (the app was in the background, offline, or its live connection dropped).
+ */
 export function startSync(householdId: string): () => void {
   if (!isSyncConfigured) return () => {}
 
   // The client arrives asynchronously now that it is a lazy chunk, so the teardown
   // has to cope with a channel that may not exist yet.
   let teardownChannel: (() => void) | null = null
+  let teardownAuth: (() => void) | null = null
   let cancelled = false
-  void getSupabase()!.then((client) => {
-    if (cancelled) return
+
+  const openChannel = async (client: SupabaseClient, isCurrent: () => boolean) => {
+    // The login first: a channel opened before it is an anonymous visitor's,
+    // which the server accepts and then never tells anything.
+    await client.realtime.setAuth()
+    if (!isCurrent()) return
     // One subscription per table: a filter only applies to a named table.
     let channel = client.channel(`household:${householdId}`)
     for (const table of TABLES) {
@@ -462,8 +490,33 @@ export function startSync(householdId: string): () => void {
         },
       )
     }
+    // Sent each time the server starts announcing, after a dropped connection
+    // too: whatever changed before this moment has to be asked for.
+    channel = channel.on('system', {}, (message: { extension?: string; status?: string }) => {
+      if (message.extension === 'postgres_changes' && message.status === 'ok') requestSync()
+    })
     channel.subscribe()
     teardownChannel = () => void client.removeChannel(channel)
+  }
+
+  void getSupabase()!.then((client) => {
+    if (cancelled) return
+    let user = ''
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id ?? ''
+      if (next === user) return
+      user = next
+      teardownChannel?.()
+      teardownChannel = null
+      // Not from inside this callback: the auth client is locked while it runs.
+      if (next) {
+        setTimeout(() => {
+          const isCurrent = () => !cancelled && user === next && !teardownChannel
+          if (isCurrent()) void openChannel(client, isCurrent).catch((e) => console.warn('[realtime]', e))
+        }, 0)
+      }
+    })
+    teardownAuth = () => data.subscription.unsubscribe()
   })
 
   const onOnline = () => requestSync()
@@ -474,16 +527,16 @@ export function startSync(householdId: string): () => void {
   const onOffline = () => emit('offline')
   window.addEventListener('offline', onOffline)
   document.addEventListener('visibilitychange', onVisible)
-  const timer = window.setInterval(requestSync, 60_000)
 
   void runSync()
 
   return () => {
     cancelled = true
+    teardownAuth?.()
     teardownChannel?.()
+    clearTimeout(retryTimer)
     window.removeEventListener('online', onOnline)
     window.removeEventListener('offline', onOffline)
     document.removeEventListener('visibilitychange', onVisible)
-    window.clearInterval(timer)
   }
 }

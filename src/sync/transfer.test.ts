@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { save, saveInitial, stampAfter } from '../db/repo'
-import { ensurePublished, receiveLive, pull, push, reconcile, resetWatermarks } from './sync'
+import { ensurePublished, receiveLive, retryDelay, pull, push, reconcile, resetWatermarks } from './sync'
 import { FakeServer } from './fakeServer'
 import type { SyncTable } from '../db/db'
 import type { Synced } from '../types'
@@ -102,6 +102,14 @@ describe('publishing on sign-in', () => {
     accept(calls)
     await ensurePublished(server.client(), 'me', 'k3')
     expect(calls).toEqual(['create_household k3'])
+  })
+})
+
+describe('retrying', () => {
+  it('waits longer each time, and gives up on a row the server will never take', () => {
+    expect([1, 2, 3, 9].map((n) => retryDelay(n, new Error('network')))).toEqual([15_000, 30_000, 60_000, 300_000])
+    expect(retryDelay(1, { code: '23514' })).toBeNull()
+    expect(retryDelay(1, { code: '42501' })).toBe(15_000)
   })
 })
 
