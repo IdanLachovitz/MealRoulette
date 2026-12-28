@@ -52,7 +52,7 @@ async function sync(name: 'A' | 'B') {
   await use(name)
   for (let round = 0; round < 2; round++) {
     await push(server.client(), HOME)
-    await pull(server.client())
+    await pull(server.client(), HOME)
     await repairWeeks(HOME, WED)
   }
   await push(server.client(), HOME)
@@ -71,7 +71,7 @@ const plan = () => ensureWeekPlan(HOME, WEEK, S)
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
-  await resetWatermarks()
+  await resetWatermarks(HOME)
   await db.dishes.bulkPut(dishes)
   const contents: Phone = new Map()
   for (const t of db.tables) contents.set(t.name, { rows: await t.toArray() })
@@ -125,7 +125,7 @@ describe('a week planned on the other phone', () => {
     await sync('A')
     await use('B')
     await setMeta('sync_watermarks', { ...(await getMeta('sync_watermarks', {})), day_slots: '2026-01-01T00:00:00Z' })
-    await pull(server.client())
+    await pull(server.client(), HOME)
     expect((await week()).days).toHaveLength(7)
   })
 
@@ -211,7 +211,7 @@ describe('locks and gaps', () => {
     const mine = { ...dishes[1], name: 'חדש', updated_at: '2026-12-20T12:00:00Z' }
     await db.dishes.put(mine)
     server.table('dishes').set(mine.id, { ...mine, name: 'ישן', updated_at: '2026-12-20T10:00:00Z' } as Synced)
-    await reconcile(server.client())
+    await reconcile(server.client(), HOME)
     await push(server.client(), HOME)
     expect(server.table('dishes').get(mine.id)).toMatchObject({ name: 'חדש' })
   })

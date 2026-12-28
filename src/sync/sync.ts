@@ -19,10 +19,17 @@ import type { CookSession, Synced } from '../types'
 import { UNTOUCHED } from '../db/repo'
 import { getSupabase, isSyncConfigured } from './supabase'
 
-const WATERMARKS_KEY = 'sync_watermarks'
+/**
+ * How far each table was read, kept per kitchen. With one set for the phone, a
+ * sync still running while the user joined another kitchen wrote its marks over
+ * the fresh ones, and the joined kitchen's older rows were skipped.
+ */
+const watermarksKey = (householdId: string) => `sync_watermarks:${householdId}`
 /** How often the ids-and-stamps comparison runs while the app is open. */
 const RECONCILE_MS = 10 * 60_000
 let lastReconcile = 0
+/** The account and kitchen already known to belong together, so it's asked once per launch. */
+let publishedAs = ''
 
 /** Tables the days and the shopping list are worked out from (see repairWeeks). */
 const PLAN_SOURCES = new Set<SyncTable>(['households', 'dishes', 'components', 'week_plans', 'cook_sessions'])
@@ -103,12 +110,13 @@ export async function runSync(): Promise<void> {
       emit('idle')
       return
     }
+    await ensurePublished(client, data.session.user.id, householdId)
     // A failed push still pulls: not being able to send is no reason to stop
     // hearing from the other phone.
     const failure = await push(client, householdId)
-    await pull(client)
+    await pull(client, householdId)
     if (Date.now() - lastReconcile >= RECONCILE_MS) {
-      await reconcile(client)
+      await reconcile(client, householdId)
       lastReconcile = Date.now()
     }
     if (planChanged && afterPlanChange) {
@@ -133,6 +141,34 @@ export async function runSync(): Promise<void> {
       void runSync()
     }
   }
+}
+
+/**
+ * Signing in is all it takes to put this kitchen on the server. It used to need
+ * a button of its own, and until someone pressed it the server refused every
+ * row and the join code on the screen led nowhere.
+ */
+export async function ensurePublished(client: SupabaseClient, userId: string, householdId: string): Promise<void> {
+  const key = `${userId}:${householdId}`
+  if (!householdId || publishedAs === key) return
+  const { data, error } = await client
+    .from('household_members')
+    .select('household_id')
+    .eq('household_id', householdId)
+    .eq('user_id', userId)
+  if (error) throw error
+  if (!data?.length) {
+    const household = await db.households.get(householdId)
+    if (!household) return
+    const { error: refused } = await client.rpc('create_household', {
+      p_id: household.id,
+      p_name: household.name,
+      p_invite_code: household.invite_code,
+      p_settings: household.settings,
+    })
+    if (refused) throw refused
+  }
+  publishedAs = key
 }
 
 type PendingRow = OutboxRow & { payload: Synced }
@@ -252,8 +288,8 @@ async function fetchRows(client: SupabaseClient, table: SyncTable, ids: string[]
 }
 
 /** Forget how far each table was read, so the next sync starts from the beginning. */
-export async function resetWatermarks(): Promise<void> {
-  await setMeta(WATERMARKS_KEY, {})
+export async function resetWatermarks(householdId: string): Promise<void> {
+  await setMeta(watermarksKey(householdId), {})
   lastReconcile = 0
 }
 
@@ -261,10 +297,11 @@ export async function resetWatermarks(): Promise<void> {
  * Everything changed since last time, table by table, a page at a time. Each
  * table keeps its own watermark: with one shared between them, a table with
  * more changes than fit in a request had its remainder skipped for good once
- * another table's newer rows moved the mark past it.
+ * another table's newer rows moved the mark past it. Only this kitchen's rows
+ * are asked for: an account that joined a partner's is still a member of its own.
  */
-export async function pull(client: SupabaseClient): Promise<void> {
-  const marks = await getMeta<Partial<Record<SyncTable, string>>>(WATERMARKS_KEY, {})
+export async function pull(client: SupabaseClient, householdId: string): Promise<void> {
+  const marks = await getMeta<Partial<Record<SyncTable, string>>>(watermarksKey(householdId), {})
   for (const table of TABLES) {
     const since = marks[table] ?? '1900-01-01T00:00:00Z' // before UNTOUCHED rows, so they arrive too
     let newest = since
@@ -272,6 +309,7 @@ export async function pull(client: SupabaseClient): Promise<void> {
       const { data, error } = await client
         .from(table)
         .select('*')
+        .eq('household_id', householdId)
         .gt('updated_at', since)
         .order('updated_at', { ascending: true })
         .order('id', { ascending: true })
@@ -285,7 +323,7 @@ export async function pull(client: SupabaseClient): Promise<void> {
     }
     if (newest !== since) {
       marks[table] = newest
-      await setMeta(WATERMARKS_KEY, marks)
+      await setMeta(watermarksKey(householdId), marks)
     }
   }
 }
@@ -297,13 +335,14 @@ export async function pull(client: SupabaseClient): Promise<void> {
  * phone would never see it. Every so often the ids and stamps alone (small,
  * without the photos) are compared, and only rows that differ are fetched.
  */
-export async function reconcile(client: SupabaseClient): Promise<void> {
+export async function reconcile(client: SupabaseClient, householdId: string): Promise<void> {
   for (const table of TABLES) {
     const local = TABLE_MAP[table]() as unknown as { bulkGet(ids: string[]): Promise<(Synced | undefined)[]> }
     for (let from = 0; ; from += PULL_PAGE) {
       const { data, error } = await client
         .from(table)
         .select('id,updated_at')
+        .eq('household_id', householdId)
         .order('id', { ascending: true })
         .range(from, from + PULL_PAGE - 1)
       if (error) throw error
@@ -382,7 +421,7 @@ export function startSync(householdId: string): () => void {
         (change) => {
           void (async () => {
             const row = change.new as Partial<Synced>
-            const mark = (await getMeta<Partial<Record<SyncTable, string>>>(WATERMARKS_KEY, {}))[table]
+            const mark = (await getMeta<Partial<Record<SyncTable, string>>>(watermarksKey(householdId), {}))[table]
             // An edit made earlier and only sent now: the watermark is past it.
             if (row.id && row.updated_at && mark && time(row.updated_at) <= time(mark)) {
               const here = (await TABLE_MAP[table]().get(row.id)) as Synced | undefined

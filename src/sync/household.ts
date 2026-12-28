@@ -1,32 +1,16 @@
 /**
- * Household registration and joining.
+ * Signing out and joining a household.
  *
- * These two calls are the bridge between "a kitchen that exists on this phone"
- * and "a kitchen the server will let this account read". Everything else in the
- * sync layer assumes membership already exists, because RLS refuses every row
- * until it does.
+ * Joining, like publishing on sign-in (ensurePublished in sync.ts), is the bridge
+ * between "a kitchen that exists on this phone" and "a kitchen the server will
+ * let this account read". Everything else in the sync layer assumes membership
+ * already exists, because RLS refuses every row until it does.
  */
 import { db } from '../db/db'
 import { setCurrentHouseholdId } from '../db/repo'
 import { getSupabase } from './supabase'
 import { resetWatermarks, runSync } from './sync'
 import type { Household } from '../types'
-
-/** Push the local kitchen to the server and make the signed-in user a member. */
-export async function registerHousehold(household: Household): Promise<void> {
-  const client = await getSupabase()
-  if (!client) throw new Error('סנכרון לא מוגדר')
-
-  const { error } = await client.rpc('create_household', {
-    p_id: household.id,
-    p_name: household.name,
-    p_invite_code: household.invite_code,
-    p_settings: household.settings,
-  })
-  if (error) throw error
-
-  await runSync()
-}
 
 /**
  * Join the partner's kitchen with their 6-character code.
@@ -50,7 +34,7 @@ export async function joinHousehold(code: string): Promise<Household> {
   await setCurrentHouseholdId(remote.id)
 
   // Re-pull from the beginning of time so the joined library arrives in full.
-  await resetWatermarks()
+  await resetWatermarks(remote.id)
   await runSync()
 
   return remote

@@ -8,6 +8,8 @@ export class FakeServer {
   refuse: (table: string, row: Synced) => { code: string; message: string } | null = () => null
   /** Runs between a phone's check and its write: the gap another phone's write can land in. */
   beforeUpsert: (table: string) => void = () => {}
+  /** Server functions: none succeed unless a test says what they do. */
+  rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> = async () => ({ error: { message: 'no such function' } })
   table(name: string) {
     if (!this.tables.has(name)) this.tables.set(name, new Map())
     return this.tables.get(name)!
@@ -29,6 +31,7 @@ export class FakeServer {
       select: () => {
         let rows = [...this.table(name).values()]
         const query = {
+          eq: (key: string, v: string) => ((rows = rows.filter((r) => (r as unknown as Record<string, unknown>)[key] === v)), query),
           in: (_: string, ids: string[]) => ((rows = rows.filter((r) => ids.includes(r.id))), query),
           gt: (_: string, v: string) => ((rows = rows.filter((r) => Date.parse(r.updated_at) > Date.parse(v))), query),
           order: (key: 'id' | 'updated_at') => {
@@ -44,6 +47,6 @@ export class FakeServer {
         return query
       },
     })
-    return { from } as unknown as SupabaseClient
+    return { from, rpc: this.rpc } as unknown as SupabaseClient
   }
 }

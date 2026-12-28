@@ -7,7 +7,7 @@ import { notifyHouseholdChanged, useApp, useSyncStatus } from '../state'
 import { EmptyState, Field, Notice, NumberInput, Switch } from '../components/ui'
 import { getSupabase, isSyncConfigured } from '../sync/supabase'
 import { runSync } from '../sync/sync'
-import { currentUserEmail, joinHousehold, registerHousehold, signOut } from '../sync/household'
+import { currentUserEmail, joinHousehold, signOut } from '../sync/household'
 import { dishImageErrorText, generateDishImageWithAi } from '../sync/ai'
 import {
   disablePush,
@@ -633,16 +633,8 @@ function SyncSection({ household }: { household: Household }) {
             מחובר כ־{signedInAs}
           </p>
 
-          {/* Two ways in: publish this kitchen, or join the one your partner made. */}
+          {/* This kitchen went up by itself on signing in; the other way in is a partner's code. */}
           <div className="stack" style={{ marginTop: 10 }}>
-            <button
-              className="btn btn--ghost btn--block"
-              disabled={busy}
-              onClick={() => void guard(() => registerHousehold(household))}
-            >
-              פרסם את המטבח הזה לשרת
-            </button>
-
             <div className="row" style={{ gap: 8 }}>
               <input
                 className="field__input"
@@ -692,9 +684,15 @@ function SyncSection({ household }: { household: Household }) {
       {error && <p className="field__error">{error}</p>}
 
       <p className="field__hint" style={{ marginTop: 10 }}>
-        קוד הצטרפות למטבח הזה:{' '}
-        <strong style={{ letterSpacing: '0.15em' }}>{household.invite_code}</strong>
-        {' — '}מסור אותו לבן/בת הזוג כדי שיצטרפו לאותו מאגר.
+        {signedInAs ? (
+          <>
+            קוד הצטרפות למטבח הזה:{' '}
+            <strong style={{ letterSpacing: '0.15em' }}>{household.invite_code}</strong>
+            {' — '}מסור אותו לבן/בת הזוג כדי שיצטרפו לאותו מאגר.
+          </>
+        ) : (
+          'אחרי ההתחברות המטבח הזה יעלה לשרת לבד, ויופיע כאן קוד שאיתו אפשר להצטרף אליו.'
+        )}
       </p>
     </div>
   )

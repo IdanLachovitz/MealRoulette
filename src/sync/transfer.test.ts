@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { save, saveInitial, stampAfter } from '../db/repo'
-import { pull, push, reconcile, resetWatermarks } from './sync'
+import { ensurePublished, pull, push, reconcile, resetWatermarks } from './sync'
 import { FakeServer } from './fakeServer'
 import type { SyncTable } from '../db/db'
 import type { Synced } from '../types'
@@ -17,7 +17,7 @@ const queue = (table: SyncTable, payload: Synced) =>
 let server: FakeServer
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
-  await resetWatermarks()
+  await resetWatermarks(HOME)
   server = new FakeServer()
 })
 
@@ -67,24 +67,75 @@ describe('push', () => {
   })
 })
 
+describe('publishing on sign-in', () => {
+  const kitchen = (id: string) => ({ ...row(id, '2026-12-01T10:00:00Z', { name: 'מטבח', invite_code: 'ABC234', settings: {} }), household_id: id })
+  const accept = (calls: string[]) => {
+    server.rpc = async (name, args) => {
+      calls.push(`${name} ${args.p_id}`)
+      server.table('household_members').set(`${args.p_id}`, { household_id: args.p_id, user_id: 'me' } as never)
+      return { error: null }
+    }
+  }
+
+  it('publishes a kitchen the server has not met, once', async () => {
+    const calls: string[] = []
+    accept(calls)
+    await db.households.put(kitchen('k1') as never)
+    await ensurePublished(server.client(), 'me', 'k1')
+    await ensurePublished(server.client(), 'me', 'k1')
+    expect(calls).toEqual(['create_household k1'])
+  })
+
+  it('leaves a kitchen this account already belongs to alone', async () => {
+    const calls: string[] = []
+    accept(calls)
+    await db.households.put(kitchen('k2') as never)
+    server.table('household_members').set('m', { household_id: 'k2', user_id: 'me' } as never)
+    await ensurePublished(server.client(), 'me', 'k2')
+    expect(calls).toEqual([])
+  })
+
+  it('tries again after a failure', async () => {
+    await db.households.put(kitchen('k3') as never)
+    await expect(ensurePublished(server.client(), 'me', 'k3')).rejects.toBeTruthy()
+    const calls: string[] = []
+    accept(calls)
+    await ensurePublished(server.client(), 'me', 'k3')
+    expect(calls).toEqual(['create_household k3'])
+  })
+})
+
 describe('pull and reconcile', () => {
+  it("reads only this kitchen, and keeps another kitchen's progress apart", async () => {
+    server.table('dishes').set('mine', row('mine', '2026-12-01T10:00:00Z'))
+    server.table('dishes').set('theirs', row('theirs', '2026-12-20T10:00:00Z', { household_id: 'other' }))
+    await pull(server.client(), 'other')
+    await pull(server.client(), HOME)
+    await reconcile(server.client(), HOME)
+    expect((await db.dishes.toArray()).map((d) => d.id).sort()).toEqual(['mine', 'theirs'])
+    await db.dishes.clear()
+    await resetWatermarks(HOME)
+    await pull(server.client(), HOME)
+    expect((await db.dishes.toArray()).map((d) => d.id)).toEqual(['mine'])
+  })
+
   it('reads past a full page, even when another table is newer', async () => {
     for (let i = 0; i < 1200; i++) {
       const at = new Date(Date.UTC(2026, 10, 1) + i * 1000).toISOString()
       server.table('dishes').set(`d${i}`, row(`d${i}`, at))
     }
     server.table('shopping_items').set('s', row('s', '2026-12-20T10:00:00Z'))
-    await pull(server.client())
+    await pull(server.client(), HOME)
     expect(await db.dishes.count()).toBe(1200)
   })
 
   it('finds an edit that was made before the last sync but sent after it', async () => {
     server.table('dishes').set('a', row('a', '2026-12-01T12:00:00Z'))
-    await pull(server.client())
+    await pull(server.client(), HOME)
     server.table('dishes').set('late', row('late', '2026-12-01T09:00:00Z'))
-    await pull(server.client())
+    await pull(server.client(), HOME)
     expect(await db.dishes.get('late')).toBeUndefined()
-    await reconcile(server.client())
+    await reconcile(server.client(), HOME)
     expect(await db.dishes.get('late')).toBeDefined()
   })
 })
