@@ -678,7 +678,7 @@ export function EditCard({
           <Icon name={open ? 'check' : 'edit'} size={18} />
         </button>
       </div>
-      {open ? <div className="edit-card__fields">{children}</div> : <p className="edit-card__summary">{summary}</p>}
+      {open ? <div className="edit-card__fields">{children}</div> : <div className="edit-card__summary">{summary}</div>}
     </div>
   )
 }

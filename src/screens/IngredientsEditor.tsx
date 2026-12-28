@@ -49,7 +49,17 @@ export function IngredientsEditor({
       title="מצרכים"
       count={ingredients.length}
       editLabel="עריכת המצרכים"
-      summary={ingredients.length > 0 ? ingredients.map(describe).join(', ') : 'אין עדיין מצרכים. לחץ על העיפרון כדי להוסיף.'}
+      summary={
+        ingredients.length > 0 ? (
+          <ul className="ing-summary">
+            {ingredients.map((ing, i) => (
+              <li key={i}>{describe(ing)}</li>
+            ))}
+          </ul>
+        ) : (
+          'אין עדיין מצרכים. לחץ על העיפרון כדי להוסיף.'
+        )
+      }
     >
       <p className="field__hint" style={{ marginTop: 0 }}>
         {ingredients.length === 0

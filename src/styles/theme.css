@@ -1003,6 +1003,12 @@ body {
   color: var(--mut);
 }
 
+.ing-summary {
+  margin: 0;
+  padding: 0;
+  padding-inline-start: 18px;
+}
+
 .edit-card__fields {
   margin-top: 10px;
 }
