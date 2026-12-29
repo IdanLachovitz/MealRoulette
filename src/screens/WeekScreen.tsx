@@ -15,8 +15,9 @@ import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { CookMode } from './CookMode'
 import { dishPhotoUrl } from '../db/photos'
-import { generateDishRecipe } from '../sync/ai'
-import { writtenRecipe } from '../services/recipes'
+import { generateDishRecipe, type LinkedRecipe } from '../sync/ai'
+import { linkedRecipe, writtenRecipe } from '../services/recipes'
+import { RecipeLink } from '../components/RecipeLink'
 import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate } from '../engine/dates'
 import { stretchSuggestion } from '../engine/stretch'
 import type { StretchSuggestion } from '../engine/stretch'
@@ -1055,6 +1056,7 @@ function SessionSheet({
   const { settings, toast } = useApp()
   const [note, setNote] = useState(session.note ?? '')
   const [recipeBusy, setRecipeBusy] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
 
   /** Writes (or rewrites) the dish's recipe and saves it onto the library dish. */
   const onGenerateRecipe = async () => {
@@ -1075,6 +1077,33 @@ function SessionSheet({
     }
   }
 
+  /**
+   * Puts a recipe read from a link on the library dish, in place of what was
+   * there. This cook takes the recipe's time too: the card and the reminder go
+   * by the cook's own.
+   */
+  const onLinkRead = async (found: LinkedRecipe) => {
+    setLinkOpen(false)
+    const old = dish && (await db.dishes.get(dish.id))
+    if (!old) return
+    const put = async (change: Partial<Dish>, minutes: number) => {
+      const current = await db.dishes.get(old.id)
+      if (!current) return
+      await save('dishes', { ...current, ...change })
+      const cook = await db.cookSessions.get(session.id)
+      if (cook && !cook.deleted_at) await save('cook_sessions', { ...cook, estimated_minutes: minutes })
+      await refreshListsFor(old.id, old.household_id, settings)
+    }
+    const { recipe, ingredients, base_servings, prep_time_minutes } = old
+    const minutesBefore = session.estimated_minutes
+    await put(linkedRecipe(found), found.prep_time_minutes ?? minutesBefore)
+    toast('המתכון מהקישור נכנס למנה', {
+      label: 'בטל',
+      onAction: () =>
+        void put({ recipe: recipe ?? null, ingredients, base_servings, prep_time_minutes }, minutesBefore),
+    })
+  }
+
   const diners = sessionDiners(session, settings)
   const amountsFor = dish?.fixed_servings ?? session.servings
 
@@ -1086,16 +1115,29 @@ function SessionSheet({
     toast('הבישול נמחק', { label: 'בטל', onAction: () => void undo() })
   }
 
-  const recipeButton = dish && (
-    <button
-      type="button"
-      className="btn btn--ghost btn--block"
-      style={{ marginTop: 10 }}
-      disabled={recipeBusy}
-      onClick={() => void onGenerateRecipe()}
-    >
-      {recipeBusy ? 'כותב מתכון…' : dish.recipe ? 'מתכון חדש (AI) 🔄' : 'יצירת מתכון (AI) 📖'}
-    </button>
+  const recipeButtons = dish && (
+    <>
+      <div className="photo-actions" style={{ margin: '10px 0' }}>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          disabled={recipeBusy}
+          onClick={() => void onGenerateRecipe()}
+        >
+          {recipeBusy ? 'כותב ובודק מתכון…' : dish.recipe ? 'מתכון חדש (AI) 🔄' : 'יצירת מתכון (AI) 📖'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          aria-expanded={linkOpen}
+          disabled={recipeBusy}
+          onClick={() => setLinkOpen(!linkOpen)}
+        >
+          מתכון מקישור 🔗
+        </button>
+      </div>
+      {linkOpen && <RecipeLink onRead={(found) => void onLinkRead(found)} />}
+    </>
   )
 
   return (
@@ -1145,12 +1187,12 @@ function SessionSheet({
             cook={{ title: dish.name, ingredients: cookIngredients(dish, amountsFor) }}
             onFinish={() => void finishCooking(session, toast)}
           />
-          {recipeButton}
+          {recipeButtons}
         </div>
       ) : dish ? (
         <div className="field">
           <span className="field__hint">אין עדיין מתכון למנה הזו.</span>
-          {recipeButton}
+          {recipeButtons}
         </div>
       ) : null}
 
