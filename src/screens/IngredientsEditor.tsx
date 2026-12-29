@@ -1,7 +1,9 @@
 import { AISLES, UNITS } from '../types'
 import type { Aisle, Ingredient, Unit } from '../types'
 import { Icon } from '../components/Icon'
+import { IngredientIcon } from '../components/IngredientIcon'
 import { EditCard } from '../components/ui'
+import { stepAmount } from '../engine/amountStep'
 import { withAutoMain } from '../engine/mains'
 
 /** "500 גרם עוף", "2 בצל", "מלח" — how an ingredient reads in a recipe. */
@@ -14,12 +16,12 @@ function describe(ing: Ingredient) {
  * Ingredients are optional everywhere — a dish with none still plans and still
  * appears on the shopping list, marked as having none (FR-1.2 acceptance).
  *
- * Each ingredient used to be a bare name box, three unlabelled dropdowns and
- * two long checkbox sentences, so it wasn't clear which box was the amount
- * and which the aisle, or what "main" and "fixed" meant. Now every ingredient
- * is its own small card: the name with a remove button, then amount, unit and
- * aisle each under its own label. Closed, which is how it always starts, the
- * card only reads them out the way a recipe does; the pencil opens them.
+ * Each ingredient used to be a card of its own with four boxes in it, each
+ * under a label, so five of them filled more than a phone's screen. Now it is
+ * one row: the name over its aisle, and the amount between a − and a +, over
+ * its unit. Everything there can be tapped and changed; nothing is boxed.
+ * Closed, which is how it always starts, the card only reads them out the way
+ * a recipe does; the pencil opens them.
  */
 export function IngredientsEditor({
   ingredients,
@@ -64,48 +66,66 @@ export function IngredientsEditor({
       <p className="field__hint" style={{ marginTop: 0 }}>
         {ingredients.length === 0
           ? 'בלי מצרכים המנה עדיין נכנסת לתכנון — היא פשוט לא תוסיף כלום לרשימת הקניות.'
-          : 'כמות, יחידה ומחלקה בסופר הם רשות: הם עוזרים לרשימת הקניות.'}
+          : 'לחץ על שם, כמות, יחידה או מחלקה כדי לשנות. הכמות והיחידה הן רשות.'}
       </p>
 
       {ingredients.map((ing, i) => (
         <div key={i} className="ing">
-          <div className="row" style={{ gap: 6 }}>
-            <input
-              className="field__input"
-              style={{ flex: 1, fontWeight: 600 }}
-              value={ing.name}
-              placeholder="שם המצרך, למשל עגבניות"
-              aria-label="שם המצרך"
-              onChange={(e) => update(i, { name: e.target.value })}
-            />
-            <button
-              type="button"
-              className="ing__remove"
-              aria-label={`הסרת ${ing.name || 'המצרך'}`}
-              onClick={() => commit(ingredients.filter((_, x) => x !== i))}
+          <IngredientIcon className="ing__icon" name={ing.name} aisle={ing.aisle} />
+          <div className="ing__text">
+            {/* The hidden copy of the name gives the box its height, so a long
+                name wraps and shows whole; a plain input would cut it. */}
+            <span className="ing__name">
+              <span aria-hidden="true">{ing.name || 'שם המצרך'}</span>
+              <textarea
+                rows={1}
+                value={ing.name}
+                placeholder="שם המצרך"
+                aria-label="שם המצרך"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  e.currentTarget.blur()
+                }}
+                onChange={(e) => update(i, { name: e.target.value.replace(/\n/g, ' ') })}
+              />
+            </span>
+            <select
+              className="ing__aisle"
+              aria-label={`מחלקה בסופר: ${ing.name || 'המצרך'}`}
+              value={ing.aisle}
+              onChange={(e) => update(i, { aisle: e.target.value as Aisle })}
             >
-              <Icon name="close" size={18} />
-            </button>
+              {AISLES.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="ing__fields">
-            <label className="ing__field">
-              <span className="label">כמות</span>
+          <div className="ing__amount">
+            <button
+              type="button"
+              aria-label={`יותר ${ing.name}`}
+              onClick={() => update(i, { quantity: stepAmount(ing.quantity, ing.unit, 1) })}
+            >
+              +
+            </button>
+            <span>
               <input
-                className="field__input"
                 type="number"
                 inputMode="decimal"
-                placeholder="—"
+                min="0"
+                step="any"
+                placeholder="–"
+                aria-label={`כמות: ${ing.name || 'המצרך'}`}
                 value={ing.quantity ?? ''}
-                onChange={(e) =>
-                  update(i, { quantity: e.target.value ? Number(e.target.value) : null })
-                }
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => update(i, { quantity: e.target.value ? Number(e.target.value) : null })}
               />
-            </label>
-            <label className="ing__field">
-              <span className="label">יחידה</span>
               <select
-                className="field__select"
+                aria-label={`יחידה: ${ing.name || 'המצרך'}`}
                 value={ing.unit ?? ''}
                 onChange={(e) => update(i, { unit: (e.target.value || null) as Unit | null })}
               >
@@ -116,23 +136,25 @@ export function IngredientsEditor({
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="ing__field">
-              <span className="label">מחלקה בסופר</span>
-              <select
-                className="field__select"
-                value={ing.aisle}
-                onChange={(e) => update(i, { aisle: e.target.value as Aisle })}
-              >
-                {AISLES.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
+            </span>
+            <button
+              type="button"
+              aria-label={`פחות ${ing.name}`}
+              disabled={ing.quantity == null}
+              onClick={() => update(i, { quantity: stepAmount(ing.quantity, ing.unit, -1) })}
+            >
+              −
+            </button>
           </div>
 
+          <button
+            type="button"
+            className="ing__remove"
+            aria-label={`הסרת ${ing.name || 'המצרך'}`}
+            onClick={() => commit(ingredients.filter((_, x) => x !== i))}
+          >
+            <Icon name="close" size={18} />
+          </button>
         </div>
       ))}
 
