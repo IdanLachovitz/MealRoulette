@@ -509,6 +509,8 @@ function DishSheet({
       heading={<SheetName label="שם המנה" value={name} onChange={setName} onDone={() => void rename()} />}
       onClose={onClose}
     >
+      {/* One size for each kind of text on the page (theme.css). */}
+      <div className="dish-settings">
       {/* The picture and its buttons right under the name, where it's seen
           first. */}
       <div className={photoRow ? 'shot-choice' : undefined} style={{ marginBottom: 10 }}>
@@ -602,8 +604,8 @@ function DishSheet({
         editLabel="עריכת זמן וכמויות"
         summary={[
           formatMinutes(draft.prep_time_minutes),
-          draft.base_servings === 1 ? 'לסועד אחד' : `ל־${draft.base_servings} סועדים`,
-          draft.max_cover_days === 1 ? 'מספיק ליום אחד' : `מספיק ל־${draft.max_cover_days} ימים`,
+          draft.base_servings === 1 ? 'סועד אחד' : `${draft.base_servings} סועדים`,
+          draft.max_cover_days === 1 ? 'ליום אחד' : `ל־${draft.max_cover_days} ימים`,
         ].join(', ')}
       >
         {/* The same − and + as on a planned dish's page. The time goes five
@@ -668,7 +670,7 @@ function DishSheet({
       )}
 
       <div className="card" style={{ marginTop: 14 }}>
-        <div style={{ fontSize: 16.5 }}>להציע לי את המנה</div>
+        <div className="ing-title">להציע לי את המנה</div>
         <GlassSegmented
           label="להציע לי את המנה"
           value={dishOffer(draft)}
@@ -716,6 +718,7 @@ function DishSheet({
         </button>
       )}
       <span className="sr-only">{householdId}</span>
+      </div>
     </Sheet>
   )
 }
@@ -758,6 +761,7 @@ function ComponentSheet({
 
   return (
     <Sheet title={draft.name} heading={<SheetName label="שם הרכיב" value={name} onChange={setName} onDone={rename} />} onClose={onClose}>
+      <div className="dish-settings">
       <Field label="סוג">
         <div className="chips">
           {(['protein', 'carb', 'veg'] as ComponentType[]).map((t) => (
@@ -797,7 +801,7 @@ function ComponentSheet({
 
       <div className="card row row--between" style={{ marginTop: 14 }}>
         <div>
-          <div style={{ fontSize: 16.5 }}>להציע לי את הרכיב</div>
+          <div className="ing-title">להציע לי את הרכיב</div>
           <div className="field__hint">כבוי, הוא נשאר במאגר ולא עולה בהרכבת ארוחה.</div>
         </div>
         <Switch
@@ -817,6 +821,7 @@ function ComponentSheet({
       >
         מחיקת הרכיב
       </button>
+      </div>
     </Sheet>
   )
 }

@@ -1101,6 +1101,27 @@ body {
   padding-inline-start: 18px;
 }
 
+/* A dish's or a component's settings: one size for each kind of text, or the
+   page looks put together from different ones. Topics are 18px (as .ing-title),
+   explanations 15px (.field__hint), and these are the rest. */
+.dish-settings {
+  display: contents;
+}
+
+.dish-settings :is(.field, .card--flat) > .label {
+  font-size: 18px;
+}
+
+/* What the dish says: amounts, ingredients, steps, warnings. */
+.dish-settings
+  :is(.edit-card__summary, .ing__name, .ing__amount input, .counter__value, .step-row > .label, .notice, .fold-card__body) {
+  font-size: 17.5px;
+}
+
+.dish-settings :is(.btn:not(.btn--icon), .photo-actions .btn:not(.btn--icon), .chip, .glass-seg__item) {
+  font-size: 14px;
+}
+
 .edit-card__fields {
   margin-top: 10px;
 }
@@ -4265,7 +4286,10 @@ button.field__select {
   break-inside: avoid;
 }
 
-/* Roulette: the reel or the plate on one side, what came out on the other. */
+/* Roulette: the reel or the plate on one side, what came out on the other.
+   The side with the buttons is as tall as the reel (REEL_ROWS rows, see
+   desktopRow) on both screens, with the buttons at its bottom, so they're at
+   the same height whatever is above them. */
 [data-device='desktop'] .roulette-bar {
   justify-content: space-between;
 }
@@ -4277,9 +4301,23 @@ button.field__select {
   align-items: center;
 }
 
+[data-device='desktop'] .combo {
+  grid-template-rows: auto 1fr;
+}
+
 [data-device='desktop'] .spin-side {
-  display: block;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: clamp(300px, calc(100dvh - 240px), 600px);
   min-width: 0;
+}
+
+[data-device='desktop'] .spin-side > * {
+  flex: none;
 }
 
 [data-device='desktop'] .spin-main {
@@ -4290,9 +4328,18 @@ button.field__select {
   display: block;
 }
 
+/* Never taller than what's left over the buttons; the photo gives way. */
 [data-device='desktop'] .spin-main .reel-result {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
   height: auto;
-  margin-top: 16px;
+  min-height: 0;
+  margin-top: 0;
+}
+
+[data-device='desktop'] .spin-main .reel-result > * {
+  flex: none;
 }
 
 [data-device='desktop'] .reel__row {
@@ -4314,7 +4361,9 @@ button.field__select {
   -webkit-box-orient: vertical;
 }
 
-[data-device='desktop'] .reel-result .dish-shot {
+[data-device='desktop'] .spin-main .reel-result > .dish-shot {
+  flex: 0 1 auto;
+  min-height: 0;
   /* What's left once the header, the name and the buttons have their room,
      so the spin button stays on screen in a short window. */
   height: clamp(110px, calc(100dvh - 450px), 400px);
@@ -4333,7 +4382,7 @@ button.field__select {
 }
 
 [data-device='desktop'] .combo__hint {
-  grid-column: 1 / -1;
+  grid-column: 1;
 }
 
 [data-device='desktop'] .plate3d {
