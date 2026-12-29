@@ -655,7 +655,12 @@ export function WeekScreen({
           <div className="meta">
             <span>
               <Icon name="people" size={18} />
-              {session.servings}
+              {/* People at the table, as on the dish's page. Not session.servings, the
+                  portions of all its days together: 2 people for 2 days read as 4.
+                  A dish always made in one amount says nothing about who eats. */}
+              {session.dish_id && dishById.get(session.dish_id)?.fixed_servings
+                ? settings.default_diners
+                : sessionDiners(session, settings)}
             </span>
             <span>
               <Icon name="clock" size={18} />
