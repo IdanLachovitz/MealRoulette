@@ -1157,6 +1157,8 @@ function SessionSheet({
 
   return (
     <Sheet title={title || 'בישול'} onClose={onClose}>
+      {/* The same text sizes as on the dish's own page in the library. */}
+      <div className="dish-settings">
       {/* The picture is the first thing shown — same treatment as the dish's
           own screen in the library, just here too instead of a name-only sheet. */}
       {picture && (
@@ -1261,6 +1263,7 @@ function SessionSheet({
         >
           מחיקת הבישול
         </button>
+      </div>
       </div>
     </Sheet>
   )

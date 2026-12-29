@@ -1101,7 +1101,7 @@ body {
   padding-inline-start: 18px;
 }
 
-/* A dish's or a component's settings: one size for each kind of text, or the
+/* A dish's or a component's settings, and a planned cook's: one size for each kind of text, or the
    page looks put together from different ones. Topics are 18px (as .ing-title),
    explanations 15px (.field__hint), and these are the rest. */
 .dish-settings {
@@ -1112,9 +1112,14 @@ body {
   font-size: 18px;
 }
 
+/* Topics too, but two on one line: a bit smaller only where they'd be cut. */
+.dish-settings .step-pair .label {
+  font-size: clamp(14px, 5vw, 18px);
+}
+
 /* What the dish says: amounts, ingredients, steps, warnings. */
 .dish-settings
-  :is(.edit-card__summary, .ing__name, .ing__amount input, .counter__value, .step-row > .label, .notice, .fold-card__body) {
+  :is(.edit-card__summary, .card > .row > .muted, .ing__name, .ing__amount input, .counter__value, .step-row > .label, .notice, .fold-card__body) {
   font-size: 17.5px;
 }
 
@@ -1925,7 +1930,7 @@ body {
 
 .day-info__title {
   margin: 4px 0 0;
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 400;
   /* In em, so it stays this title's own height when FitLine shrinks a long
      name: the photo above takes what's left, and must be the same every day. */
@@ -3859,7 +3864,7 @@ button.field__select {
     margin-top: 12px;
   }
   .day-info__title {
-    font-size: 24px;
+    font-size: 22px;
   }
   .day-actions {
     margin-top: 14px;
@@ -4230,7 +4235,7 @@ button.field__select {
 }
 
 [data-device='desktop'] .day-info__title {
-  font-size: 34px;
+  font-size: 30px;
 }
 
 [data-device='desktop'] .week-links {
