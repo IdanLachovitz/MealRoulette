@@ -672,7 +672,10 @@ export function WeekScreen({
           המאגר ריק, אז אי אפשר לתכנן עדיין. הוסף מנה במסך המאגר, שם וזמן הכנה מספיקים.
         </Notice>
       ) : (
-        <div className="day-actions">
+        // Keyed by the kind of day, so each kind has buttons of its own. Kept from
+        // one day to the next, the white "התחל לבשל" stretched into the next
+        // day's wide glass button and faded to it, its text unreadable meanwhile.
+        <div key={kind} className="day-actions">
           <button
             type="button"
             className={`btn ${actions.strong ? 'btn--primary' : 'btn--glass'} btn--lg`}

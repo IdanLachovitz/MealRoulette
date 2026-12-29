@@ -3796,6 +3796,9 @@ button.field__select {
 
 [data-device='desktop'] .day-info {
   margin-top: 0;
+  /* Room for the diners and time also on a day without a dish. This column is
+     centred, so without it the buttons below jumped between days. */
+  min-height: 87px;
 }
 
 [data-device='desktop'] .day-info__title {
