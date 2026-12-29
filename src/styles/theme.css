@@ -1175,44 +1175,43 @@ body {
   inset: -8px 0;
 }
 
-/* Whose photo to show, on the dish page (PhotoChoices.tsx): the bar straddles
-   the photo's bottom edge, so it hides only a thin strip of it. Nearly solid,
-   as half of it is over the photo and half over the sheet. */
+/* Whose photo to show (PhotoChoices.tsx): a slim glass bar on the photo
+   itself, low down, where a dish's picture is mostly plate and table. */
 .shot-choice {
-  display: grid;
-  justify-items: center;
+  position: relative;
 }
 
 .shot-choice .glass-seg {
+  position: absolute;
   z-index: 1;
-  margin-top: -18px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
 }
 
-/* A dish in the list of photos to choose. */
-.photo-row {
+/* The dishes with a photo to choose, two in a row so the photos stay big. */
+.photo-tiles {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  padding: 10px 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 12px;
+  margin-bottom: 18px;
 }
 
-.photo-row__img {
+.photo-tiles__img {
   display: flex;
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 20px;
   object-fit: cover;
 }
 
-.photo-row__body {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-}
-
-.photo-row__name {
+.photo-tiles__name {
+  margin-top: 6px;
+  padding: 0 4px;
+  font-size: 15px;
   line-height: 1.25;
 }
 

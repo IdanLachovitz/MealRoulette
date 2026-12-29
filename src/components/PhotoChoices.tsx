@@ -67,19 +67,21 @@ export function PhotoChoiceSheet({ rows, onClose }: { rows: PhotoChoiceRow[]; on
           הכל של השותף
         </button>
       </div>
-      {rows.map((row) => (
-        <div key={row.dish.id} className="card photo-row">
-          <DishPicture
-            className="photo-row__img"
-            name={row.dish.name}
-            imageUrl={row.use === 'mine' ? row.mineUrl : row.sharedUrl}
-          />
-          <div className="photo-row__body">
-            <div className="photo-row__name">{row.dish.name}</div>
-            <PhotoSwitch row={row} />
+      <div className="photo-tiles">
+        {rows.map((row) => (
+          <div key={row.dish.id}>
+            <div className="shot-choice">
+              <DishPicture
+                className="photo-tiles__img"
+                name={row.dish.name}
+                imageUrl={row.use === 'mine' ? row.mineUrl : row.sharedUrl}
+              />
+              <PhotoSwitch row={row} />
+            </div>
+            <div className="photo-tiles__name">{row.dish.name}</div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
       <button className="btn btn--primary btn--block" onClick={() => void choosePhotos(rows.filter((r) => !r.use), 'shared').then(onClose)}>
         סיום
       </button>
