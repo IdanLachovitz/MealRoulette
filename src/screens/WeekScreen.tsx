@@ -6,6 +6,7 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { CoverDaysChips, Notice, Sheet, Switch } from '../components/ui'
+import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
 import { DishPicture } from '../components/DishArt'
@@ -599,7 +600,7 @@ export function WeekScreen({
       <div className="week__side">
       <section key={day.date} className="day-info" aria-live="polite">
         <p className="day-info__when">{when}</p>
-        <h2 className="day-info__title">{title}</h2>
+        <FitLine as="h2" className="day-info__title" text={title} />
         {session && (kind === 'cook' || kind === 'leftovers') && (
           <div className="meta">
             <span>

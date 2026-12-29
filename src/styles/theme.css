@@ -1617,7 +1617,10 @@ body {
   margin: 4px 0 0;
   font-size: 26px;
   font-weight: 400;
-  line-height: 1.2;
+  /* In em, so it stays this title's own height when FitLine shrinks a long
+     name: the photo above takes what's left, and must be the same every day. */
+  line-height: 1.2em;
+  height: 1.2em;
 }
 
 /* "👥 4   🕒 40 דק׳": servings and time, under a dish's name. */

@@ -6,8 +6,16 @@ import { useLayoutEffect, useRef } from 'react'
  * starts from is the class's own, so a short text looks as it always did.
  * The class should fix the line's height, so what's under it doesn't move.
  */
-export function FitLine({ text, className = '' }: { text: string; className?: string }) {
-  const ref = useRef<HTMLParagraphElement>(null)
+export function FitLine({
+  text,
+  className = '',
+  as: Tag = 'p',
+}: {
+  text: string
+  className?: string
+  as?: 'p' | 'h2'
+}) {
+  const ref = useRef<HTMLParagraphElement & HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     const line = ref.current
     const inner = line?.firstElementChild as HTMLElement | null
@@ -36,8 +44,8 @@ export function FitLine({ text, className = '' }: { text: string; className?: st
     }
   }, [text])
   return (
-    <p ref={ref} className={`fit-line ${className}`}>
+    <Tag ref={ref} className={`fit-line ${className}`}>
       <span>{text}</span>
-    </p>
+    </Tag>
   )
 }
