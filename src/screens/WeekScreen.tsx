@@ -837,21 +837,17 @@ export function WeekScreen({
 }
 
 
-/** A day's dish on its tab in the desktop's week row: small photo and name. */
-function DayTile({ role, pic }: { role: DaySlot['role']; pic: { name: string; imageUrl: string | null } | null }) {
+/** A day's dish on its tab in the desktop's week row: just its photo, since the
+ *  name is beside the big one below. */
+function DayTile({ role, pic }: { role: DaySlot['role']; pic: { imageUrl: string | null } | null }) {
   return (
-    <>
-      <span className="day-strip__pic">
-        {pic?.imageUrl ? (
-          <img src={pic.imageUrl} alt="" decoding="async" />
-        ) : (
-          <Icon name={pic ? 'dish' : role === 'none' ? 'bedtime' : 'add'} size={24} />
-        )}
-      </span>
-      <span className="day-strip__dish">
-        {pic ? pic.name : role === 'none' ? 'לא מבשלים' : 'עוד לא נבחר'}
-      </span>
-    </>
+    <span className="day-strip__pic">
+      {pic?.imageUrl ? (
+        <img src={pic.imageUrl} alt="" decoding="async" />
+      ) : (
+        <Icon name={pic ? 'dish' : role === 'none' ? 'bedtime' : 'add'} size={24} />
+      )}
+    </span>
   )
 }
 

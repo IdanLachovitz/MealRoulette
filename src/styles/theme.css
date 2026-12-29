@@ -3917,17 +3917,6 @@ button.field__select {
   display: block;
 }
 
-.day-strip__dish {
-  grid-column: 1 / -1;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 0 4px 2px;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 [data-device='desktop'] .week__day {
   flex: 1 1 205px;
   display: flex;
