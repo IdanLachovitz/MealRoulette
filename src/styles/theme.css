@@ -19,7 +19,7 @@
   --saf-ink: #ffffff;
   /* Links and small accents: the app's teal, dark enough to read as text. */
   --accent: #0f7a94;
-  /* The week's day marks and the frame round a leftovers photo. */
+  /* The bands behind the week's days and the frame round a leftovers photo. */
   --caramel: #b4702c;
   /* The protein/carb/veg dots in the library. */
   --beet: #d9604c;
@@ -1558,6 +1558,18 @@ body {
   border-radius: 28px;
 }
 
+/* Behind the days one cook feeds (engine/dayBands.ts), and behind the pill. An
+   absolute child of a grid sits in its own grid-column, so it only needs to know
+   which days it covers. */
+.day-strip__band {
+  position: absolute;
+  z-index: 0;
+  inset: 4px 0;
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--caramel) 34%, transparent);
+  pointer-events: none;
+}
+
 .day-strip__day {
   /* Over the pill. */
   position: relative;
@@ -1601,64 +1613,24 @@ body {
   font-weight: 500;
 }
 
-.day-strip__day--today:not([aria-selected='true']) .day-strip__num {
-  color: var(--accent);
-  font-weight: 500;
+/* Today is the bold one, in the same colour as the rest. After the selected
+   day's rule, so it stays bold when it's the open day too. */
+.day-strip__day.day-strip__day--today :is(.day-strip__letter, .day-strip__num) {
+  font-weight: 600;
 }
 
-/* The mark of the kind of day (engine/dayMarks.ts): a caramel dot for a dish
-   eaten the day it's cooked, one caramel line from a cook to its last day of
-   leftovers, a grey outline for a day still waiting for a dish, nothing at all
-   for "לא מבשלים". */
+/* Under the date, a ring on a day still waiting for a dish. Every day keeps its
+   room, so the dates stay on one line. */
 .day-strip__dot {
-  /* How far a day's piece of the line passes its own box to meet the next
-     day's: half the gap between the days. */
-  --reach: -1px;
-  position: relative;
-  width: 100%;
-  height: 8px;
-}
-
-.day-strip__dot::before {
-  position: absolute;
-  box-sizing: border-box;
-}
-
-.day-strip__dot--dot::before,
-.day-strip__dot--empty::before {
-  content: '';
-  inset-block: 0;
-  inset-inline-start: calc(50% - 4px);
   width: 8px;
+  height: 8px;
+  box-sizing: border-box;
   border-radius: 50%;
-  background: var(--caramel);
 }
 
-.day-strip__dot--empty::before {
-  background: none;
+.day-strip__dot--empty {
   border: 1.5px solid currentColor;
   opacity: 0.5;
-}
-
-.day-strip__dot:is(.day-strip__dot--start, .day-strip__dot--middle, .day-strip__dot--end, .day-strip__dot--short)::before {
-  content: '';
-  inset-block: 1px;
-  inset-inline: var(--from, var(--reach)) var(--to, var(--reach));
-  background: var(--caramel);
-}
-
-/* The line's two ends: rounded, and as wide as the date above them, so the
-   lines of two dishes in a row don't touch. */
-.day-strip__dot:is(.day-strip__dot--start, .day-strip__dot--short)::before {
-  --from: calc(50% - 9px);
-  border-start-start-radius: 3px;
-  border-end-start-radius: 3px;
-}
-
-.day-strip__dot:is(.day-strip__dot--end, .day-strip__dot--short)::before {
-  --to: calc(50% - 9px);
-  border-start-end-radius: 3px;
-  border-end-end-radius: 3px;
 }
 
 /* The day card runs to the screen's edges (past the page padding) so the
@@ -3910,6 +3882,11 @@ button.field__select {
   border-radius: 20px;
 }
 
+[data-device='desktop'] .day-strip__band {
+  inset-block: 8px;
+  border-radius: 20px;
+}
+
 /* The tiles are wide here, where the phone's press looks like a jump. */
 [data-device='desktop'] .day-strip__day:active {
   transform: scale(0.98);
@@ -3939,11 +3916,9 @@ button.field__select {
   font-size: 15px;
 }
 
-/* A row of its own between the date and the photo, so the line can run from
-   tile to tile: past the tile's padding and half the gap. */
+/* The tile itself says there's no dish yet. */
 [data-device='desktop'] .day-strip__dot {
-  --reach: -11px;
-  grid-column: 1 / -1;
+  display: none;
 }
 
 .day-strip__pic {
