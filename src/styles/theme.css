@@ -631,6 +631,36 @@ body {
   color: var(--mut);
 }
 
+/* The week's dates: as big as the room beside the buttons allows, always on
+   one line (FitLine). */
+.topbar__dates {
+  display: block;
+  font-size: 20px;
+  line-height: 26px;
+  height: 26px;
+  color: var(--txt);
+}
+
+.topbar__sub:has(.topbar__dates) {
+  position: relative;
+  flex-wrap: nowrap;
+}
+
+.topbar__sub:has(.topbar__dates) .topbar__sub-slot {
+  flex: 1;
+  min-width: 0;
+}
+
+/* "מסנכרן…" goes in the gap under the dates: beside them it would shrink them,
+   and on a line of its own it would push the page down, on every change. */
+.topbar__sub:has(.topbar__dates) .topbar__sync {
+  position: absolute;
+  top: 100%;
+  inset-inline-start: 0;
+  font-size: 11px;
+  line-height: 12px;
+}
+
 .topbar__sync {
   display: inline-flex;
   align-items: center;

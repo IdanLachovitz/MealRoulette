@@ -13,7 +13,8 @@ export function FitLine({
 }: {
   text: string
   className?: string
-  as?: 'p' | 'h2'
+  /** 'span' where it sits inside a paragraph; its class then makes it a block. */
+  as?: 'p' | 'h2' | 'span'
 }) {
   const ref = useRef<HTMLParagraphElement & HTMLHeadingElement>(null)
   useLayoutEffect(() => {

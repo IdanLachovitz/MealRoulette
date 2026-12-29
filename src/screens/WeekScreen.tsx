@@ -387,7 +387,6 @@ export function WeekScreen({
   if (!plan || !day) return <>{weekArrows}<div className="muted">טוען…</div></>
 
   const libraryEmpty = (dishes ?? []).filter((d) => !d.deleted_at).length === 0
-  const cookCount = sortedSessions.length
   const kind = day.role
 
   // "היום, ראשון" / "מחר, שני" / "שלישי, שאריות" — the line above the dish name.
@@ -484,7 +483,7 @@ export function WeekScreen({
     <div className="week">
       {weekArrows}
       <HeaderSubtitle>
-        {formatWeekRange(weekStart)}, {cookCount === 1 ? 'בישול אחד' : `${cookCount} בישולים`}
+        <FitLine as="span" className="topbar__dates" text={formatWeekRange(weekStart)} />
       </HeaderSubtitle>
 
       {/* The seven days as one row of tabs. The dot under the date says what
