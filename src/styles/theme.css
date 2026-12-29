@@ -3743,21 +3743,28 @@ button.field__select {
 
 [data-device='desktop'] .week__day {
   flex: 1 1 205px;
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  display: flex;
   gap: 32px;
   min-height: 205px;
   max-height: 560px;
 }
 
 [data-device='desktop'] .week__side {
+  /* In a narrow window the photo gives way, not the buttons. */
+  flex: 1 0 320px;
+  max-width: 460px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
 }
 
+/* As wide as its height makes a dish photo (all are 4:3), so the photo fills
+   it and nothing is cut off. */
 [data-device='desktop'] .day-stage {
+  flex: 0 1 auto;
+  aspect-ratio: 4 / 3;
+  min-height: 0;
   margin: 0;
   max-height: none;
   border-radius: 24px;
@@ -3774,6 +3781,19 @@ button.field__select {
   width: 100%;
 }
 
+[data-device='desktop'] .day-card__img {
+  object-fit: contain;
+}
+
+.day-card__fill {
+  position: absolute;
+  inset: -30px;
+  width: calc(100% + 60px);
+  height: calc(100% + 60px);
+  object-fit: cover;
+  filter: blur(24px) brightness(0.8);
+}
+
 [data-device='desktop'] .day-info {
   margin-top: 0;
 }
@@ -3788,7 +3808,7 @@ button.field__select {
 
 [data-device='desktop'] .week-links .btn {
   flex: 0 0 auto;
-  padding-inline: 20px;
+  padding-inline: 14px;
 }
 
 /* Library, fridge, shopping and settings: as many columns as fit. */

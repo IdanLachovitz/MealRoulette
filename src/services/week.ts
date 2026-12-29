@@ -341,10 +341,11 @@ export async function runPlanningWizard(
   ;({ sessions, days } = await loadWeek(plan.id))
   locked = sessions.filter(stays)
   const lockedIds = new Set(locked.map((s) => s.id))
-  // Food that's already in the fridge gets eaten before anything new is cooked.
-  const cookedIds = new Set(sessions.filter((s) => s.is_cooked).map((s) => s.id))
+  // Food that's already in the fridge gets eaten before anything new is cooked,
+  // and a lock holds the days a dish feeds as well as the day it's made.
+  const keptIds = new Set(sessions.filter((s) => s.is_cooked || s.is_locked).map((s) => s.id))
   const reservedDates = days
-    .filter((d) => d.role === 'leftovers' && d.cook_session_id && cookedIds.has(d.cook_session_id))
+    .filter((d) => d.role === 'leftovers' && d.cook_session_id && keptIds.has(d.cook_session_id))
     .map((d) => d.date)
 
   const input: PlannerInput = {
@@ -825,6 +826,12 @@ export async function relayoutDays(
   }
 
   const cookDates = new Set(live.map((s) => s.cook_date))
+  // Leftovers the user put on a day of their own, of a dish that's locked: another
+  // cook's leftovers pass over that day.
+  const held = new Map(
+    live.filter((s) => s.is_locked).flatMap((s) => (s.covered_dates ?? []).map((date) => [date, s.id] as const)),
+  )
+  const heldByOther = (date: string, s: CookSession) => held.has(date) && held.get(date) !== s.id
   for (const session of live) {
     const cookDay = byDate.get(session.cook_date)
     if (!cookDay) continue
@@ -834,7 +841,7 @@ export async function relayoutDays(
     if (session.covered_dates) {
       for (const date of session.covered_dates) {
         const day = byDate.get(date)
-        if (!day || day.role === 'none' || cookDates.has(date)) continue
+        if (!day || day.role === 'none' || cookDates.has(date) || heldByOther(date, session)) continue
         day.role = 'leftovers'
         day.cook_session_id = session.id
       }
@@ -849,6 +856,7 @@ export async function relayoutDays(
       if (!day) break
       if (day.role === 'none') continue
       if (cookDates.has(cursor)) break
+      if (heldByOther(cursor, session)) continue
       day.role = 'leftovers'
       day.cook_session_id = session.id
       placed++

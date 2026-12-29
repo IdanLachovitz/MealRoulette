@@ -68,10 +68,9 @@ export function WeekScreen({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [chooserDate, setChooserDate] = useState<string | null>(null)
   const [pickingDate, setPickingDate] = useState<string | null>(null)
-  // What opened the dish list, so its back button returns there: the
-  // "spin or pick" chooser, or the cooking sheet whose "pick a different
-  // dish" led here. Null when the day card's own button opened it.
-  const [pickingFrom, setPickingFrom] = useState<'chooser' | { sessionId: string } | null>(null)
+  // Whether the "spin or pick" chooser opened the dish list, so its back button
+  // returns there. The day card's own button opens it straight.
+  const [pickedInChooser, setPickedInChooser] = useState(false)
   // The day the card shows. Null means "the default": today on the current
   // week, the first day on any other.
   const [selDate, setSelDate] = useState<string | null>(null)
@@ -92,7 +91,21 @@ export function WeekScreen({
   const toggleLocked = async (s: CookSession) => {
     await save('cook_sessions', { ...s, is_locked: !s.is_locked })
     // An icon alone doesn't say what the lock is for.
-    toast(s.is_locked ? 'הנעילה בוטלה' : 'המנה נעולה, תכנון מחדש לא ישנה אותה 🔒')
+    toast(
+      s.is_locked
+        ? 'הנעילה בוטלה'
+        : s.covers_days > 1
+          ? 'המנה והשאריות שלה נעולות, תכנון מחדש לא ישנה אותן 🔒'
+          : 'המנה נעולה, תכנון מחדש לא ישנה אותה 🔒',
+    )
+  }
+
+  /** With an undo: on a cook day this takes the dish off the week. */
+  const markNotCooking = async (d: DaySlot) => {
+    const before = await snapshotWeek(d.week_plan_id)
+    await setDayRole(d, 'none')
+    const undo = await undoSince(before)
+    toast(`לא מבשלים ב${dayName(d.date)}`, { label: 'בטל', onAction: () => void undo() })
   }
 
   const today = useToday()
@@ -328,7 +341,7 @@ export function WeekScreen({
             ? 'כבר בושל'
             : cook?.is_locked
               ? 'בישול נעול'
-              : d.role === 'leftovers' && feeding?.is_cooked
+              : d.role === 'leftovers' && (feeding?.is_cooked || feeding?.is_locked)
                 ? 'שאריות'
                 : null
     return { date: d.date, taken }
@@ -336,7 +349,7 @@ export function WeekScreen({
   const canPlan = wizardDays.some((d) => !d.taken)
 
   const openPicker = (date: string) => {
-    setPickingFrom(null)
+    setPickedInChooser(false)
     setPickingDate(date)
   }
 
@@ -545,6 +558,9 @@ export function WeekScreen({
           onPointerUp={onCardPointerUp}
           onPointerCancel={() => (swipeStart.current = null)}
         >
+          {/* On a desktop the photo is shown whole; one of another shape (an
+              upload) gets a blur of itself round it instead of bare strips. */}
+          {desktop && pic?.imageUrl && <img className="day-card__fill" src={pic.imageUrl} alt="" />}
           {pic?.imageUrl ? (
             <img className="day-card__img" src={pic.imageUrl} alt={pic.name} decoding="async" />
           ) : pic ? (
@@ -660,14 +676,14 @@ export function WeekScreen({
       )}
 
       <div className="week-links">
-        {kind === 'empty' && (
+        {kind !== 'none' && (
           // Short, so both buttons fit on one row and the photo above keeps its size.
           <button
             type="button"
             className="btn btn--glass"
             aria-label="לא מבשלים ביום הזה"
             title="לא מבשלים ביום הזה"
-            onClick={() => void setDayRole(day, 'none')}
+            onClick={() => void markNotCooking(day)}
           >
             לא מבשלים
           </button>
@@ -698,17 +714,11 @@ export function WeekScreen({
           title={describe(editing)}
           picture={pictureFor(editing)}
           dish={editing.dish_id ? dishById.get(editing.dish_id) : undefined}
-          day={sortedDays.find((d) => d.date === editing.cook_date)}
           maxCoverDays={
             editing.dish_id ? (dishById.get(editing.dish_id)?.max_cover_days ?? 4) : 4
           }
           onClose={() => setEditingId(null)}
           householdId={householdId}
-          onPickDifferent={(date) => {
-            setPickingFrom({ sessionId: editing.id })
-            setEditingId(null)
-            setPickingDate(date)
-          }}
         />
       )}
 
@@ -730,7 +740,7 @@ export function WeekScreen({
             <button
               className="btn btn--ghost btn--block"
               onClick={() => {
-                setPickingFrom('chooser')
+                setPickedInChooser(true)
                 setPickingDate(chooserDate)
                 setChooserDate(null)
               }}
@@ -750,15 +760,14 @@ export function WeekScreen({
           settings={settings}
           onClose={() => {
             setPickingDate(null)
-            setPickingFrom(null)
+            setPickedInChooser(false)
           }}
           onBack={
-            pickingFrom
+            pickedInChooser
               ? () => {
-                  if (pickingFrom === 'chooser') setChooserDate(pickingDate)
-                  else setEditingId(pickingFrom.sessionId)
+                  setChooserDate(pickingDate)
                   setPickingDate(null)
-                  setPickingFrom(null)
+                  setPickedInChooser(false)
                 }
               : undefined
           }
@@ -981,22 +990,18 @@ function SessionSheet({
   title,
   picture,
   dish,
-  day,
   maxCoverDays,
   onClose,
   householdId,
-  onPickDifferent,
 }: {
   session: CookSession
   title: string
   picture: { name: string; ingredients: string[]; imageUrl: string | null } | null
   /** The library dish, for a dish session — undefined for a roulette combo. */
   dish: Dish | undefined
-  day: DaySlot | undefined
   maxCoverDays: number
   onClose: () => void
   householdId: string
-  onPickDifferent: (date: string) => void
 }) {
   const { settings, toast } = useApp()
   const [note, setNote] = useState(session.note ?? '')
@@ -1165,45 +1170,6 @@ function SessionSheet({
       </div>
 
       <div className="stack">
-        <button
-          className="btn btn--ghost btn--block"
-          onClick={() => onPickDifferent(session.cook_date)}
-        >
-          <Icon name="list" size={16} />
-          בחר מנה אחרת מהמאגר
-        </button>
-        <button
-          className="btn btn--ghost btn--block"
-          onClick={() => void save('cook_sessions', { ...session, is_locked: !session.is_locked })}
-        >
-          <Icon name={session.is_locked ? 'lockOpen' : 'lock'} size={16} />
-          {session.is_locked ? 'ביטול נעילה' : 'נעילה — תכנון מחדש לא ישנה את זה'}
-        </button>
-        <button
-          className="btn btn--subtle btn--block"
-          onClick={() => void markCooked(householdId, session, !session.is_cooked)}
-        >
-          {session.is_cooked ? 'ביטול סימון "בושל"' : 'סמן כבושל'}
-        </button>
-        {day && (
-          <button
-            className="btn btn--ghost btn--block"
-            onClick={() =>
-              void (async () => {
-                const before = await snapshotWeek(session.week_plan_id)
-                await setDayRole(day, day.role === 'none' ? 'empty' : 'none')
-                const undo = await undoSince(before)
-                onClose()
-                toast(`לא מבשלים ב${dayName(day.date)}`, {
-                  label: 'בטל',
-                  onAction: () => void undo(),
-                })
-              })()
-            }
-          >
-            {day.role === 'none' ? 'החזרת היום לתכנון' : 'סמן "לא מבשלים" ביום הזה'}
-          </button>
-        )}
         <button
           className="btn btn--danger btn--block"
           onClick={() => void onDelete()}

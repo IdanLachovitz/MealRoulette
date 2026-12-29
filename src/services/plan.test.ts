@@ -75,6 +75,37 @@ describe('planning in the middle of the week', () => {
   })
 })
 
+describe("a locked dish's leftovers", () => {
+  it("stay on their days through every re-plan, and go once it's unlocked", async () => {
+    const plan = await ensureWeekPlan(HOME, WEEK, S)
+    const made = await assignToDay(HOME, plan, WEDNESDAY, draft(1), S, 2)
+    const locked = await save('cook_sessions', { ...made, is_locked: true })
+    const thursday = async () => (await loadWeek(plan.id)).days.find((d) => d.date === '2026-12-24')!
+    for (let seed = 1; seed <= 6; seed++) {
+      await runPlanningWizard(HOME, plan, { ...PARAMS, cook_days_count: 3 }, S, seed, WEDNESDAY)
+      const { sessions } = await loadWeek(plan.id)
+      expect(sessions.map((s) => s.id)).toContain(made.id)
+      expect(sessions).toHaveLength(3)
+      expect(await thursday()).toMatchObject({ role: 'leftovers', cook_session_id: made.id })
+    }
+    await save('cook_sessions', { ...locked, is_locked: false })
+    await runPlanningWizard(HOME, plan, { ...PARAMS, cook_days_count: 4 }, S, 7, WEDNESDAY)
+    expect((await thursday()).cook_session_id).not.toBe(made.id)
+  })
+
+  it("keep a day they were dragged to, past another cook", async () => {
+    const plan = await ensureWeekPlan(HOME, WEEK, S)
+    const made = await assignToDay(HOME, plan, WEDNESDAY, draft(1), S, 2)
+    await save('cook_sessions', { ...made, is_locked: true, covered_dates: ['2026-12-25'] })
+    // Thursday's dish is enough for two days, and has to pass over Friday.
+    const other = await assignToDay(HOME, plan, '2026-12-24', draft(2), S, 2)
+    const { days } = await loadWeek(plan.id)
+    const feeds = (date: string) => days.find((d) => d.date === date)!.cook_session_id
+    expect(feeds('2026-12-25')).toBe(made.id)
+    expect(feeds('2026-12-26')).toBe(other.id)
+  })
+})
+
 describe('undo', () => {
   it('puts back the week, the list and its ticks after a re-plan', async () => {
     const plan = await ensureWeekPlan(HOME, WEEK, S)
