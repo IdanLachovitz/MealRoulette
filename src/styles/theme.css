@@ -1702,7 +1702,7 @@ body {
   /* Light grey glass and a dark icon in dark mode too: what's behind is the photo,
      not the theme, and dark mode's near-clear glass with a white icon vanished
      on a bright one. Light enough for the icon to read on a dark photo. */
-  background: rgba(186, 186, 184, 0.68);
+  background: rgba(218, 218, 216, 0.63);
   border-color: rgba(255, 255, 255, 0.55);
   color: #141414;
 }
