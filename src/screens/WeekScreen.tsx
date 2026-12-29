@@ -10,6 +10,7 @@ import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch } from '../c
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
+import { AskCooked } from '../components/AskCooked'
 import { DishPicture } from '../components/DishArt'
 import { useSlidingPill } from '../components/GlassSegmented'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
@@ -753,6 +754,14 @@ export function WeekScreen({
       </div>
       </div>
       </div>
+
+      {/* A dish whose day passed unmarked: was it made? */}
+      <AskCooked
+        householdId={householdId}
+        hold={wizardOpen || !!editing || !!cooking || !!chooserDate || !!pickingDate}
+        nameOf={(s) => (s.dish_id && !dishById.has(s.dish_id) ? '' : describe(s))}
+        pictureOf={(s) => pictureFor(s)?.imageUrl ?? null}
+      />
 
       {wizardOpen && (
         <PlanningWizard
