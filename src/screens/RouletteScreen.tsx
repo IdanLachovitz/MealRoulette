@@ -8,6 +8,7 @@ import { useToday } from '../components/useToday'
 import { EmptyState, Field, Modal, Notice, Sheet, TimeFilterButton } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
+import { RollingDie } from '../components/RollingDie'
 import { useIsDesktop } from '../components/device'
 import { DishPicture } from '../components/DishArt'
 import { Reel } from '../components/Reel'
@@ -753,8 +754,10 @@ function DishMode({
               </button>
             </div>
           </>
+        ) : spinning ? (
+          <RollingDie />
         ) : (
-          <p className="reel-result__hint">{spinning ? 'מסתובב…' : 'לחץ סובב והמנה תיעצר באמצע'}</p>
+          <p className="reel-result__hint">לחץ סובב והמנה תיעצר באמצע</p>
         )}
       </div>
 
@@ -963,9 +966,11 @@ function ComboMode({
 
   return (
     <div className="combo" ref={comboRef}>
+      {/* An empty line while it spins, since the button says so already. The
+          line itself stays, or the plate would jump up and back. */}
       <p className="combo__hint">
         {spinning
-          ? 'מגריל ארוחה…'
+          ? '\u00a0'
           : photoLoading
             ? 'מכין תמונה של הארוחה…'
             : comboReady
