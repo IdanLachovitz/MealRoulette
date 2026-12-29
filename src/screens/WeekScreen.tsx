@@ -493,8 +493,8 @@ export function WeekScreen({
       </HeaderSubtitle>
 
       {/* The seven days as one row of tabs. A caramel band behind
-          the days shows what each cook covers, its leftovers included. A small
-          ring marks a day still waiting for a dish; "לא מבשלים" has nothing. */}
+          the days shows what each cook covers, its leftovers included. A day
+          with no dish has nothing. */}
       <div {...strip.bar} className="day-strip glass" role="tablist" aria-label="ימי השבוע">
         {dayBands(sortedDays).map((b) => (
           <span
@@ -523,7 +523,6 @@ export function WeekScreen({
                 {desktop ? dayName(d.date) : DAY_LETTERS[parseISODate(d.date).getDay()]}
               </span>
               <span className="day-strip__num">{dayOfMonth(d.date)}</span>
-              <span className={`day-strip__dot${d.role === 'empty' ? ' day-strip__dot--empty' : ''}`} />
               {/* A desktop has the width to show the whole week at once:
                   each day's tab carries its dish. */}
               {desktop && <DayTile role={d.role} pic={pictureFor(sessionOf(d))} />}

@@ -1609,28 +1609,9 @@ body {
   line-height: 1;
 }
 
-.day-strip__day[aria-selected='true'] .day-strip__num {
-  font-weight: 500;
-}
-
-/* Today is the bold one, in the same colour as the rest. After the selected
-   day's rule, so it stays bold when it's the open day too. */
-.day-strip__day.day-strip__day--today :is(.day-strip__letter, .day-strip__num) {
+/* Today is the only bold one, whichever day is open. */
+.day-strip__day--today :is(.day-strip__letter, .day-strip__num) {
   font-weight: 600;
-}
-
-/* Under the date, a ring on a day still waiting for a dish. Every day keeps its
-   room, so the dates stay on one line. */
-.day-strip__dot {
-  width: 8px;
-  height: 8px;
-  box-sizing: border-box;
-  border-radius: 50%;
-}
-
-.day-strip__dot--empty {
-  border: 1.5px solid currentColor;
-  opacity: 0.5;
 }
 
 /* The day card runs to the screen's edges (past the page padding) so the
@@ -3738,9 +3719,9 @@ button.field__select {
   min-height: 40px;
 }
 
-/* Just the signs, with no circle round them, on the dish page's own card. The
+/* Just the signs, with no circle round them. The
    box stays its size, so they're as easy to hit. */
-.edit-card .counter .btn--icon {
+.counter .btn--icon {
   background: none;
   border-color: transparent;
   box-shadow: none;
@@ -3914,11 +3895,6 @@ button.field__select {
 
 [data-device='desktop'] .day-strip__num {
   font-size: 15px;
-}
-
-/* The tile itself says there's no dish yet. */
-[data-device='desktop'] .day-strip__dot {
-  display: none;
 }
 
 .day-strip__pic {
