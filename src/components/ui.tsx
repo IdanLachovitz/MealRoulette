@@ -121,12 +121,15 @@ const prefersReducedMotion = () =>
 
 export function Sheet({
   title,
+  heading,
   onClose,
   onBack,
   glass,
   children,
 }: {
   title: string
+  /** Shown in place of the title's text: a name that can be changed right there (SheetName). */
+  heading?: ReactNode
   onClose: () => void
   /**
    * Set when this sheet is a later step of a flow (picked a dish, now
@@ -169,6 +172,10 @@ export function Sheet({
     const sheet = ref.current
     const backdrop = sheet?.parentElement
     if (closing.current) return
+    // A field saves when it's left. The phone's back button closes the sheet
+    // without leaving it first, which lost what was typed.
+    const field = document.activeElement
+    if (field instanceof HTMLElement && sheet?.contains(field)) field.blur()
     if (!sheet || !backdrop || prefersReducedMotion()) {
       onCloseRef.current()
       return
@@ -418,7 +425,7 @@ export function Sheet({
                   →
                 </button>
               )}
-              <h2 className="sheet__title">{title}</h2>
+              {heading ?? <h2 className="sheet__title">{title}</h2>}
             </div>
             <button className="btn btn--ghost btn--icon btn--sm" onClick={close} aria-label="סגירה">
               ✕
@@ -727,6 +734,65 @@ export function Picker<T extends string>({
         </Sheet>
       )}
     </>
+  )
+}
+
+/**
+ * A sheet's title that is also where the name is changed. It looks like the
+ * title, with a small pencil to say it can be tapped. A textarea, since a long
+ * name takes two lines; the box round it carries the same text unseen, which is
+ * what makes it grow (theme.css).
+ */
+export function SheetName({
+  value,
+  onChange,
+  onDone,
+  label,
+}: {
+  value: string
+  onChange: (name: string) => void
+  /** Left the field, or pressed Enter: the time to save. */
+  onDone: () => void
+  label: string
+}) {
+  return (
+    <label className="sheet-name">
+      <span className="sheet__title sheet-name__box" data-value={value}>
+        <textarea
+          rows={1}
+          cols={1}
+          value={value}
+          maxLength={60}
+          aria-label={label}
+          enterKeyHint="done"
+          onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            e.currentTarget.blur()
+          }}
+          onBlur={onDone}
+        />
+      </span>
+      <Icon name="edit" size={18} />
+    </label>
+  )
+}
+
+/** A long part of a dish's page, closed until its title is pressed. */
+export function FoldCard({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="card fold-card">
+      <button type="button" className="fold-card__head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="ing-title">
+          {title}
+          {!!count && <span className="ing-count">{count}</span>}
+        </span>
+        <Icon name="expand" size={24} />
+      </button>
+      {open && <div className="fold-card__body">{children}</div>}
+    </div>
   )
 }
 

@@ -11,9 +11,11 @@ import {
   EditCard,
   EmptyState,
   Field,
+  FoldCard,
   Notice,
   NumberInput,
   Sheet,
+  SheetName,
   Stepper,
   Switch,
   TimeFilterButton,
@@ -502,17 +504,11 @@ function DishSheet({
   }
 
   return (
-    <Sheet title={draft.name} onClose={onClose}>
-      <Field label="שם">
-        <input
-          className="field__input"
-          value={name}
-          maxLength={60}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => void rename()}
-        />
-      </Field>
-
+    <Sheet
+      title={draft.name}
+      heading={<SheetName label="שם המנה" value={name} onChange={setName} onDone={() => void rename()} />}
+      onClose={onClose}
+    >
       {/* The picture and its buttons right under the name, where it's seen
           first. */}
       <div className={photoRow ? 'shot-choice' : undefined} style={{ marginBottom: 10 }}>
@@ -663,15 +659,12 @@ function DishSheet({
       </EditCard>
 
       {draft.recipe && draft.recipe.steps.length > 0 && (
-        <div style={{ marginTop: 14 }}>
-          <div className="label" style={{ marginBottom: 8 }}>
-            אופן ההכנה
-          </div>
+        <FoldCard title="אופן ההכנה" count={draft.recipe.steps.length}>
           <RecipeSteps
             recipe={draft.recipe}
             cook={{ title: draft.name, ingredients: cookIngredients(draft) }}
           />
-        </div>
+        </FoldCard>
       )}
 
       <div className="card" style={{ marginTop: 14 }}>
@@ -738,6 +731,8 @@ function ComponentSheet({
 }) {
   const { settings } = useApp()
   const [draft, setDraft] = useState<Component>(component)
+  // What's typed in the title, kept apart so the name can't be saved empty.
+  const [name, setName] = useState(component.name)
   // As in DishSheet: combos planned with it get their new amounts on closing.
   const listStale = useRef(false)
   useEffect(
@@ -755,18 +750,14 @@ function ComponentSheet({
     void save('components', next)
   }
 
-  return (
-    <Sheet title={draft.name} onClose={onClose}>
-      <Field label="שם">
-        <input
-          className="field__input"
-          value={draft.name}
-          maxLength={60}
-          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          onBlur={() => draft.name.trim() && patch({ name: draft.name.trim() })}
-        />
-      </Field>
+  const rename = () => {
+    const typed = name.trim()
+    setName(typed || draft.name)
+    if (typed && typed !== draft.name) patch({ name: typed })
+  }
 
+  return (
+    <Sheet title={draft.name} heading={<SheetName label="שם הרכיב" value={name} onChange={setName} onDone={rename} />} onClose={onClose}>
       <Field label="סוג">
         <div className="chips">
           {(['protein', 'carb', 'veg'] as ComponentType[]).map((t) => (

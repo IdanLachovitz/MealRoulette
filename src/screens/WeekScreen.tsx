@@ -6,7 +6,7 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { dayBands } from '../engine/dayBands'
-import { CoverDaysStepper, Notice, Sheet, Stepper, Switch } from '../components/ui'
+import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
@@ -426,6 +426,10 @@ export function WeekScreen({
     toast('אין עדיין מתכון למנה הזו')
   }
 
+  // A dish on a day that has passed can only be looked at: too late to start
+  // cooking it or to change it.
+  const done = day.date < today && !!session && (kind === 'cook' || kind === 'leftovers')
+
   // What the buttons under the card do, by the kind of day it is.
   const actions: {
     primary: string
@@ -434,13 +438,15 @@ export function WeekScreen({
     strong: boolean
     /** A cook day has one more, the dish's page, between the other two. */
     onDetails?: () => void
-    secIcon: 'swap' | 'wheel'
-    secLabel: string
+    /** The second button; a day that has passed has none. */
+    secIcon?: 'swap' | 'wheel'
+    secLabel?: string
     /** Set when the second button is as much a choice as the first: it gets this text and the same size. */
     secText?: string
-    onSecondary: () => void
-  } =
-    kind === 'cook'
+    onSecondary?: () => void
+  } = done
+    ? { primary: 'פרטי המנה', onPrimary: () => session && setEditingId(session.id), strong: false }
+    : kind === 'cook'
       ? {
           primary: 'התחל לבשל',
           onPrimary: () => session && startCooking(session),
@@ -696,7 +702,7 @@ export function WeekScreen({
         // Keyed by the kind of day, so each kind has buttons of its own. Kept from
         // one day to the next, the white "התחל לבשל" stretched into the next
         // day's wide glass button and faded to it, its text unreadable meanwhile.
-        <div key={kind} className="day-actions">
+        <div key={done ? 'done' : kind} className="day-actions">
           <button
             type="button"
             className={`btn ${actions.strong ? 'btn--primary' : 'btn--glass'} btn--lg`}
@@ -709,16 +715,18 @@ export function WeekScreen({
               פרטי המנה
             </button>
           )}
-          <button
-            type="button"
-            className={`btn btn--glass btn--lg${actions.secText ? '' : ' btn--icon'}`}
-            aria-label={actions.secText ? `${actions.secText}, ${actions.secLabel}` : actions.secLabel}
-            title={actions.secLabel}
-            onClick={actions.onSecondary}
-          >
-            {actions.secText}
-            <Icon name={actions.secIcon} size={24} />
-          </button>
+          {actions.secIcon && (
+            <button
+              type="button"
+              className={`btn btn--glass btn--lg${actions.secText ? '' : ' btn--icon'}`}
+              aria-label={actions.secText ? `${actions.secText}, ${actions.secLabel}` : actions.secLabel}
+              title={actions.secLabel}
+              onClick={actions.onSecondary}
+            >
+              {actions.secText}
+              <Icon name={actions.secIcon} size={24} />
+            </button>
+          )}
         </div>
       )}
 
@@ -1184,16 +1192,15 @@ function SessionSheet({
               </div>
             ))}
           </div>
-          <span className="label" style={{ display: 'block', marginBottom: 8 }}>
-            אופן ההכנה
-          </span>
           {/* Amounts for this cook as planned: covering three days means
               cooking three days' worth. */}
-          <RecipeSteps
-            recipe={dish.recipe}
-            cook={{ title: dish.name, ingredients: cookIngredients(dish, amountsFor) }}
-            onFinish={() => void finishCooking(session, toast)}
-          />
+          <FoldCard title="אופן ההכנה" count={dish.recipe.steps.length}>
+            <RecipeSteps
+              recipe={dish.recipe}
+              cook={{ title: dish.name, ingredients: cookIngredients(dish, amountsFor) }}
+              onFinish={() => void finishCooking(session, toast)}
+            />
+          </FoldCard>
           {recipeButtons}
         </div>
       ) : dish ? (

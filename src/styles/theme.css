@@ -1022,20 +1022,54 @@ body {
   gap: 8px;
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 21.5px;
+  font-size: 18px;
 }
 
 .ing-count {
-  min-width: 24px;
-  height: 24px;
+  min-width: 22px;
+  height: 22px;
   padding: 0 7px;
   border-radius: var(--radius-pill);
   background: var(--saf);
   color: var(--saf-ink);
   font-family: var(--font-label);
-  font-size: 14px;
-  line-height: 24px;
+  font-size: 13px;
+  line-height: 22px;
   text-align: center;
+}
+
+/* Closed until its title is pressed (FoldCard in ui.tsx). The title fills the
+   closed card, so anywhere on it opens it. */
+.fold-card {
+  margin: 14px 0;
+  padding: 0;
+}
+
+/* In the week the parts of a field already have room between them. */
+.field > .fold-card {
+  margin: 0 0 8px;
+}
+
+.fold-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 16px;
+  color: inherit;
+  text-align: start;
+}
+
+.fold-card__head .icon {
+  transition: transform 0.18s var(--ease-em);
+}
+
+.fold-card__head[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+.fold-card__body {
+  padding: 0 16px 16px;
 }
 
 /* A dish page's closed-by-default part (EditCard in ui.tsx). */
@@ -3346,6 +3380,59 @@ button.field__select {
   font-weight: var(--display-weight);
   font-size: 20.5px;
   margin: 0 0 4px;
+}
+
+/* The title as a field (SheetName in ui.tsx). The box's ::after holds the same
+   text, unseen, in the same place, so the box is as big as the name and the
+   textarea fills it. */
+.sheet-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: text;
+}
+
+.sheet-name .icon {
+  flex: none;
+  color: var(--mut);
+}
+
+.sheet-name__box {
+  display: grid;
+  min-width: 3ch;
+  margin: 0;
+  border-bottom: 1.5px solid transparent;
+  line-height: 1.25;
+}
+
+.sheet-name__box:focus-within {
+  border-color: var(--mut);
+}
+
+.sheet-name__box::after,
+.sheet-name__box textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sheet-name__box::after {
+  content: attr(data-value) ' ';
+  visibility: hidden;
+}
+
+.sheet-name__box textarea {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  outline: none;
+  resize: none;
+  overflow: hidden;
 }
 
 @keyframes fade {
