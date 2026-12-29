@@ -341,23 +341,21 @@ export function WeekScreen({
     })
   }
 
-  // The days the wizard may fill: from today on, not marked "not cooking", and
-  // without a cook that stays (a locked one, or one already made).
-  const wizardDays = sortedDays.map((d) => {
+  // The days the wizard shows: from today on. It may fill the ones not marked
+  // "not cooking" and without a cook that stays (a locked one, or one already made).
+  const wizardDays = sortedDays.filter((d) => d.date >= today).map((d) => {
     const cook = sortedSessions.find((s) => s.cook_date === d.date)
     const feeding = d.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
     const taken: WizardDay['taken'] =
       d.role === 'none'
         ? 'לא מבשלים'
-        : d.date < today
-          ? 'כבר עבר'
-          : cook?.is_cooked
-            ? 'כבר בושל'
-            : cook?.is_locked
-              ? 'בישול נעול'
-              : d.role === 'leftovers' && (feeding?.is_cooked || feeding?.is_locked)
-                ? 'שאריות'
-                : null
+        : cook?.is_cooked
+          ? 'כבר בושל'
+          : cook?.is_locked
+            ? 'בישול נעול'
+            : d.role === 'leftovers' && (feeding?.is_cooked || feeding?.is_locked)
+              ? 'שאריות'
+              : null
     return { date: d.date, taken }
   })
   const canPlan = wizardDays.some((d) => !d.taken)
@@ -637,8 +635,9 @@ export function WeekScreen({
             )
           )}
 
-          {/* Marking the meal done right from the card, without opening it. */}
-          {session && (kind === 'cook' || kind === 'leftovers') && (
+          {/* Marking the meal done right from the card, without opening it.
+              Neither this nor the lock is on a day that has passed. */}
+          {session && !done && (kind === 'cook' || kind === 'leftovers') && (
             <button
               type="button"
               className="day-card__check glass"
@@ -655,7 +654,7 @@ export function WeekScreen({
             <span className="day-card__tag">שאריות</span>
           )}
           {/* Keeps the dish where it is when the week is planned again. */}
-          {session && (kind === 'cook' || kind === 'leftovers') && (
+          {session && !done && (kind === 'cook' || kind === 'leftovers') && (
             <button
               type="button"
               className="day-card__check day-card__check--lock glass"
@@ -869,7 +868,7 @@ const PREP_OPTIONS: { label: string; value: number | null }[] = [
 interface WizardDay {
   date: string
   /** Why the wizard leaves this day alone; null when it's free to plan. */
-  taken: 'לא מבשלים' | 'כבר עבר' | 'כבר בושל' | 'בישול נעול' | 'שאריות' | null
+  taken: 'לא מבשלים' | 'כבר בושל' | 'בישול נעול' | 'שאריות' | null
 }
 
 function PlanningWizard({
@@ -885,7 +884,7 @@ function PlanningWizard({
 }) {
   // A day marked "not cooking" or holding a locked session isn't the
   // wizard's to plan (EC-15, FR-4.3), so it can't be picked. Neither is one
-  // that's gone by or already fed.
+  // that's already fed. Days gone by aren't in the list at all.
   const pickable = weekDays.filter((d) => !d.taken).map((d) => d.date)
 
   // Start from this week's last choice; a week never planned this way gets
