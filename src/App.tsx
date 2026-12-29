@@ -32,7 +32,14 @@ function Shell() {
   // A desktop gets a side menu (SideNav) in place of the bottom bar.
   const desktop = useIsDesktop()
   const [tab, setTab] = useState<Tab>('week')
-  const mainRef = useRef<HTMLElement>(null)
+  const mainRef = useRef<HTMLElement | null>(null)
+  // The page keeps room for its scrollbar at its left edge, as wide as the
+  // browser makes it (none on an iPhone). The header isn't in the scroller, so
+  // it's told that width, to end where the page's content does.
+  const setMain = useCallback((el: HTMLElement | null) => {
+    mainRef.current = el
+    el?.parentElement?.style.setProperty('--gutter', `${el.offsetWidth - el.clientWidth}px`)
+  }, [])
   // Which side the new screen comes in from: the side of the tab that was
   // tapped, as it sits in the bar (right to left, the bar's order), so the
   // move reads as going along the bar. Settings rises from below.
@@ -267,7 +274,7 @@ function Shell() {
         <div ref={setActionsSlot} className="topbar__actions" />
 
         {!desktop && <button
-          className="btn btn--glass btn--icon"
+          className="btn btn--glass btn--icon topbar__gear"
           aria-label={tab === 'settings' ? 'חזרה' : 'הגדרות'}
           onClick={() => {
             if (tab === 'settings') {
@@ -282,7 +289,7 @@ function Shell() {
         </button>}
       </header>
 
-      <main ref={mainRef} className={`app__main${tab === 'settings' ? ' app__main--no-nav' : ''}`}>
+      <main ref={setMain} className={`app__main${tab === 'settings' ? ' app__main--no-nav' : ''}`}>
         {/* Keyed by tab so React remounts (not patches) the panel on every
             switch — that's what makes the fade/rise-in animation below
             replay every time, instead of only on first load. */}

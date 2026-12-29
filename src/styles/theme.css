@@ -19,7 +19,8 @@
   --saf-ink: #ffffff;
   /* Links and small accents: the app's teal, dark enough to read as text. */
   --accent: #0f7a94;
-  /* The bands behind the week's days and the frame round a leftovers photo. */
+  /* The bands behind the week's days, the frame round a leftovers photo, and
+     "רק בבחירה שלי" on a dish in the library. */
   --caramel: #b4702c;
   /* The protein/carb/veg dots in the library. */
   --beet: #d9604c;
@@ -559,18 +560,36 @@ body {
   }
 }
 
-/* The screen's own big, light title, with its subtitle under it and its
-   buttons on the other side. Not sticky: it scrolls away with the page. */
+/* The screen's own big, light title with the settings button across from it,
+   and under them the subtitle with the screen's own buttons across from it.
+   Both rows end where the page's content does (--gutter is set in App.tsx). */
 .topbar {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  padding: calc(18px + env(safe-area-inset-top)) 20px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: calc(18px + env(safe-area-inset-top)) 20px 0 calc(16px + var(--gutter, 0px));
 }
 
+/* Its title and subtitle are placed on the two rows themselves. */
 .topbar__text {
-  flex: 1;
-  min-width: 0;
+  display: contents;
+}
+
+.topbar__title,
+.topbar__gear {
+  grid-row: 1;
+}
+
+.topbar__sub,
+.topbar__actions {
+  grid-row: 2;
+}
+
+.topbar__gear,
+.topbar__actions {
+  grid-column: 2;
+  justify-self: end;
 }
 
 .topbar__title {
@@ -579,12 +598,12 @@ body {
   gap: 10px;
   margin: 0;
   font-weight: 300;
-  font-size: clamp(36px, 11vw, 44px);
+  font-size: clamp(32px, 9.5vw, 38px);
   line-height: 1;
   letter-spacing: -0.5px;
-  /* One height for every title, long ones in smaller type too, so the
-     page under the header doesn't move when the screen changes. */
-  height: clamp(40px, 12vw, 48px);
+  /* One height for every title, long ones in smaller type too: the settings
+     button's, beside it. */
+  height: 44px;
 }
 
 .topbar__logo {
@@ -623,12 +642,12 @@ body {
 }
 
 .topbar__title--long {
-  font-size: clamp(28px, 8.4vw, 34px);
+  font-size: clamp(25px, 7.4vw, 30px);
   line-height: 1.1;
 }
 
 .topbar__sub {
-  margin: 6px 0 0;
+  margin: 0;
   min-height: 20px;
   line-height: 20px;
   display: flex;
@@ -652,10 +671,6 @@ body {
 
 .topbar__sub:has(.topbar__dates) {
   position: relative;
-  /* Raised 9px, half of what the 44px buttons beside it have over its 26px, so
-     both share a middle. Taken from above and given below: the header keeps
-     its height. */
-  margin-block: -3px 9px;
   flex-wrap: nowrap;
 }
 
@@ -2626,7 +2641,7 @@ body {
 .dish-row__offer {
   font-size: 15px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--caramel);
 }
 
 .dish-row__name {
@@ -3685,7 +3700,7 @@ button.field__select {
     padding-top: calc(12px + env(safe-area-inset-top));
   }
   .topbar__title {
-    font-size: clamp(32px, 9vw, 38px);
+    font-size: clamp(28px, 8vw, 34px);
   }
   .app__main {
     padding-top: 12px;
@@ -3907,13 +3922,26 @@ button.field__select {
 }
 
 [data-device='desktop'] .app--side .topbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
   padding: 28px var(--page-pad) 0;
   padding-inline-end: calc(var(--page-pad) + 10px);
 }
 
+[data-device='desktop'] .app--side .topbar__text {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
 [data-device='desktop'] .app--side .topbar__title {
-  font-size: 38px;
-  height: 44px;
+  font-size: 34px;
+  height: 40px;
+}
+
+[data-device='desktop'] .app--side .topbar__sub {
+  margin-top: 4px;
 }
 
 [data-device='desktop'] .app--side .app__main {
