@@ -256,7 +256,7 @@ function PhotoSourceSection({ householdId, onToast }: { householdId: string; onT
     [householdId],
     [] as Dish[],
   )
-  const withoutReal = (dishes ?? []).filter((d) => d.is_active && !realPhotoOf(d))
+  const withoutReal = (dishes ?? []).filter((d) => !realPhotoOf(d))
 
   /** Dishes added before real photos existed — one search at a time. */
   const findMissing = async () => {
@@ -371,7 +371,7 @@ function DishImagesSection({
   const [lastFailed, setLastFailed] = useState<string[]>([])
   const cancelRef = useRef(false)
 
-  const missing = (dishes ?? []).filter((d) => d.is_active && !d.image_url)
+  const missing = (dishes ?? []).filter((d) => !d.image_url)
 
   const run = async () => {
     if (!isSyncConfigured) {
@@ -864,7 +864,7 @@ function HistorySection({ householdId }: { householdId: string }) {
     <div>
       {excluded.length > 0 && (
         <div className="card">
-          <span className="label">מודרים — "לא להציע לי את זה"</span>
+          <span className="label">כבויים</span>
           <div className="stack" style={{ marginTop: 8 }}>
             {excluded.map((item) => (
               <div key={item.id} className="row row--between">

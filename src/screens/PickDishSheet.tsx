@@ -1,3 +1,4 @@
+import { dishOffer } from '../engine/offer'
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
@@ -56,7 +57,7 @@ export function PickDishSheet({
 
   const visible = useMemo(() => {
     return (dishes ?? [])
-      .filter((d) => d.is_active && !d.is_excluded)
+      .filter((d) => dishOffer(d) !== 'off')
       .filter((d) => !favOnly || !!d.is_favorite)
       .filter((d) => passesTimeFilter(d.prep_time_minutes, time))
       .filter((d) => matchesSearch(d, search))

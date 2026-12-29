@@ -1,3 +1,4 @@
+import { offerFlags } from '../engine/offer'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
@@ -289,16 +290,19 @@ export function RouletteScreen({
     [spinning, activeRings, rings, pools, components, finishSpin],
   )
 
-  /** FR-2.4 — exclude, then immediately spin again, with an undo. */
+  /**
+   * FR-2.4 — stop suggesting it, then immediately spin again, with an undo. It
+   * says "don't suggest", not "hide": the dish can still be picked by hand.
+   */
   const excludeCurrentDish = async () => {
     const winner = dishSlot.winner
     if (!winner) return
     const dish = (dishes ?? []).find((d) => d.id === winner.id)
     if (!dish) return
-    await save('dishes', { ...dish, is_excluded: true })
-    toast(`"${dish.name}" לא תוצע יותר`, {
+    await save('dishes', { ...dish, ...offerFlags('mine') })
+    toast(`"${dish.name}" לא תוצע יותר, רק בבחירה שלך`, {
       label: 'בטל',
-      onAction: () => void save('dishes', { ...dish, is_excluded: false }),
+      onAction: () => void save('dishes', { ...dish, ...offerFlags('always') }),
     })
     spinDish(dish.id)
   }

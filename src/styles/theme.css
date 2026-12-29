@@ -1106,6 +1106,17 @@ body {
   font-weight: 500;
 }
 
+/* Three states with one long name in the middle (LibraryScreen's dish page). */
+.offer {
+  margin: 10px 0 8px;
+}
+
+.offer .segmented__btn {
+  flex: 1 1 auto;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
 .list-row {
   display: flex;
   align-items: center;
@@ -2268,6 +2279,12 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dish-row__offer {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
 }
 
 .dish-row__name {

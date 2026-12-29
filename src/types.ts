@@ -49,8 +49,9 @@ export interface Dish extends Synced {
   /** Ceiling on how many days one cook of this dish can cover. */
   max_cover_days: number
   ingredients: Ingredient[]
+  /** False = never suggested, only picked by hand. Read both flags through dishOffer (engine/offer.ts). */
   is_active: boolean
-  /** "Never suggest this to me" — never released by the cooldown-relaxation pass. */
+  /** Switched off: not suggested and not offered for picking — never released by the cooldown-relaxation pass. */
   is_excluded: boolean
   image_url: string | null
   created_by: string | null

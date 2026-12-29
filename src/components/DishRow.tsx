@@ -1,5 +1,6 @@
 import { save } from '../db/repo'
 import { formatMinutes } from '../engine/dates'
+import { dishOffer } from '../engine/offer'
 import type { Dish } from '../types'
 import { DishPicture } from './DishArt'
 import { Icon } from './Icon'
@@ -23,11 +24,12 @@ export function DishRow({
   const mains = (
     dish.ingredients.some((i) => i.is_main) ? dish.ingredients.filter((i) => i.is_main) : dish.ingredients.slice(0, 3)
   ).map((i) => i.name)
+  const offer = dishOffer(dish)
   return (
     <li className="dish-list__item">
       <button
         type="button"
-        className={`dish-row glass${dish.is_active && !dish.is_excluded ? '' : ' dish-row--off'}`}
+        className={`dish-row glass${offer === 'off' ? ' dish-row--off' : ''}`}
         onClick={onOpen}
       >
         <DishPicture className="dish-row__img" name={dish.name} imageUrl={imageUrl} />
@@ -35,8 +37,7 @@ export function DishRow({
           {dish.tags.length > 0 && <span className="dish-row__tag">{dish.tags.join(', ')}</span>}
           <span className="dish-row__name">
             {dish.name}
-            {dish.is_excluded && <Icon name="ban" size={16} aria-label="מודר" />}
-            {!dish.is_active && !dish.is_excluded && <Icon name="moon" size={16} aria-label="כבוי" />}
+            {offer === 'off' && <Icon name="ban" size={16} aria-label="כבוי" />}
           </span>
           <span className="meta meta--sm">
             <span>
@@ -48,6 +49,7 @@ export function DishRow({
               {formatMinutes(dish.prep_time_minutes)}
             </span>
           </span>
+          {offer === 'mine' && <span className="dish-row__offer">רק בבחירה שלי</span>}
           {mains.length > 0 && <span className="dish-row__mains">{mains.join(', ')}</span>}
         </span>
       </button>

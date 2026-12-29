@@ -1,3 +1,5 @@
+import { dishOffer, offerFlags } from '../engine/offer'
+import type { DishOffer } from '../engine/offer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -116,7 +118,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       <HeaderSubtitle>
         {visible.length} {noun}
         {showingFavs && ' מועדפות'}
-        {excludedCount > 0 && `, ${excludedCount} מודרים`}
+        {excludedCount > 0 && `, ${excludedCount} כבויים`}
       </HeaderSubtitle>
 
       {/* The search and the prep-time filter share a row, the filter as the
@@ -203,7 +205,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
                   <span className="dish-row__body">
                     <span className="dish-row__name">
                       {item.name}
-                      {item.is_excluded && <Icon name="ban" size={16} aria-label="מודר" />}
+                      {item.is_excluded && <Icon name="ban" size={16} aria-label="כבוי" />}
                       {!item.is_active && !item.is_excluded && <Icon name="moon" size={16} aria-label="כבוי" />}
                     </span>
                     <span className="meta meta--sm">
@@ -256,13 +258,17 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   )
 }
 
+const OFFERS: { value: DishOffer; label: string; hint: string }[] = [
+  { value: 'always', label: 'תמיד', hint: 'הרולטה והתכנון יכולים להציע אותה, ואפשר גם לבחור אותה בעצמך.' },
+  { value: 'mine', label: 'רק בבחירה שלי', hint: 'לא תוצע ברולטה ובתכנון. תופיע רק כשאתה בוחר מהמאגר.' },
+  { value: 'off', label: 'כבוי', hint: 'נשארת במאגר, אבל לא מוצעת ולא מופיעה בבחירה.' },
+]
+
 /**
- * "Active" (a temporary off switch) and "don't suggest this" (excluded) used
- * to be two switches side by side, and they did the same thing from where
- * the user stands: either way the dish stops coming up. They're one switch
- * now. Turning it off marks the item excluded, so it shows in Settings'
- * excluded list and can be brought back from there; turning it on clears
- * both flags, so an item switched off the old way comes back too.
+ * A component is only ever used to build a combo, so for it on and off are
+ * enough. Turning it off marks it excluded, so it shows in Settings' list of
+ * what is off and can be brought back from there; turning it on clears both
+ * flags, so one switched off the old way (not active) comes back too.
  */
 const offered = (item: { is_active: boolean; is_excluded: boolean }) => item.is_active && !item.is_excluded
 const offerPatch = (on: boolean) => (on ? { is_active: true, is_excluded: false } : { is_excluded: true })
@@ -579,16 +585,24 @@ function DishSheet({
         </div>
       )}
 
-      <div className="card row row--between" style={{ marginTop: 14 }}>
-        <div>
-          <div style={{ fontSize: 14 }}>להציע לי את המנה</div>
-          <div className="field__hint">כבויה, היא נשארת במאגר ולא נכנסת לתכנון ולהגרלות.</div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <div style={{ fontSize: 14 }}>להציע לי את המנה</div>
+        <div className="segmented offer" role="group" aria-label="להציע לי את המנה">
+          {OFFERS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="segmented__btn"
+              aria-pressed={dishOffer(draft) === value}
+              onClick={() => patch(offerFlags(value))}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <Switch
-          checked={offered(draft)}
-          onChange={(v) => patch(offerPatch(v))}
-          label="להציע לי את המנה"
-        />
+        <div className="field__hint" aria-live="polite">
+          {OFFERS.find((o) => o.value === dishOffer(draft))!.hint}
+        </div>
       </div>
 
       {confirmDelete ? (

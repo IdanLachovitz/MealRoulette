@@ -358,7 +358,7 @@ export function WeekScreen({
 
   if (!plan || !day) return <>{weekArrows}<div className="muted">טוען…</div></>
 
-  const libraryEmpty = (dishes ?? []).filter((d) => !d.deleted_at && d.is_active).length === 0
+  const libraryEmpty = (dishes ?? []).filter((d) => !d.deleted_at).length === 0
   const cookCount = sortedSessions.length
   const kind = day.role
 
