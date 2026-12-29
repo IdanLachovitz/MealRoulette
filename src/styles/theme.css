@@ -634,7 +634,9 @@ body {
 /* The week's dates: as big as the room beside the buttons allows, always on
    one line (FitLine). */
 .topbar__dates {
-  display: block;
+  /* Centred, so dates that had to shrink stay on the same middle line. */
+  display: flex;
+  align-items: center;
   font-size: 20px;
   line-height: 26px;
   height: 26px;
@@ -643,6 +645,10 @@ body {
 
 .topbar__sub:has(.topbar__dates) {
   position: relative;
+  /* Raised 9px, half of what the 44px buttons beside it have over its 26px, so
+     both share a middle. Taken from above and given below: the header keeps
+     its height. */
+  margin-block: -3px 9px;
   flex-wrap: nowrap;
 }
 
