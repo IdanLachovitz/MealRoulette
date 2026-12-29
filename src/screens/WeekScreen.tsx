@@ -13,6 +13,7 @@ import { DishPicture } from '../components/DishArt'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
+import { CookMode } from './CookMode'
 import { dishPhotoUrl } from '../db/photos'
 import { generateDishRecipe } from '../sync/ai'
 import { writtenRecipe } from '../services/recipes'
@@ -68,6 +69,8 @@ export function WeekScreen({
   // and reopened. Deriving the live row from sessionById on every render
   // keeps the open sheet in sync with whatever the card just did.
   const [editingId, setEditingId] = useState<string | null>(null)
+  /** The cook open in cooking mode, straight from the day's "התחל לבשל". */
+  const [cookingId, setCookingId] = useState<string | null>(null)
   const [chooserDate, setChooserDate] = useState<string | null>(null)
   const [pickingDate, setPickingDate] = useState<string | null>(null)
   // Whether the "spin or pick" chooser opened the dish list, so its back button
@@ -162,6 +165,8 @@ export function WeekScreen({
     [sessions],
   )
   const editing = editingId ? (sessionById.get(editingId) ?? null) : null
+  const cooking = cookingId ? (sessionById.get(cookingId) ?? null) : null
+  const cookingDish = cooking?.dish_id ? dishById.get(cooking.dish_id) : undefined
 
   const describe = (session: CookSession | undefined): string => {
     if (!session) return ''
@@ -407,12 +412,22 @@ export function WeekScreen({
   if (dealDir.current) dayCls.push(`day-card--in-${dealDir.current}`)
   const gone = leaving.current
 
-  // What the two buttons under the card do, by the kind of day it is.
+  /** Straight into the steps. With no recipe there are none, so the dish's page opens, where one can be made. */
+  const startCooking = (s: CookSession) => {
+    const dish = s.dish_id ? dishById.get(s.dish_id) : undefined
+    if (dish?.recipe?.steps.length) return setCookingId(s.id)
+    setEditingId(s.id)
+    toast('אין עדיין מתכון למנה הזו')
+  }
+
+  // What the buttons under the card do, by the kind of day it is.
   const actions: {
     primary: string
     onPrimary: () => void
     /** The dark, filled button is for cooking; everything else is glass. */
     strong: boolean
+    /** A cook day has one more, the dish's page, between the other two. */
+    onDetails?: () => void
     secIcon: 'swap' | 'wheel'
     secLabel: string
     /** Set when the second button is as much a choice as the first: it gets this text and the same size. */
@@ -422,8 +437,9 @@ export function WeekScreen({
     kind === 'cook'
       ? {
           primary: 'התחל לבשל',
-          onPrimary: () => session && setEditingId(session.id),
+          onPrimary: () => session && startCooking(session),
           strong: true,
+          onDetails: () => session && setEditingId(session.id),
           secIcon: 'swap',
           secLabel: 'החלף מנה',
           onSecondary: () => setChooserDate(day.date),
@@ -664,6 +680,11 @@ export function WeekScreen({
           >
             {actions.primary}
           </button>
+          {actions.onDetails && (
+            <button type="button" className="btn btn--glass btn--lg" onClick={actions.onDetails}>
+              פרטי המנה
+            </button>
+          )}
           <button
             type="button"
             className={`btn btn--glass btn--lg${actions.secText ? '' : ' btn--icon'}`}
@@ -720,7 +741,18 @@ export function WeekScreen({
             editing.dish_id ? (dishById.get(editing.dish_id)?.max_cover_days ?? 4) : 4
           }
           onClose={() => setEditingId(null)}
-          householdId={householdId}
+        />
+      )}
+
+      {cooking && cookingDish?.recipe && (
+        <CookMode
+          title={cookingDish.name}
+          // As on the dish's page: the amounts of this cook, all its days included.
+          ingredients={cookIngredients(cookingDish, cookingDish.fixed_servings ?? cooking.servings)}
+          steps={cookingDish.recipe.steps}
+          tips={cookingDish.recipe.tips}
+          onClose={() => setCookingId(null)}
+          onFinish={() => void finishCooking(cooking, toast)}
         />
       )}
 
@@ -987,6 +1019,15 @@ function PlanningWizard({
   )
 }
 
+/** "סיימתי" in cooking mode says the meal was made, so it's marked without asking again. */
+async function finishCooking(session: CookSession, toast: ReturnType<typeof useApp>['toast']) {
+  if (session.is_cooked) return
+  const before = await snapshotWeek(session.week_plan_id)
+  await markCooked(session.household_id, session, true)
+  const undo = await undoSince(before)
+  toast('הבישול סומן כבושל', { label: 'בטל', onAction: () => void undo() })
+}
+
 function SessionSheet({
   session,
   title,
@@ -994,7 +1035,6 @@ function SessionSheet({
   dish,
   maxCoverDays,
   onClose,
-  householdId,
 }: {
   session: CookSession
   title: string
@@ -1003,7 +1043,6 @@ function SessionSheet({
   dish: Dish | undefined
   maxCoverDays: number
   onClose: () => void
-  householdId: string
 }) {
   const { settings, toast } = useApp()
   const [note, setNote] = useState(session.note ?? '')
@@ -1030,15 +1069,6 @@ function SessionSheet({
 
   const diners = sessionDiners(session, settings)
   const amountsFor = dish?.fixed_servings ?? session.servings
-
-  /** "סיימתי" in cooking mode says the meal was made, so it's marked without asking again. */
-  const finishCooking = async () => {
-    if (session.is_cooked) return
-    const before = await snapshotWeek(session.week_plan_id)
-    await markCooked(householdId, session, true)
-    const undo = await undoSince(before)
-    toast('הבישול סומן כבושל', { label: 'בטל', onAction: () => void undo() })
-  }
 
   const onDelete = async () => {
     const before = await snapshotWeek(session.week_plan_id)
@@ -1105,7 +1135,7 @@ function SessionSheet({
           <RecipeSteps
             recipe={dish.recipe}
             cook={{ title: dish.name, ingredients: cookIngredients(dish, amountsFor) }}
-            onFinish={() => void finishCooking()}
+            onFinish={() => void finishCooking(session, toast)}
           />
           {recipeButton}
         </div>
