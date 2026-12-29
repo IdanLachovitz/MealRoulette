@@ -6,10 +6,11 @@
  * three add paths (library +, roulette shortcut, bulk paste) keep it growing.
  */
 import seedData from './seed-data.json'
+import seedRecipes from './seed-recipes.json'
 import { db, getMeta, setMeta } from './db'
 import { newId, now, save, saveMany, setCurrentHouseholdId } from './repo'
 import { DEFAULT_SETTINGS } from '../types'
-import type { Component, ComponentType, Dish, Household, Ingredient } from '../types'
+import type { Component, ComponentType, Dish, DishRecipe, Household, Ingredient } from '../types'
 
 interface SeedDish {
   name: string
@@ -194,6 +195,7 @@ export async function importSeedLibrary(householdId: string): Promise<{
         fixed_servings: d.fixed_servings,
         is_active: d.is_active,
         ingredients: d.ingredients,
+        recipe: (seedRecipes as Record<string, DishRecipe>)[d.name] ?? null,
         image_url: seedImageUrl(d.image_url),
       })
     } else {

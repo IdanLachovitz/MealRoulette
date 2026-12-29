@@ -124,6 +124,14 @@ export function RecipeSteps({
           ))}
         </div>
       )}
+      {/^https?:/.test(recipe.source ?? '') && (
+        <p className="field__hint">
+          מקור:{' '}
+          <a href={recipe.source} target="_blank" rel="noreferrer" dir="ltr">
+            {new URL(recipe.source!).hostname.replace(/^www\./, '')}
+          </a>
+        </p>
+      )}
     </>
   )
 }

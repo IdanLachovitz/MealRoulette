@@ -8,7 +8,7 @@
 import { isSyncConfigured, getSupabase, supabaseUrl } from './supabase'
 import { fileToCompressedDataUrl } from '../engine/image'
 import { COMBO_PHOTO_BUCKET, comboShareKey } from '../engine/comboKey'
-import type { Dish, DishRecipe, PhotoCredit } from '../types'
+import type { Dish, PhotoCredit } from '../types'
 
 export interface AiDish {
   name: string
@@ -36,6 +36,8 @@ export interface AiRecipe {
   servings: number
   prep_time_minutes: number | null
   ingredients: { name: string; amount: string }[]
+  /** The one or two ingredients the dish is built around, as named in `ingredients`. */
+  main?: string[]
   steps: string[]
   tips: string[]
 }
@@ -45,14 +47,18 @@ export interface AiRecipe {
  * steps (see supabase/functions/generate-recipe). Asked for only when the
  * user opens it, so skipped suggestions never pay for the longer answer.
  */
-export async function generateRecipeWithAi(dish: AiDish, servings: number): Promise<AiRecipe | null> {
+export async function generateRecipeWithAi(
+  dish: AiDish,
+  servings: number,
+  minutes?: number,
+): Promise<AiRecipe | null> {
   if (!isSyncConfigured) return null
   const client = await getSupabase()
   if (!client) return null
 
   try {
     const { data, error } = await client.functions.invoke('generate-recipe', {
-      body: { name: dish.name, instructions: dish.instructions, ingredients: dish.ingredients, servings },
+      body: { name: dish.name, instructions: dish.instructions, ingredients: dish.ingredients, servings, minutes },
     })
     if (error || !Array.isArray(data?.steps) || !Array.isArray(data?.ingredients)) return null
     return data as AiRecipe
@@ -194,18 +200,51 @@ export async function pickWeekDishesWithAi(
 
 /**
  * A recipe for an existing library dish, written from its own ingredients
- * and amounts so the steps match what the shopping list buys. Only the steps
- * and tips come back — the dish's ingredient list stays the user's.
+ * and amounts so the steps match what the shopping list buys. The function
+ * checks what it wrote and writes it again until it's good, so this can take
+ * up to a minute or so. What goes on the dish: writtenRecipe in services/recipes.ts.
  */
-export async function generateDishRecipe(dish: Dish): Promise<DishRecipe | null> {
+export function generateDishRecipe(dish: Dish): Promise<AiRecipe | null> {
   const ingredients = dish.ingredients
     .filter((i) => i.name.trim())
     .map((i) => (i.quantity != null && i.unit ? `${i.name} (${i.quantity} ${i.unit})` : i.name))
-  const recipe = await generateRecipeWithAi(
-    { name: dish.name, instructions: '', ingredients: ingredients.length ? ingredients : [dish.name] },
+  return generateRecipeWithAi(
+    { name: dish.name, instructions: '', ingredients },
     dish.fixed_servings ?? dish.base_servings,
+    dish.prep_time_minutes,
   )
-  return recipe ? { steps: recipe.steps, tips: recipe.tips } : null
+}
+
+/** A recipe read from a link, with the dish's name and the page it came from. */
+export interface LinkedRecipe extends AiRecipe {
+  name: string
+  url: string
+}
+
+export type LinkError = 'bad_link' | 'blocked' | 'no_recipe' | 'busy'
+
+/** Reads the recipe behind a link to a recipe site or a TikTok video (see supabase/functions/read-recipe). */
+export async function readRecipeFromLink(link: string): Promise<LinkedRecipe | { error: LinkError }> {
+  if (!/https?:\/\/\S+\.\S+/.test(link)) return { error: 'bad_link' }
+  const client = isSyncConfigured ? await getSupabase() : null
+  if (!client) return { error: 'busy' }
+  try {
+    const { data, error } = await client.functions.invoke('read-recipe', { body: { url: link } })
+    if (!error && Array.isArray(data?.steps) && Array.isArray(data?.ingredients)) return data as LinkedRecipe
+    return { error: (['bad_link', 'blocked', 'no_recipe'] as const).find((e) => e === data?.error) ?? 'busy' }
+  } catch {
+    return { error: 'busy' }
+  }
+}
+
+/** What to tell the user when a link's recipe couldn't be read. */
+export function linkErrorText(error: LinkError): string {
+  return {
+    bad_link: 'הקישור לא תקין. צריך קישור מלא שמתחיל ב־https',
+    blocked: 'האתר הזה לא מאפשר לקרוא ממנו מתכונים.',
+    no_recipe: 'לא מצאתי שם מתכון. בטיקטוק הוא צריך להיות כתוב בתיאור או להיאמר בסרטון.',
+    busy: 'לא הצלחתי לקרוא את המתכון עכשיו. אפשר לנסות שוב בעוד דקה.',
+  }[error]
 }
 
 export interface FoundPhoto extends PhotoCredit {

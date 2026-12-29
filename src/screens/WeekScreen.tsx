@@ -15,6 +15,7 @@ import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl } from '../db/photos'
 import { generateDishRecipe } from '../sync/ai'
+import { writtenRecipe } from '../services/recipes'
 import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate } from '../engine/dates'
 import { stretchSuggestion } from '../engine/stretch'
 import type { StretchSuggestion } from '../engine/stretch'
@@ -32,6 +33,7 @@ import {
   snapshotWeek,
   stepSessionDiners,
   undoSince,
+  refreshListsFor,
 } from '../services/week'
 import type { Component, CookDayChoice, CookSession, DaySlot, Dish, PlanningParams, WeekPlan } from '../types'
 
@@ -1019,7 +1021,8 @@ function SessionSheet({
       }
       // Re-read so an edit made on another screen meanwhile isn't overwritten.
       const current = await db.dishes.get(dish.id)
-      if (current) await save('dishes', { ...current, recipe })
+      if (current) await save('dishes', { ...current, ...writtenRecipe(current, recipe) })
+      if (current) await refreshListsFor(dish.id, dish.household_id, settings)
     } finally {
       setRecipeBusy(false)
     }

@@ -86,6 +86,8 @@ export interface DishRealPhoto extends PhotoCredit {
 export interface DishRecipe {
   steps: string[]
   tips: string[]
+  /** The page it was read from, for a recipe that came from a link. */
+  source?: string
 }
 
 export interface Component extends Synced {

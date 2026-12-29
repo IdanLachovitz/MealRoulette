@@ -18,8 +18,10 @@ import { IngredientsEditor } from './IngredientsEditor'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl, realPhotoOf } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
+import { linkedRecipe, writtenRecipe } from '../services/recipes'
+import { RecipeLink } from '../components/RecipeLink'
 import { fileToCompressedDataUrl } from '../engine/image'
-import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe } from '../sync/ai'
+import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe, type LinkedRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
 import { matchesSearch } from '../engine/search'
 import { applyFixedServings, deleteDish, refreshListsFor, upcomingSessionsOf } from '../services/week'
@@ -321,11 +323,28 @@ function DishSheet({
   const [photoBusy, setPhotoBusy] = useState(false)
   const [aiPhotoBusy, setAiPhotoBusy] = useState(false)
   const [recipeBusy, setRecipeBusy] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // The recipe request takes a while — edits made meanwhile must survive it,
   // so it patches the latest draft rather than the one it started from.
   const latestDraft = useRef(draft)
   latestDraft.current = draft
+
+  // A new dish's recipe is written in the background and can land while its page
+  // is open. Without taking it in, the next edit here would save over it.
+  const stored = useLiveQuery(() => db.dishes.get(dish.id), [dish.id])
+  useEffect(() => {
+    if (!stored?.recipe) return
+    setDraft((d) =>
+      d.recipe
+        ? d
+        : {
+            ...d,
+            recipe: stored.recipe,
+            ...(d.ingredients.length ? {} : { ingredients: stored.ingredients, base_servings: stored.base_servings }),
+          },
+    )
+  }, [stored])
 
   // EC-3 — deleting a dish that is scheduled has to say what it will break.
   const affected = useLiveQuery(
@@ -426,6 +445,34 @@ function DishSheet({
     }
   }
 
+  /** Like patch, for an answer that took a while: onto the draft as it is now. */
+  const patchLatest = (p: Partial<Dish>) => {
+    const next = { ...latestDraft.current, ...p }
+    if ('ingredients' in p) listStale.current = true
+    setDraft(next)
+    void save('dishes', next)
+  }
+
+  /** Puts a recipe read from a link on the dish, in place of what was there. */
+  const onLinkRead = (found: LinkedRecipe) => {
+    const { recipe, ingredients, base_servings, prep_time_minutes } = latestDraft.current
+    patchLatest(linkedRecipe(found))
+    setLinkOpen(false)
+    toast('המתכון מהקישור במנה, למטה תחת "אופן ההכנה"', {
+      label: 'בטל',
+      // Read again: the page may be closed by now, and its draft out of date.
+      onAction: () =>
+        void (async () => {
+          const before = { recipe: recipe ?? null, ingredients, base_servings, prep_time_minutes }
+          const current = await db.dishes.get(dish.id)
+          if (!current) return
+          await save('dishes', { ...current, ...before })
+          setDraft((d) => ({ ...d, ...before }))
+          await refreshListsFor(dish.id, householdId, settings)
+        })(),
+    })
+  }
+
   /** Has the AI write steps for this dish from its own ingredients and amounts. */
   const onGenerateRecipe = async () => {
     setRecipeBusy(true)
@@ -435,9 +482,7 @@ function DishSheet({
         toast('לא הצלחתי לכתוב מתכון. אפשר לנסות שוב.')
         return
       }
-      const next = { ...latestDraft.current, recipe }
-      setDraft(next)
-      void save('dishes', next)
+      patchLatest(writtenRecipe(latestDraft.current, recipe))
       // The steps show further down than the button, maybe off the screen.
       toast('המתכון מוכן, למטה תחת "אופן ההכנה"')
     } finally {
@@ -519,15 +564,26 @@ function DishSheet({
         />
       </Field>
 
-      <button
-        type="button"
-        className="btn btn--ghost btn--block"
-        style={{ marginBottom: 14 }}
-        disabled={recipeBusy}
-        onClick={() => void onGenerateRecipe()}
-      >
-        {recipeBusy ? 'כותב מתכון…' : draft.recipe ? 'מתכון חדש (AI) 🔄' : 'יצירת מתכון (AI) 📖'}
-      </button>
+      <div className="photo-actions" style={{ marginBottom: 14 }}>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          disabled={recipeBusy}
+          onClick={() => void onGenerateRecipe()}
+        >
+          {recipeBusy ? 'כותב ובודק מתכון…' : draft.recipe ? 'מתכון חדש (AI) 🔄' : 'יצירת מתכון (AI) 📖'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          aria-expanded={linkOpen}
+          disabled={recipeBusy}
+          onClick={() => setLinkOpen(!linkOpen)}
+        >
+          מתכון מקישור 🔗
+        </button>
+      </div>
+      {linkOpen && <RecipeLink onRead={onLinkRead} />}
 
       <IngredientsEditor
         ingredients={draft.ingredients}

@@ -48,7 +48,8 @@ function readIngredients(v: unknown): Ingredient[] {
 function readRecipe(v: unknown): DishRecipe | null {
   if (!isObject(v)) return null
   const steps = texts(v.steps)
-  return steps.length ? { steps, tips: texts(v.tips) } : null
+  const source = typeof v.source === 'string' && /^https?:\/\//.test(v.source) ? v.source : null
+  return steps.length ? { steps, tips: texts(v.tips), ...(source ? { source } : {}) } : null
 }
 
 /** The photo and its credit go together: the license asks for the credit, so half of it is no use. */

@@ -8,6 +8,7 @@ import type { MyPhotos } from './db/photos'
 import { DEFAULT_SETTINGS } from './types'
 import type { Household, HouseholdSettings } from './types'
 import { getSyncState, onPlanChange, startSync, subscribeSync } from './sync/sync'
+import { writeWaitingRecipes } from './services/recipes'
 import { fixOldServings, repairWeeks } from './services/week'
 
 onPlanChange((householdId) => repairWeeks(householdId))
@@ -101,8 +102,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then(() => {
         if (!cancelled) stop = startSync(householdId)
       })
+    // Recipes of dishes added offline, or just before the app was last closed.
+    const writeRecipes = () => void writeWaitingRecipes().catch((e) => console.warn('[recipes]', e))
+    writeRecipes()
+    window.addEventListener('online', writeRecipes)
     return () => {
       cancelled = true
+      window.removeEventListener('online', writeRecipes)
       stop?.()
     }
   }, [householdId])

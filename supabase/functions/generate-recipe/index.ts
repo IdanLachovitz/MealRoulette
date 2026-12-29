@@ -1,8 +1,9 @@
-// Supabase Edge Function (Deno) — expands a dish idea from generate-dish into
-// a full, cookable recipe: quantities for every ingredient and numbered
-// steps. Kept separate from generate-dish on purpose: most suggestions are
-// glanced at and skipped, so only the one you actually want to cook pays for
-// the longer answer. Same Groq proxy shape — no DB access, the key stays here.
+// Supabase Edge Function (Deno) — writes a full, cookable recipe for a dish:
+// quantities for every ingredient and numbered steps. A first answer is often
+// wrong in ways that ruin dinner (raw chicken given 45 minutes in the oven,
+// rice with "almost enough" water), so each one is checked — by plain rules,
+// then by the model reading it as a chef would — and written again with the
+// problems spelled out until it passes. No DB access; the key stays here.
 //
 // Deploy:
 //   supabase functions deploy generate-recipe
@@ -10,140 +11,115 @@
 //
 // Called from the client via:
 //   const { data, error } = await client.functions.invoke('generate-recipe', {
-//     body: { name, instructions, ingredients: ['עוף', 'אורז', ...], servings: 2 },
+//     body: { name, instructions, ingredients: ['עוף', 'אורז', ...], servings: 2, minutes: 40 },
 //   })
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import { AMOUNT_RULES, askJson, corsHeaders, json, toRecipe, type Recipe } from '../_shared/recipe.ts'
 
 interface RequestBody {
   name: string
   instructions?: string
-  ingredients: string[]
+  /** Empty for a dish that's only a name so far: the recipe then brings its own. */
+  ingredients?: string[]
   servings?: number
+  /** The prep time the dish is listed with, if any. */
+  minutes?: number
 }
 
-interface GroqRecipeResponse {
-  prep_time_minutes?: number
-  ingredients?: { name?: string; amount?: string }[]
-  steps?: string[]
-  tips?: string[]
+const MAX_TRIES = 3
+// The function is cut off at 150 seconds; no new try starts after this.
+const LAST_START_MS = 75_000
+
+/** What can be told without asking anyone. */
+function ruleProblems(recipe: Recipe): string[] {
+  const problems: string[] = []
+  const all = recipe.steps.join(' ')
+  if (recipe.steps.length < 3) problems.push('יש מעט מדי שלבים')
+  if (!/דקות|דקה|שעה|שעות|שעתיים/.test(all)) problems.push('אין זמנים בשלבים')
+  if (/[a-z]{3,}/i.test(all)) problems.push('יש מילים באנגלית בשלבים')
+  if (/[\u0400-\u04FF\u0600-\u06FF\u4E00-\u9FFF]/.test(all)) problems.push('יש אותיות משפה אחרת בשלבים')
+  // By the first letters, since a step says "הפטריות" or "עגבנייה" for "עגבניות".
+  for (const { name } of recipe.ingredients) {
+    const words = name.split(/[\s(),/־-]+/).filter((w) => w.length > 2)
+    if (words.length && !words.some((w) => all.includes(w.slice(0, Math.max(3, w.length - 2)))) && !/מים|מלח|פלפל|שמן|תבלין/.test(name)) {
+      problems.push(`המצרך "${name}" לא מופיע באף שלב`)
+    }
+  }
+  return problems
 }
 
-/**
- * Recipes are full of Hebrew acronyms written with a plain double quote —
- * מ"ל, ק"ג, דק"ה — which the model leaves unescaped, breaking the JSON. A
- * quote with a Hebrew letter on both sides can never be a JSON delimiter, so
- * swap it for the proper gershayim (״), which reads the same.
- */
-function fixHebrewAcronyms(text: string): string {
-  return text.replace(/([א-ת])"(?=[א-ת])/g, '$1״')
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  })
+/** The model as a strict chef. Null when it couldn't be asked, which isn't a "yes". */
+async function review(name: string, recipe: Recipe): Promise<string[] | null> {
+  const answer = await askJson(
+    `אתה שף מנוסה שבודק מתכון לפני שהוא מתפרסם. המנה: "${name}", ל-${recipe.servings} סועדים.\n` +
+      `המתכון: ${JSON.stringify({ ingredients: recipe.ingredients, steps: recipe.steps })}\n` +
+      'חפש רק בעיות אמיתיות שיקלקלו את המנה או יסכנו את מי שאוכל: ' +
+      'בשר, עוף, דג, ביצים או קטניות שלא יתבשלו עד הסוף; זמן או חום שגויים (למשל חזה עוף שיתייבש, או בשר לבישול ארוך שיישאר קשה); ' +
+      'כמות נוזלים שגויה לאורז, לפסטה או לתבשיל; כמות לא הגיונית של מצרך; שלב חסר או סדר שלא עובד; ' +
+      'מנה שונה ממה שהשם אומר; משפט בעברית שאי אפשר להבין. ' +
+      'אל תציין העדפות, שיפורי טעם או ניסוח. אם המתכון עובד, החזר רשימה ריקה. ' +
+      'ענה אך ורק ב-JSON: {"problems": ["מה הבעיה ואיך לתקן, במשפט אחד"]}',
+    { effort: 'low', maxTokens: 2000 },
+  )
+  if (!answer || !Array.isArray(answer.problems)) return null
+  return answer.problems.filter((p): p is string => typeof p === 'string' && p.trim() !== '').slice(0, 6)
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
-  }
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
     const body = (await req.json()) as RequestBody
-    const name = (body.name ?? '').trim()
-    const ingredients = (body.ingredients ?? []).map((i) => i.trim()).filter(Boolean)
+    const name = (body.name ?? '').trim().slice(0, 120)
+    const ingredients = (body.ingredients ?? []).map((i) => String(i).trim().slice(0, 120)).filter(Boolean).slice(0, 40)
     const servings = Math.min(12, Math.max(1, Math.round(body.servings ?? 2)))
-    if (!name || ingredients.length === 0) return json({ error: 'missing name or ingredients' }, 400)
-
-    const apiKey = Deno.env.get('GROQ_API_KEY')
-    if (!apiKey) return json({ error: 'GROQ_API_KEY not configured' }, 500)
+    const minutes = Number(body.minutes) > 0 ? Math.round(Number(body.minutes)) : null
+    if (!name) return json({ error: 'missing name' }, 400)
+    if (!Deno.env.get('GROQ_API_KEY')) return json({ error: 'GROQ_API_KEY not configured' }, 500)
 
     const prompt =
-      `כתוב מתכון מלא ומדויק למנה "${name}" ל-${servings} סועדים.\n` +
-      (body.instructions ? `תיאור קצר של המנה: ${body.instructions.trim()}\n` : '') +
-      `המצרכים של המנה: ${ingredients.join(', ')}.\n` +
-      'השתמש במצרכים האלה, ומותר להוסיף רק בסיסים שיש בכל מטבח (מלח, פלפל, שמן, מים, תבלינים נפוצים) — ' +
-      'לא חלבון נוסף ולא מצרך מרכזי חדש. ' +
-      'לכל מצרך תן כמות מדויקת במידות ישראליות (גרם, כוס, כף, כפית, יחידות). ' +
-      'אל תשתמש בגרשיים רגילים (") בתוך הטקסט — לקיצורים כתוב ״ או את המילה המלאה. ' +
-      'השלבים צריכים להיות ברורים למי שמבשל בבית: כל שלב פעולה אחת או שתיים, ' +
-      'עם זמנים, חום אש או טמפרטורת תנור, ואיך יודעים שזה מוכן. בין 4 ל-10 שלבים. ' +
+      `אתה שף ישראלי מנוסה. כתוב מתכון מלא, מדויק ובדוק למנה "${name}" ל-${servings} סועדים.\n` +
+      (body.instructions ? `תיאור קצר של המנה: ${body.instructions.trim().slice(0, 600)}\n` : '') +
+      (ingredients.length
+        ? `המצרכים של המנה: ${ingredients.join(', ')}.\n` +
+          'השתמש בכל המצרכים האלה ובכמויות שלהם, ומותר להוסיף רק בסיסים שיש בכל מטבח ' +
+          '(מלח, פלפל, שמן, מים, שום, תבלינים נפוצים), לא חלבון נוסף ולא מצרך מרכזי חדש. '
+        : 'בחר את המצרכים המקובלים למנה הזו, כאלה שמוצאים בסופר בישראל. ') +
+      (minutes ? `הזמן המתוכנן הוא בערך ${minutes} דקות. אם המנה דורשת יותר זמן כדי לצאת טוב, כתוב את הזמן האמיתי. ` : '') +
+      AMOUNT_RULES +
+      'כתוב את השלבים בעברית פשוטה ותקינה, בלשון רבים סתמית (חותכים, מוסיפים, מבשלים). ' +
+      'כל שלב הוא פעולה אחת או שתיים, עם זמן, חום אש או טמפרטורת תנור, ואיך יודעים שזה מוכן. ' +
+      'לאורז, לפסטה ולקטניות כתוב כמות מים מדויקת. בשר, עוף ודג חייבים להתבשל עד הסוף בלי להתייבש. בין 4 ל-10 שלבים. ' +
       'ענה אך ורק ב-JSON תקין בפורמט הזה, בלי טקסט נוסף: ' +
       '{"prep_time_minutes": 40, ' +
-      '"ingredients": [{"name": "שם המצרך", "amount": "כמות ויחידה, למשל 500 גרם"}], ' +
+      '"ingredients": [{"name": "שם המצרך", "amount": "500 גרם"}], ' +
+      '"main": ["המצרך המרכזי"], ' +
       '"steps": ["שלב 1 בלי המספר", "שלב 2"], ' +
       '"tips": ["טיפ קצר אחד או שניים, לא חובה"]}'
 
-    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'openai/gpt-oss-20b',
-        messages: [{ role: 'user', content: prompt }],
-        reasoning_effort: 'medium',
-        // Lower than generate-dish: this is about getting quantities and
-        // timings right, not about variety.
-        temperature: 0.4,
-        // Reasoning tokens count against this too, and a full recipe is a lot
-        // longer than generate-dish's 2-4 sentences.
-        max_tokens: 2500,
-        // Steps quote words ("אל דנטה") with bare double quotes often enough
-        // that free-form output kept breaking JSON.parse — JSON mode makes
-        // Groq return only a valid object.
-        response_format: { type: 'json_object' },
-      }),
-    })
-
-    if (!groqRes.ok) {
-      return json({ error: 'groq request failed', detail: await groqRes.text() }, 502)
+    const started = Date.now()
+    let problems: string[] = []
+    let previous: Recipe | null = null
+    for (let tries = 1; tries <= MAX_TRIES && Date.now() - started < LAST_START_MS; tries++) {
+      const raw = await askJson(
+        previous
+          ? `${prompt}\nבניסיון הקודם כתבת: ${JSON.stringify({ ingredients: previous.ingredients, steps: previous.steps })}\n` +
+              `נמצאו בו הבעיות האלה: ${problems.join('; ')}.\nכתוב את המתכון מחדש כשכולן מתוקנות.`
+          : prompt,
+      )
+      const recipe = raw && toRecipe(raw, servings)
+      if (!recipe) continue
+      problems = ruleProblems(recipe)
+      if (problems.length === 0) {
+        const found = await review(name, recipe)
+        // Couldn't be checked: say so rather than pass off an unchecked recipe.
+        if (found === null) return json({ error: 'busy' }, 503)
+        problems = found
+      }
+      if (problems.length === 0) return json({ ...recipe, tries })
+      console.log(name, 'try', tries, problems)
+      previous = recipe
     }
-
-    const groqData = await groqRes.json()
-    const content = groqData.choices?.[0]?.message?.content
-    if (!content) return json({ error: 'empty response from groq' }, 502)
-
-    // Same as generate-dish: pull out the {...} rather than trusting the whole
-    // message to be strict JSON.
-    const jsonMatch = content.match(/\{[\s\S]*\}/)
-    if (!jsonMatch) return json({ error: 'no JSON in response', content }, 502)
-    let parsed: GroqRecipeResponse
-    try {
-      parsed = JSON.parse(fixHebrewAcronyms(jsonMatch[0])) as GroqRecipeResponse
-    } catch (err) {
-      return json({ error: 'invalid JSON in response', detail: String(err), content }, 502)
-    }
-
-    const recipeIngredients = (parsed.ingredients ?? [])
-      .map((i) => ({ name: (i.name ?? '').trim(), amount: (i.amount ?? '').trim() }))
-      .filter((i) => i.name)
-    // The model sometimes numbers its own steps despite being asked not to —
-    // the client numbers them, so strip a leading "1." / "1)" / "שלב 1:".
-    const steps = (parsed.steps ?? [])
-      .map((s) => s.trim().replace(/^(שלב\s*)?\d+\s*[.):-]\s*/, ''))
-      .filter(Boolean)
-    if (recipeIngredients.length === 0 || steps.length === 0) {
-      return json({ error: 'incomplete recipe', content }, 502)
-    }
-
-    return json({
-      servings,
-      prep_time_minutes:
-        typeof parsed.prep_time_minutes === 'number' && parsed.prep_time_minutes > 0
-          ? Math.round(parsed.prep_time_minutes)
-          : null,
-      ingredients: recipeIngredients,
-      steps,
-      tips: (parsed.tips ?? []).map((t) => t.trim()).filter(Boolean),
-    })
+    return json({ error: previous ? 'no good recipe' : 'busy', problems }, previous ? 502 : 503)
   } catch (err) {
     return json({ error: String(err) }, 500)
   }
