@@ -69,7 +69,7 @@ export function PhotoChoiceSheet({ rows, onClose }: { rows: PhotoChoiceRow[]; on
       </div>
       <div className="photo-tiles">
         {rows.map((row) => (
-          <div key={row.dish.id}>
+          <div key={row.dish.id} className="photo-tiles__item glass">
             <div className="shot-choice">
               <DishPicture
                 className="photo-tiles__img"

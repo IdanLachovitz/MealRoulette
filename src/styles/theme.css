@@ -1192,25 +1192,40 @@ body {
   backdrop-filter: blur(14px) saturate(170%);
 }
 
-/* The dishes with a photo to choose, two in a row so the photos stay big. */
+/* The dishes with a photo to choose, two in a row. */
 .photo-tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px 12px;
+  gap: 12px;
   margin-bottom: 18px;
+}
+
+.photo-tiles__item {
+  padding: 12px;
+  border-radius: 24px;
+}
+
+/* The photo is hardly wider than the bar here, so the bar is slimmer still. */
+.photo-tiles .glass-seg__item {
+  min-height: 24px;
+  padding: 0 7px;
+  font-size: 12px;
+}
+
+.photo-tiles .glass-seg {
+  bottom: 6px;
 }
 
 .photo-tiles__img {
   display: flex;
   width: 100%;
-  aspect-ratio: 1;
-  border-radius: 20px;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
   object-fit: cover;
 }
 
 .photo-tiles__name {
-  margin-top: 6px;
-  padding: 0 4px;
+  margin-top: 8px;
   font-size: 15px;
   line-height: 1.25;
 }
