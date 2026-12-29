@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { DishRow } from '../components/DishRow'
 import { GlassSegmented } from '../components/GlassSegmented'
-import { choosePhotos, PhotoChoiceSheet, PhotoPair, usePhotoChoices } from '../components/PhotoChoices'
+import { choosePhotos, PhotoChoiceSheet, PhotoSwitch, usePhotoChoices } from '../components/PhotoChoices'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
@@ -459,17 +459,10 @@ function DishSheet({
 
       {/* The picture and its buttons right under the name, where it's seen
           first. */}
-      <div style={{ marginBottom: 10 }}>
+      <div className={photoRow ? 'shot-choice' : undefined} style={{ marginBottom: 10 }}>
         <DishPicture className="dish-shot" name={draft.name} imageUrl={dishPhotoUrl(draft, settings)} />
+        {photoRow && <PhotoSwitch row={photoRow} />}
       </div>
-
-      {photoRow && (
-        <div className="card">
-          <div style={{ fontSize: 14 }}>איזו תמונה להציג אצלך</div>
-          <PhotoPair row={photoRow} />
-          <div className="field__hint">הבחירה היא רק במכשיר הזה.</div>
-        </div>
-      )}
 
       <Field label="תמונה (אופציונלי)" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
         {/* One row, so the labels are a word or two; the full wording is in

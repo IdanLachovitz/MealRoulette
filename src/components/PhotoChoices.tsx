@@ -5,6 +5,7 @@ import type { PhotoChoice } from '../db/photoChoices'
 import { dishPhotoUrl } from '../db/photos'
 import type { Dish, HouseholdSettings } from '../types'
 import { DishPicture } from './DishArt'
+import { GlassSegmented } from './GlassSegmented'
 import { Sheet } from './ui'
 
 export interface PhotoChoiceRow {
@@ -36,28 +37,21 @@ export async function choosePhotos(rows: PhotoChoiceRow[], use: 'mine' | 'shared
   await db.photoChoices.where('dish_id').anyOf(rows.map((r) => r.dish.id)).modify({ use })
 }
 
-/** Both photos of one dish, side by side; the one with the ring is the one shown. */
-export function PhotoPair({ row }: { row: PhotoChoiceRow }) {
+const SIDES: { value: 'mine' | 'shared'; label: string }[] = [
+  { value: 'mine', label: 'שלי' },
+  { value: 'shared', label: 'של השותף' },
+]
+
+/** Whose photo of this dish to show. The dish's own picture beside it changes at once, so it needs no previews. */
+export function PhotoSwitch({ row }: { row: PhotoChoiceRow }) {
   return (
-    <div className="photo-pair" role="group" aria-label={`תמונה ל${row.dish.name}`}>
-      {(
-        [
-          ['mine', 'שלי', row.mineUrl],
-          ['shared', 'של השותף', row.sharedUrl],
-        ] as const
-      ).map(([value, label, url]) => (
-        <button
-          key={value}
-          type="button"
-          className="photo-pair__btn"
-          aria-pressed={(row.use ?? 'shared') === value}
-          onClick={() => void choosePhotos([row], value)}
-        >
-          <DishPicture className="photo-pair__img" name={row.dish.name} imageUrl={url} />
-          <span>{label}</span>
-        </button>
-      ))}
-    </div>
+    <GlassSegmented
+      small
+      label={`איזו תמונה להציג ל${row.dish.name}, רק במכשיר הזה`}
+      value={row.use ?? 'shared'}
+      options={SIDES}
+      onChange={(use) => void choosePhotos([row], use)}
+    />
   )
 }
 
@@ -74,9 +68,16 @@ export function PhotoChoiceSheet({ rows, onClose }: { rows: PhotoChoiceRow[]; on
         </button>
       </div>
       {rows.map((row) => (
-        <div key={row.dish.id} className="card">
-          <div>{row.dish.name}</div>
-          <PhotoPair row={row} />
+        <div key={row.dish.id} className="card photo-row">
+          <DishPicture
+            className="photo-row__img"
+            name={row.dish.name}
+            imageUrl={row.use === 'mine' ? row.mineUrl : row.sharedUrl}
+          />
+          <div className="photo-row__body">
+            <div className="photo-row__name">{row.dish.name}</div>
+            <PhotoSwitch row={row} />
+          </div>
         </div>
       ))}
       <button className="btn btn--primary btn--block" onClick={() => void choosePhotos(rows.filter((r) => !r.use), 'shared').then(onClose)}>

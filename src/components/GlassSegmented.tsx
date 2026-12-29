@@ -11,11 +11,14 @@ export function GlassSegmented<T extends string>({
   options,
   onChange,
   label,
+  small,
 }: {
   value: T
   options: { value: T; label: string }[]
   onChange: (value: T) => void
   label: string
+  /** A slimmer bar, for one that sits on a photo or in a list's row. */
+  small?: boolean
 }) {
   const barRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef(new Map<T, HTMLButtonElement>())
@@ -68,7 +71,7 @@ export function GlassSegmented<T extends string>({
   return (
     <div
       ref={barRef}
-      className="glass-seg glass"
+      className={`glass-seg glass${small ? ' glass-seg--small' : ''}`}
       role="group"
       aria-label={label}
       onPointerDown={(e) => {

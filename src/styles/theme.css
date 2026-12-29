@@ -1151,38 +1151,69 @@ body {
   }
 }
 
-/* Two photos of one dish to choose between (PhotoChoices.tsx). */
-.photo-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 10px 0 8px;
-}
-
-.photo-pair__btn {
-  display: grid;
-  gap: 6px;
-  padding: 4px;
+.glass-seg--small {
+  margin: 0;
+  padding: 3px;
   border-radius: 20px;
-  font-size: 14px;
-  color: var(--mut);
 }
 
-.photo-pair__img {
+.glass-seg--small .glass-seg__pill {
+  top: 3px;
+  bottom: 3px;
+}
+
+.glass-seg--small .glass-seg__item {
+  min-height: 28px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+/* The bar is slim, but a finger gets some room above and below it. */
+.glass-seg--small .glass-seg__item::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+/* Whose photo to show, on the dish page (PhotoChoices.tsx): the bar straddles
+   the photo's bottom edge, so it hides only a thin strip of it. Nearly solid,
+   as half of it is over the photo and half over the sheet. */
+.shot-choice {
+  display: grid;
+  justify-items: center;
+}
+
+.shot-choice .glass-seg {
+  z-index: 1;
+  margin-top: -18px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+
+/* A dish in the list of photos to choose. */
+.photo-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.photo-row__img {
   display: flex;
-  width: 100%;
-  aspect-ratio: 4 / 3;
+  width: 72px;
+  height: 72px;
   border-radius: 16px;
   object-fit: cover;
 }
 
-.photo-pair__btn[aria-pressed='true'] {
-  color: var(--txt);
-  font-weight: 500;
+.photo-row__body {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
 }
 
-.photo-pair__btn[aria-pressed='true'] .photo-pair__img {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--txt);
+.photo-row__name {
+  line-height: 1.25;
 }
 
 .list-row {
