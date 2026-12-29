@@ -5,6 +5,7 @@ import { db } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
+import { dayMarks } from '../engine/dayMarks'
 import { CoverDaysStepper, Notice, Sheet, Stepper, Switch } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
@@ -245,6 +246,7 @@ export function WeekScreen({
   // returns below. No day until the plan is in too: the strip isn't on screen
   // before that, and the pill is only placed when the day changes.
   const strip = useSlidingPill(plan ? day?.date : undefined, setSelDate, 'day-strip__pill')
+  const marks = dayMarks(sortedDays)
   const sessionOf = (d: DaySlot | undefined) =>
     d?.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
   const session = sessionOf(day)
@@ -491,12 +493,13 @@ export function WeekScreen({
         <FitLine as="span" className="topbar__dates" text={formatWeekRange(weekStart)} />
       </HeaderSubtitle>
 
-      {/* The seven days as one row of tabs. The dot under the date says what
-          kind of day it is: filled for a cook, a ring for leftovers, an
-          outline for a day still waiting for a dish, nothing for "לא מבשלים". */}
+      {/* The seven days as one row of tabs. The mark under the date
+          says what kind of day it is: a dot for a dish eaten the day it's
+          cooked, a line from a cook to its last day of leftovers, an outline
+          for a day still waiting for a dish, nothing for "לא מבשלים". */}
       <div {...strip.bar} className="day-strip glass" role="tablist" aria-label="ימי השבוע">
         {strip.pill}
-        {sortedDays.map((d) => {
+        {sortedDays.map((d, i) => {
           const on = d.date === strip.shown
           return (
             <button
@@ -514,7 +517,7 @@ export function WeekScreen({
                 {desktop ? dayName(d.date) : DAY_LETTERS[parseISODate(d.date).getDay()]}
               </span>
               <span className="day-strip__num">{dayOfMonth(d.date)}</span>
-              <span className={`day-strip__dot day-strip__dot--${d.role}`} />
+              <span className={`day-strip__dot day-strip__dot--${marks[i]}`} />
               {/* A desktop has the width to show the whole week at once:
                   each day's tab carries its dish. */}
               {desktop && <DayTile role={d.role} pic={pictureFor(sessionOf(d))} />}
@@ -715,7 +718,8 @@ export function WeekScreen({
       )}
 
       <div className="week-links">
-        {kind !== 'none' && (
+        {/* Not on a day that has passed: there's nothing left to decide about it. */}
+        {kind !== 'none' && day.date >= today && (
           // Short, so both buttons fit on one row and the photo above keeps its size.
           <button
             type="button"

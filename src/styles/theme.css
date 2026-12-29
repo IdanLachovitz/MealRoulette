@@ -19,6 +19,8 @@
   --saf-ink: #ffffff;
   /* Links and small accents: the app's teal, dark enough to read as text. */
   --accent: #0f7a94;
+  /* The week's day marks and the frame round a leftovers photo. */
+  --caramel: #b4702c;
   /* The protein/carb/veg dots in the library. */
   --beet: #d9604c;
   --pist: #d9a23b;
@@ -94,6 +96,7 @@
   --saf: #f4f4f2;
   --saf-ink: #0e0f13;
   --accent: #9cf2ff;
+  --caramel: #e5a968;
   --beet: #f08a76;
   --pist: #f2c46b;
   --veg: #7cc79a;
@@ -146,6 +149,7 @@
     --saf: #f4f4f2;
     --saf-ink: #0e0f13;
     --accent: #9cf2ff;
+    --caramel: #e5a968;
     --beet: #f08a76;
     --pist: #f2c46b;
     --veg: #7cc79a;
@@ -1602,30 +1606,59 @@ body {
   font-weight: 500;
 }
 
-/* Filled for a cook, a filled ring for leftovers, an outline for a day still waiting
-   for a dish, nothing at all for "לא מבשלים". */
+/* The mark of the kind of day (engine/dayMarks.ts): a caramel dot for a dish
+   eaten the day it's cooked, one caramel line from a cook to its last day of
+   leftovers, a grey outline for a day still waiting for a dish, nothing at all
+   for "לא מבשלים". */
 .day-strip__dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
+  /* How far a day's piece of the line passes its own box to meet the next
+     day's: half the gap between the days. */
+  --reach: -1px;
+  position: relative;
+  width: 100%;
+  height: 8px;
+}
+
+.day-strip__dot::before {
+  position: absolute;
   box-sizing: border-box;
 }
 
-.day-strip__dot--cook {
-  background: currentColor;
+.day-strip__dot--dot::before,
+.day-strip__dot--empty::before {
+  content: '';
+  inset-block: 0;
+  inset-inline-start: calc(50% - 4px);
+  width: 8px;
+  border-radius: 50%;
+  background: var(--caramel);
 }
 
-.day-strip__dot--leftovers {
-  background: currentColor;
-  box-shadow: 0 0 0 1.5px var(--accent);
+.day-strip__dot--empty::before {
+  background: none;
+  border: 1.5px solid currentColor;
+  opacity: 0.5;
 }
 
-.day-strip__dot--empty {
-  border: 1px solid var(--accent);
+.day-strip__dot:is(.day-strip__dot--start, .day-strip__dot--middle, .day-strip__dot--end, .day-strip__dot--short)::before {
+  content: '';
+  inset-block: 1px;
+  inset-inline: var(--from, var(--reach)) var(--to, var(--reach));
+  background: var(--caramel);
 }
 
-.day-strip__day[aria-selected='true'] .day-strip__dot--empty {
-  border-color: currentColor;
+/* The line's two ends: rounded, and as wide as the date above them, so the
+   lines of two dishes in a row don't touch. */
+.day-strip__dot:is(.day-strip__dot--start, .day-strip__dot--short)::before {
+  --from: calc(50% - 9px);
+  border-start-start-radius: 3px;
+  border-end-start-radius: 3px;
+}
+
+.day-strip__dot:is(.day-strip__dot--end, .day-strip__dot--short)::before {
+  --to: calc(50% - 9px);
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
 }
 
 /* The day card runs to the screen's edges (past the page padding) so the
@@ -1699,14 +1732,14 @@ body {
 }
 
 /* Leftovers are the same dish again, so the same full-colour photo; a bold
-   inner ring in the accent and the title (below) set them apart. The shade at
+   inner ring in caramel and the title (below) set them apart. The shade at
    the bottom is for the title, which has no box of its own. */
 .day-card--leftovers::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 6px var(--accent);
+  box-shadow: inset 0 0 0 6px var(--caramel);
   pointer-events: none;
 }
 
@@ -3733,6 +3766,17 @@ button.field__select {
   min-height: 40px;
 }
 
+/* Just the signs, with no circle round them, on the dish page's own card. The
+   box stays its size, so they're as easy to hit. */
+.edit-card .counter .btn--icon {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 26px;
+}
+
 .edit-card .step-pair .counter {
   gap: 0;
 }
@@ -3895,9 +3939,11 @@ button.field__select {
   font-size: 15px;
 }
 
+/* A row of its own between the date and the photo, so the line can run from
+   tile to tile: past the tile's padding and half the gap. */
 [data-device='desktop'] .day-strip__dot {
-  justify-self: end;
-  margin-inline-end: 4px;
+  --reach: -11px;
+  grid-column: 1 / -1;
 }
 
 .day-strip__pic {

@@ -39,7 +39,7 @@ const GLYPHS = {
   prev: 'chevron_right',
   people: 'group',
   clock: 'schedule',
-  swap: 'swap_horiz',
+  swap: 'autorenew',
   skillet: 'skillet',
   bedtime: 'bedtime',
   search: 'search',
