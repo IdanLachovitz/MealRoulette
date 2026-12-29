@@ -1973,7 +1973,40 @@ body {
 
 .reel {
   position: relative;
-  margin-top: 18px;
+}
+
+/* On a phone the reel, what came out and the button lie over the combo
+   screen's empty shape (ComboSpace), which alone sets the height: the button
+   ends up where that screen has its own, and the reel gets the rest. */
+.spin-board {
+  position: relative;
+}
+
+.combo--space {
+  visibility: hidden;
+}
+
+.spin-main {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.reel-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Room for what comes out, kept from the start so the reel never resizes. */
+.spin-main .reel-result {
+  flex: none;
+  box-sizing: border-box;
+  height: 72px;
+  margin-top: 8px;
 }
 
 /* The glass band the winner stops under. */
@@ -1988,8 +2021,8 @@ body {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 70%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 38%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 38%, #000 62%, transparent 100%);
 }
 
 .reel__track {
@@ -2003,7 +2036,7 @@ body {
   box-sizing: border-box;
   padding: 0 14px;
   display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: min(68px, calc(var(--row, 96px) - 16px)) minmax(0, 1fr);
   align-items: center;
   gap: 14px;
 }
@@ -2011,7 +2044,8 @@ body {
 .reel__img {
   width: min(68px, calc(var(--row, 96px) - 16px));
   height: min(68px, calc(var(--row, 96px) - 16px));
-  border-radius: 16px;
+  /* Follows the photo's size, or a small one turns into a circle. */
+  border-radius: min(16px, calc((var(--row, 96px) - 16px) * 0.25));
   object-fit: cover;
   display: block;
   background: var(--w1);
@@ -2474,9 +2508,9 @@ body {
   white-space: nowrap;
 }
 
-/* The combo screen's buttons all one height: each label on one line (a
-   wrapped "הגרל שוב" made the whole row taller and the plate smaller). */
-.combo .spin-actions .btn {
+/* The roulette's buttons all one height, on both its screens: each label on
+   one line (a wrapped "הגרל שוב" made the whole row taller and the plate smaller). */
+.roulette .spin-actions .btn {
   height: 56px;
   padding-inline: 12px;
   white-space: nowrap;
@@ -3809,7 +3843,6 @@ button.field__select {
   .day-actions {
     margin-top: 14px;
   }
-  .reel,
   .reel-result {
     margin-top: 10px;
   }
@@ -4249,8 +4282,17 @@ button.field__select {
   min-width: 0;
 }
 
-[data-device='desktop'] .reel {
-  margin-top: 0;
+[data-device='desktop'] .spin-main {
+  display: contents;
+}
+
+[data-device='desktop'] .reel-slot {
+  display: block;
+}
+
+[data-device='desktop'] .spin-main .reel-result {
+  height: auto;
+  margin-top: 16px;
 }
 
 [data-device='desktop'] .reel__row {
@@ -4264,7 +4306,7 @@ button.field__select {
 }
 
 [data-device='desktop'] .reel__name {
-  font-size: 26px;
+  font-size: clamp(18px, calc(var(--row) * 0.24), 26px);
   line-height: 1.25;
   white-space: normal;
   display: -webkit-box;

@@ -29,10 +29,13 @@ export interface ReelItem {
   img?: string | null
 }
 
+/** Rows on show: the one under the band, and AROUND on each side of it. */
+export const REEL_ROWS = 5
+const AROUND = (REEL_ROWS - 1) / 2
 /** Rows rolled past on every spin. */
 const TRAVEL = 28
 /** Rows after the start that keep the old order, so nothing on screen changes as a roll begins. */
-const KEEP = 3
+const KEEP = AROUND + 2
 
 export function Reel({
   items,
@@ -68,7 +71,7 @@ export function Reel({
 
   // Before the first spin, show the winner if there is one (coming back to
   // the screen), otherwise the first item. Always one whole loop in, so the
-  // row above the middle has a dish in it too.
+  // rows above the middle have dishes in them too.
   useLayoutEffect(() => {
     if (n === 0) return
     const i = winnerId ? Math.max(0, items.findIndex((it) => it.id === winnerId)) : 0
@@ -116,26 +119,26 @@ export function Reel({
     return () => cancelAnimationFrame(raf)
   }, [spinKey])
 
-  // The rows that can be seen during this roll: from one above the start to
-  // one below the end.
-  const lo = Math.max(0, Math.min(from, pos) - 2)
-  const hi = Math.max(from, pos) + 2
+  // The rows that can be seen during this roll, from above the start to below
+  // the end, and one more each way.
+  const lo = Math.max(0, Math.min(from, pos) - AROUND - 1)
+  const hi = Math.max(from, pos) + AROUND + 1
   const rows: number[] = []
   if (n > 0) for (let i = lo; i <= hi; i++) rows.push(i)
 
   return (
     <div
       className={`reel${compact ? ' reel--compact' : ''}`}
-      style={{ height: rowHeight * 3, '--row': `${rowHeight}px` } as CSSProperties}
+      style={{ height: rowHeight * REEL_ROWS, '--row': `${rowHeight}px` } as CSSProperties}
       role="img"
       aria-label={ariaLabel}
     >
-      <div className="reel__band glass" style={{ top: rowHeight, height: rowHeight }} />
+      <div className="reel__band glass" style={{ top: rowHeight * AROUND, height: rowHeight }} />
       <div className="reel__window">
         <div
           className="reel__track"
           style={{
-            transform: `translateY(${-(pos - 1) * rowHeight}px)`,
+            transform: `translateY(${-(pos - AROUND) * rowHeight}px)`,
             transition: animating ? `transform ${durationMs}ms cubic-bezier(0.12, 0.75, 0.12, 1)` : 'none',
           }}
           onTransitionEnd={() => {

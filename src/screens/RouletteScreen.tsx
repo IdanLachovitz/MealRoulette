@@ -1,5 +1,6 @@
 import { offerFlags } from '../engine/offer'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, save } from '../db/repo'
@@ -11,7 +12,7 @@ import { Icon } from '../components/Icon'
 import { RollingDie } from '../components/RollingDie'
 import { useIsDesktop } from '../components/device'
 import { DishPicture } from '../components/DishArt'
-import { Reel } from '../components/Reel'
+import { Reel, REEL_ROWS } from '../components/Reel'
 import type { ReelItem } from '../components/Reel'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { dishPhotoUrl } from '../db/photos'
@@ -115,19 +116,12 @@ export function RouletteScreen({
     veg: emptySlot(),
   })
 
-  // The reels' rows shrink on shorter screens so the whole roulette, spin
-  // button included, fits without scrolling. The numbers are what everything
-  // around the reel takes up (header, mode switch, filters, result, buttons,
-  // nav), measured on the screen itself.
+  // The reel's rows shrink in a shorter window, so all five fit without
+  // scrolling. 240 is what the screen's other parts take up.
   const viewportH = useViewportHeight()
-  const desktop = useIsDesktop()
   // On a desktop the result sits beside the reel, not under it, so the reel
-  // has nearly the whole height to itself.
-  const dishRow = Math.round(
-    desktop
-      ? Math.max(80, Math.min(150, (viewportH - 240) / 3))
-      : Math.max(56, Math.min(96, (viewportH - 500) / 3)),
-  )
+  // has nearly the whole height to itself. On a phone DishMode measures it.
+  const desktopRow = Math.round(Math.max(60, Math.min(120, (viewportH - 240) / REEL_ROWS)))
 
   const timeFilter = useMemo(
     () => ({ max: settings.max_prep_time_filter, min: settings.min_prep_time_filter }),
@@ -460,6 +454,15 @@ export function RouletteScreen({
   // something to show) rather than the "too few dishes" message.
   if (dishesQuery === undefined) return <div className="roulette" />
 
+  const comboNotes = (
+    <ComboNotes
+      hasVeg={hasVeg}
+      hasFilter={hasFilter}
+      cooling={activeRings.reduce((sum, t) => sum + ringPools[t].cooling, 0)}
+      relaxedRings={activeRings.filter((t) => ringPools[t].relaxed)}
+    />
+  )
+
   return (
     <div className="roulette">
       {/* Opened from a day on the week screen: the title already says which
@@ -515,7 +518,8 @@ export function RouletteScreen({
           spinning={spinning}
           hasFilter={hasFilter}
           onSpin={() => spinDish()}
-          rowHeight={dishRow}
+          desktopRow={desktopRow}
+          comboNotes={comboNotes}
           onAssign={startAssign}
           assignLabel={assignLabel}
           onExclude={excludeCurrentDish}
@@ -537,8 +541,7 @@ export function RouletteScreen({
           photo={currentPhoto?.url ?? null}
           photoLoading={!!currentPhoto?.loading}
           hasFilter={hasFilter}
-          cooling={activeRings.reduce((sum, t) => sum + ringPools[t].cooling, 0)}
-          relaxedRings={activeRings.filter((t) => ringPools[t].relaxed)}
+          notes={comboNotes}
           onTogglePart={togglePart}
           onSpinAll={() => spinRings()}
           onSpinRing={(t) => spinRings(t)}
@@ -655,9 +658,13 @@ function DishMode({
   onExclude,
   onClearFilter,
   onAddDish,
-  rowHeight,
+  desktopRow,
+  comboNotes,
 }: {
-  rowHeight: number
+  /** A reel row's height on a desktop. On a phone it's what the space allows. */
+  desktopRow: number
+  /** The combo screen's notes, which push its button down (ComboSpace). */
+  comboNotes: ReactNode
   pool: Dish[]
   items: ReelItem[]
   spinKey: number
@@ -675,8 +682,23 @@ function DishMode({
 }) {
   const desktop = useIsDesktop()
   const { settings } = useApp()
+  const tooFew = pool.length < 2
+
+  // On a phone the reel fills what's left over the button, five rows of it.
+  const slotRef = useRef<HTMLDivElement>(null)
+  const [phoneRow, setPhoneRow] = useState(64)
+  useLayoutEffect(() => {
+    const slot = slotRef.current
+    if (!slot || desktop) return
+    const measure = () => setPhoneRow(Math.max(40, Math.min(96, Math.floor(slot.clientHeight / REEL_ROWS))))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(slot)
+    return () => observer.disconnect()
+  }, [desktop, tooFew])
+
   // EC-2 / EC-4 — too few dishes, or a filter that empties the reel.
-  if (pool.length < 2) {
+  if (tooFew) {
     return (
       <EmptyState
         icon="🍲"
@@ -706,14 +728,18 @@ function DishMode({
 
   return (
     <div className="spin-board">
-      <Reel
-        items={items}
-        winnerId={winner?.id ?? null}
-        spinKey={spinKey}
-        durationMs={SPIN_MS - 150}
-        rowHeight={rowHeight}
-        ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
-      />
+      {!desktop && <ComboSpace notes={comboNotes} />}
+      <div className="spin-main">
+      <div ref={slotRef} className="reel-slot">
+        <Reel
+          items={items}
+          winnerId={winner?.id ?? null}
+          spinKey={spinKey}
+          durationMs={SPIN_MS - 150}
+          rowHeight={desktop ? desktopRow : phoneRow}
+          ariaLabel={landed ? `יצא: ${winner.name}` : 'רולטת מנות'}
+        />
+      </div>
 
       {/* A box only on a desktop, where it stands beside the reel (and has
           room for the dish's photo); display: contents on a phone. */}
@@ -774,6 +800,7 @@ function DishMode({
         </button>
       </div>
       </div>
+      </div>
     </div>
   )
 }
@@ -823,6 +850,93 @@ function usePlateFit(comboRef: React.RefObject<HTMLDivElement | null>) {
   }, [comboRef])
 }
 
+/** What the combo screen says under its chips when something is missing. */
+function ComboNotes({
+  hasVeg,
+  hasFilter,
+  cooling,
+  relaxedRings,
+}: {
+  hasVeg: boolean
+  hasFilter: boolean
+  /** How many eligible components are sitting out their cooldown right now. */
+  cooling: number
+  /** Types whose cooldown had to be released so they would not be empty. */
+  relaxedRings: ComponentType[]
+}) {
+  return (
+    <>
+      {!hasVeg && (
+        <p className="field__hint" style={{ textAlign: 'center', marginTop: 6 }}>
+          {hasFilter
+            ? 'אין רכיבי ירק שעומדים בסינון הזמן, אז אין ירק בצלחת.'
+            : 'אין רכיבי ירק פעילים במאגר, אז אין ירק בצלחת.'}
+        </p>
+      )}
+
+      {/* FR-5.2 — say why an item is missing, so it does not read as a bug. */}
+      {cooling > 0 && (
+        <p className="field__hint" style={{ textAlign: 'center', marginTop: 6 }}>
+          {cooling === 1 ? 'רכיב אחד בצינון ולא יוגרל' : `${cooling} רכיבים בצינון ולא יוגרלו`}
+        </p>
+      )}
+      {relaxedRings.length > 0 && (
+        <Notice>
+          כל רכיבי ה{relaxedRings.map((t) => COMPONENT_LABEL[t]).join(' וה')} בצינון, אז החזרתי אותם כדי
+          שיהיה ממה להגריל.
+        </Notice>
+      )}
+    </>
+  )
+}
+
+/**
+ * The rows a roll fills in, kept unseen until then (see .combo__result--empty):
+ * the same height, so the plate keeps its size.
+ */
+function EmptyComboResult() {
+  return (
+    <div className="combo__result--empty" aria-hidden="true">
+      <p className="reel-result__title">&nbsp;</p>
+      <div className="combo__swap">
+        <span className="chip chip--sm">&nbsp;</span>
+      </div>
+      <div className="meta meta--center">
+        <span>
+          <Icon name="clock" size={18} />
+          &nbsp;
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The combo screen's shape with nothing to see in it. The full-meal screen lays
+ * its reel over this on a phone, so the spin button is at the same height on
+ * both, on any screen, without the two sharing any numbers.
+ */
+function ComboSpace({ notes }: { notes: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  usePlateFit(ref)
+  return (
+    <div ref={ref} className="combo combo--space" aria-hidden="true">
+      <p className="combo__hint">&nbsp;</p>
+      <div className="plate3d" />
+      <div className="combo__parts">
+        <span className="chip">&nbsp;</span>
+      </div>
+      {notes}
+      <div className="reel-result combo__result">
+        <EmptyComboResult />
+      </div>
+      <div className="spin-actions">
+        <span className="btn btn--lg" />
+      </div>
+    </div>
+  )
+}
+
 function ComboMode({
   slots,
   activeRings,
@@ -835,8 +949,7 @@ function ComboMode({
   photo,
   photoLoading,
   hasFilter,
-  cooling,
-  relaxedRings,
+  notes,
   onTogglePart,
   onSpinAll,
   onSpinRing,
@@ -863,10 +976,8 @@ function ComboMode({
   /** The picture is still being made. */
   photoLoading: boolean
   hasFilter: boolean
-  /** How many eligible components are sitting out their cooldown right now. */
-  cooling: number
-  /** Types whose cooldown had to be released so they would not be empty. */
-  relaxedRings: ComponentType[]
+  /** Why something is missing from the plate (ComboNotes). */
+  notes: ReactNode
   onTogglePart: (t: ComponentType, on: boolean) => void
   onSpinAll: () => void
   onSpinRing: (t: ComponentType) => void
@@ -1019,44 +1130,10 @@ function ComboMode({
           )
         })}
       </div>
-      {!hasVeg && (
-        <p className="field__hint" style={{ textAlign: 'center', marginTop: 6 }}>
-          {hasFilter
-            ? 'אין רכיבי ירק שעומדים בסינון הזמן, אז אין ירק בצלחת.'
-            : 'אין רכיבי ירק פעילים במאגר, אז אין ירק בצלחת.'}
-        </p>
-      )}
-
-      {/* FR-5.2 — say why an item is missing, so it does not read as a bug. */}
-      {cooling > 0 && (
-        <p className="field__hint" style={{ textAlign: 'center', marginTop: 6 }}>
-          {cooling === 1 ? 'רכיב אחד בצינון ולא יוגרל' : `${cooling} רכיבים בצינון ולא יוגרלו`}
-        </p>
-      )}
-      {relaxedRings.length > 0 && (
-        <Notice>
-          כל רכיבי ה{relaxedRings.map((t) => COMPONENT_LABEL[t]).join(' וה')} בצינון, אז החזרתי אותם כדי
-          שיהיה ממה להגריל.
-        </Notice>
-      )}
+      {notes}
 
       <div className="reel-result combo__result" aria-live="polite">
-        {!comboReady && (
-          // The rows a roll fills in, kept unseen until then (see
-          // .combo__result--empty): the same height, so the plate keeps its size.
-          <div className="combo__result--empty" aria-hidden="true">
-            <p className="reel-result__title">&nbsp;</p>
-            <div className="combo__swap">
-              <span className="chip chip--sm">&nbsp;</span>
-            </div>
-            <div className="meta meta--center">
-              <span>
-                <Icon name="clock" size={18} />
-                &nbsp;
-              </span>
-            </div>
-          </div>
-        )}
+        {!comboReady && <EmptyComboResult />}
         {comboReady && (
           <>
             <FitLine className="reel-result__title" text={comboLabel(parts)} />
