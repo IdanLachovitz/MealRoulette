@@ -15,8 +15,9 @@
 import { db, getMeta, setMeta, TABLE_MAP } from '../db/db'
 import type { OutboxRow, SyncTable } from '../db/db'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CookSession, Synced } from '../types'
+import type { CookSession, Dish, Synced } from '../types'
 import { UNTOUCHED } from '../db/repo'
+import { keepReplacedPhoto, offerEarlierPhotos, USER_ID_KEY } from '../db/photoChoices'
 import { getSupabase, isSyncConfigured } from './supabase'
 
 /**
@@ -122,11 +123,13 @@ export async function runSync(): Promise<void> {
       emit('idle')
       return
     }
+    await setMeta(USER_ID_KEY, data.session.user.id)
     await ensurePublished(client, data.session.user.id, householdId)
     // A failed push still pulls: not being able to send is no reason to stop
     // hearing from the other phone.
     const failure = await push(client, householdId)
     await pull(client, householdId)
+    await offerEarlierPhotos(householdId)
     if (Date.now() - lastReconcile >= RECONCILE_MS) {
       await reconcile(client, householdId)
       lastReconcile = Date.now()
@@ -415,6 +418,7 @@ export async function applyRemote(table: SyncTable, rows: Synced[]): Promise<voi
     if (local && shouldKeepLocal(table, local, remote, unsent)) continue
     // Our own rows come back in every pull; those are no news.
     if (PLAN_SOURCES.has(table) && time(remote.updated_at) !== time(local?.updated_at ?? '')) planChanged = true
+    if (table === 'dishes' && local) await keepReplacedPhoto(local as Dish, remote as Dish)
     toWrite.push(remote)
   }
   if (toWrite.length) await dexieTable.bulkPut(toWrite)

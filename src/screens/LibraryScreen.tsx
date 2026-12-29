@@ -10,6 +10,8 @@ import { EditCard, EmptyState, Field, Notice, NumberInput, Sheet, Switch, TimeFi
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { DishRow } from '../components/DishRow'
+import { GlassSegmented } from '../components/GlassSegmented'
+import { choosePhotos, PhotoChoiceSheet, PhotoPair, usePhotoChoices } from '../components/PhotoChoices'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
@@ -64,6 +66,10 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       .filter((item) => !(favOnly && tab === 'dish') || !!(item as Dish).is_favorite)
       .sort((a, b) => a.name.localeCompare(b.name, 'he'))
   }, [tab, dishes, components, filter, query, favOnly])
+  const photoRows = usePhotoChoices(dishes, settings.photo_source)
+  const undecided = photoRows.filter((r) => !r.use)
+  const [choosingPhotos, setChoosingPhotos] = useState(false)
+
   const showingFavs = favOnly && tab === 'dish'
 
   const excludedCount = [...(dishes ?? []), ...(components ?? [])].filter(
@@ -161,6 +167,22 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
         ))}
       </div>
 
+      {tab === 'dish' && undecided.length > 0 && (
+        <Notice onDismiss={() => void choosePhotos(undecided, 'shared')}>
+          {undecided.length === 1
+            ? `ל${undecided[0].dish.name} יש תמונה אחרת אצל השותף. `
+            : `ל־${undecided.length} מנות יש תמונה אחרת אצל השותף. `}
+          <button
+            type="button"
+            className="btn btn--sm btn--primary"
+            style={{ marginTop: 6 }}
+            onClick={() => setChoosingPhotos(true)}
+          >
+            בחירת תמונות
+          </button>
+        </Notice>
+      )}
+      {choosingPhotos && <PhotoChoiceSheet rows={photoRows} onClose={() => setChoosingPhotos(false)} />}
 
       {dishesQuery === undefined ? null : visible.length === 0 ? (
         <EmptyState
@@ -290,6 +312,8 @@ function DishSheet({
   // the whole draft, and would have saved a half-typed or taken name with it.
   const [name, setName] = useState(dish.name)
   const realPhoto = realPhotoOf(draft)
+  const shownDish = useMemo(() => [draft], [draft])
+  const photoRow = usePhotoChoices(shownDish, settings.photo_source)[0]
   const [realBusy, setRealBusy] = useState(false)
   // Photo pages already shown for this dish, so "another" never repeats one.
   const [triedReal, setTriedReal] = useState<string[]>(() => (realPhoto ? [realPhoto.credit.landing] : []))
@@ -439,6 +463,14 @@ function DishSheet({
         <DishPicture className="dish-shot" name={draft.name} imageUrl={dishPhotoUrl(draft, settings)} />
       </div>
 
+      {photoRow && (
+        <div className="card">
+          <div style={{ fontSize: 14 }}>איזו תמונה להציג אצלך</div>
+          <PhotoPair row={photoRow} />
+          <div className="field__hint">הבחירה היא רק במכשיר הזה.</div>
+        </div>
+      )}
+
       <Field label="תמונה (אופציונלי)" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
         {/* One row, so the labels are a word or two; the full wording is in
             each button's aria-label and tooltip. */}
@@ -587,19 +619,12 @@ function DishSheet({
 
       <div className="card" style={{ marginTop: 14 }}>
         <div style={{ fontSize: 14 }}>להציע לי את המנה</div>
-        <div className="segmented offer" role="group" aria-label="להציע לי את המנה">
-          {OFFERS.map(({ value, label }) => (
-            <button
-              key={value}
-              type="button"
-              className="segmented__btn"
-              aria-pressed={dishOffer(draft) === value}
-              onClick={() => patch(offerFlags(value))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <GlassSegmented
+          label="להציע לי את המנה"
+          value={dishOffer(draft)}
+          options={OFFERS}
+          onChange={(value) => patch(offerFlags(value))}
+        />
         <div className="field__hint" aria-live="polite">
           {OFFERS.find((o) => o.value === dishOffer(draft))!.hint}
         </div>

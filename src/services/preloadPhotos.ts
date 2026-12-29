@@ -52,7 +52,7 @@ export function usePreloadDishPhotos(householdId: string | undefined) {
       const all = dishes.map((d) => dishPhotoUrl(d, settings)).filter((u): u is string => !!u && !u.startsWith('data:'))
       return [...new Set(all)]
     },
-    [householdId, settings.photo_source],
+    [householdId, settings.photo_source, settings.my_photos],
     [] as string[],
   )
   const key = urls.join('\n')

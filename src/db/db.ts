@@ -11,6 +11,7 @@ import type {
   ShoppingItem,
   WeekPlan,
 } from '../types'
+import type { PhotoChoice } from './photoChoices'
 
 /**
  * One row per pending write. The UI never waits on this: it writes to the local
@@ -52,6 +53,7 @@ export class MealDb extends Dexie {
   cookHistory!: EntityTable<CookHistory, 'id'>
   shoppingItems!: EntityTable<ShoppingItem, 'id'>
   fridgeItems!: EntityTable<FridgeItem, 'id'>
+  photoChoices!: EntityTable<PhotoChoice, 'dish_id'>
   outbox!: EntityTable<OutboxRow, 'seq'>
   meta!: EntityTable<MetaRow, 'key'>
 
@@ -73,6 +75,10 @@ export class MealDb extends Dexie {
     // it doesn't need a matching Postgres table or RLS policy to add.
     this.version(2).stores({
       fridgeItems: 'id, household_id, created_at',
+    })
+    // Local-only too: which photo this phone shows (see photoChoices.ts).
+    this.version(3).stores({
+      photoChoices: 'dish_id',
     })
   }
 }

@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db/db'
 import { currentHouseholdId, save } from './db/repo'
 import { applySeedMains } from './db/seed'
+import type { MyPhotos } from './db/photos'
 import { DEFAULT_SETTINGS } from './types'
 import type { Household, HouseholdSettings } from './types'
 import { getSyncState, onPlanChange, startSync, subscribeSync } from './sync/sync'
@@ -20,7 +21,8 @@ interface ToastMessage {
 
 interface AppState {
   household: Household | null
-  settings: HouseholdSettings
+  /** The household's settings, plus the photos chosen on this phone alone (never saved with them). */
+  settings: HouseholdSettings & { my_photos: MyPhotos }
   ready: boolean
   updateSettings: (patch: Partial<HouseholdSettings>) => Promise<void>
   toast: (text: string, action?: { label: string; onAction: () => void }) => void
@@ -33,6 +35,7 @@ interface AppState {
   resolvedTheme: 'light' | 'dark'
 }
 
+const NO_PHOTOS: MyPhotos = {}
 const Ctx = createContext<AppState | null>(null)
 
 export function useApp(): AppState {
@@ -114,11 +117,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // App.tsx rather than here.
   }, [theme])
 
+  const myPhotos = useLiveQuery(
+    async (): Promise<MyPhotos> =>
+      Object.fromEntries((await db.photoChoices.toArray()).filter((c) => c.use === 'mine').map((c) => [c.dish_id, c.mine])),
+    [],
+    NO_PHOTOS,
+  )
+
   // Merged with the defaults so a household saved before a settings key existed
   // still reads a real value for it instead of undefined.
   const settings = useMemo(
-    () => ({ ...DEFAULT_SETTINGS, ...(household?.settings ?? {}) }),
-    [household?.settings],
+    () => ({ ...DEFAULT_SETTINGS, ...(household?.settings ?? {}), my_photos: myPhotos }),
+    [household?.settings, myPhotos],
   )
 
   const updateSettings = useCallback(

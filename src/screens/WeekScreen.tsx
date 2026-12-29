@@ -276,7 +276,7 @@ export function WeekScreen({
     const dx = e.clientX - start.x
     const dy = e.clientY - start.y
     if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return
-    // The tap zones under the finger would otherwise also take this as a tap.
+    // The card's own button would otherwise also take this as a tap.
     swiped.current = true
     goToDay(selIndex + (dx > 0 ? 1 : -1))
   }
@@ -506,8 +506,8 @@ export function WeekScreen({
       ))}
 
       {/* The selected day as one big card, with the next day peeking out on
-          the left. Tapping the card's right or left edge (or swiping) moves a
-          day; tapping its middle opens the cooking.
+          the left. Tapping anywhere on the card opens the cooking; a swipe or
+          the tabs above move between days.
           The two wrappers are only boxes on a desktop, where the details sit
           beside the photo; on a phone they're display: contents. */}
       <div className="week__day">
@@ -561,30 +561,14 @@ export function WeekScreen({
               </button>
             </div>
           ) : (
-            <>
+            session && (
               <button
                 type="button"
-                className="day-card__tap day-card__tap--prev"
-                aria-label="היום הקודם"
-                disabled={selIndex === 0}
-                onClick={unlessSwiped(() => goToDay(selIndex - 1))}
+                className="day-card__tap"
+                aria-label={`פתיחת ${title}`}
+                onClick={unlessSwiped(() => setEditingId(session.id))}
               />
-              {session && (
-                <button
-                  type="button"
-                  className="day-card__tap day-card__tap--open"
-                  aria-label={`פתיחת ${title}`}
-                  onClick={unlessSwiped(() => setEditingId(session.id))}
-                />
-              )}
-              <button
-                type="button"
-                className="day-card__tap day-card__tap--next"
-                aria-label="היום הבא"
-                disabled={selIndex === sortedDays.length - 1}
-                onClick={unlessSwiped(() => goToDay(selIndex + 1))}
-              />
-            </>
+            )
           )}
 
           {/* Marking the meal done right from the card, without opening it. */}
@@ -602,10 +586,7 @@ export function WeekScreen({
           {/* Leftovers show the dish in full colour, like the day it was
               cooked; this tag is what tells the two apart. */}
           {kind === 'leftovers' && (
-            <span className="day-card__tag glass">
-              <Icon name="refresh" size={16} />
-              שאריות
-            </span>
+            <span className="day-card__tag">שאריות</span>
           )}
           {session?.is_locked && (
             <span className="day-card__lock glass" aria-label="בישול נעול">

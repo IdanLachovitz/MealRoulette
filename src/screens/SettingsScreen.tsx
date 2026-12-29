@@ -19,7 +19,7 @@ import {
 } from '../sync/push'
 import type { PushPrefs } from '../sync/push'
 import { REMINDER_HOUR } from '../engine/reminders'
-import { licenseLabel, realPhotoOf } from '../db/photos'
+import { licenseLabel, realPhotoOf, withMyPhoto } from '../db/photos'
 import { fetchRealPhoto } from '../services/dishPhotos'
 import { exportLibrary, importBackup } from '../services/backup'
 import { applyDinersChange } from '../services/week'
@@ -325,8 +325,9 @@ function PhotoSourceSection({ householdId, onToast }: { householdId: string; onT
 
 /** Who took each real photo in the library and under which license, behind a fold. */
 function PhotoCredits({ dishes }: { dishes: Dish[] }) {
+  const { settings } = useApp()
   const credits = dishes
-    .map((d) => ({ dish: d.name, photo: realPhotoOf(d) }))
+    .map((d) => ({ dish: d.name, photo: realPhotoOf(withMyPhoto(d, settings.my_photos)) }))
     .filter((c): c is { dish: string; photo: NonNullable<ReturnType<typeof realPhotoOf>> } => !!c.photo)
     .sort((a, b) => a.dish.localeCompare(b.dish, 'he'))
   if (credits.length === 0) return null

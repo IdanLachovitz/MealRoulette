@@ -6,7 +6,8 @@
  */
 import { db, getMeta, setMeta, TABLE_MAP } from './db'
 import type { SyncTable } from './db'
-import type { Synced } from '../types'
+import type { Dish, Synced } from '../types'
+import { photoChanged, USER_ID_KEY } from './photoChoices'
 import { requestSync } from '../sync/sync'
 
 export function newId(): string {
@@ -47,9 +48,15 @@ export const UNTOUCHED = '1970-01-01T00:00:00.000Z'
 /** Local write + outbox entry, in one transaction so they cannot diverge. */
 export async function save<T extends Synced>(table: SyncTable, row: T): Promise<T> {
   const stamped = { ...row }
+  const me = table === 'dishes' ? await getMeta<string>(USER_ID_KEY, '') : ''
+  let newPhoto = false
   await db.transaction('rw', TABLE_MAP[table]() as never, db.outbox, async () => {
     const existing = (await TABLE_MAP[table]().get(row.id)) as Synced | undefined
     stamped.updated_at = stampAfter(existing?.updated_at)
+    if (table === 'dishes' && existing && photoChanged(existing as Dish, stamped as unknown as Dish)) {
+      newPhoto = true
+      ;(stamped as unknown as Dish).photo_by = me || null
+    }
     await (TABLE_MAP[table]() as never as { put(v: unknown): Promise<unknown> }).put(stamped)
     await db.outbox.add({
       table,
@@ -60,6 +67,8 @@ export async function save<T extends Synced>(table: SyncTable, row: T): Promise<
       last_error: null,
     })
   })
+  // The photo just set here is everyone's now, so there's nothing left to choose.
+  if (newPhoto) await db.photoChoices.delete(row.id)
   requestSync()
   return stamped
 }

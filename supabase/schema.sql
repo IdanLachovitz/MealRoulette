@@ -130,6 +130,8 @@ alter table public.dishes add column if not exists recipe jsonb;
 alter table public.dishes add column if not exists real_photo jsonb;
 -- ♥ — drawn more often by the roulette and the planner (see Dish.is_favorite).
 alter table public.dishes add column if not exists is_favorite boolean;
+-- Who last changed the photo, so a partner's phone can offer to keep its own (see Dish.photo_by).
+alter table public.dishes add column if not exists photo_by uuid;
 
 create table if not exists public.day_slots (
   id              uuid primary key,

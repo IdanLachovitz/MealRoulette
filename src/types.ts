@@ -61,6 +61,8 @@ export interface Dish extends Synced {
   real_photo?: DishRealPhoto | null
   /** ♥ — drawn more often by the roulette and the planner (see engine/roulette.ts). Absent on older data. */
   is_favorite?: boolean | null
+  /** The account that last changed the photo, so another phone can tell a partner's from its user's own. */
+  photo_by?: string | null
 }
 
 /** Who took a free-licensed photo and under which license — shown in the credits. */

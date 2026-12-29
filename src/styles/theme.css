@@ -1106,15 +1106,83 @@ body {
   font-weight: 500;
 }
 
-/* Three states with one long name in the middle (LibraryScreen's dish page). */
-.offer {
+/* The bottom bar's glass and sliding pill, for a few named choices
+   (GlassSegmented.tsx). Up and down still scrolls the sheet from here. */
+.glass-seg {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 8px;
+  padding: 5px;
+  border-radius: 30px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.glass-seg__pill {
+  transition: transform 0.38s var(--ease-liquid), width 0.38s var(--ease-liquid);
+}
+
+.glass-seg__item {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 46px;
+  padding: 0 10px;
+  border-radius: 24px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--txt);
+  transition: color 0.18s var(--ease-em), transform 0.12s var(--ease-em);
+}
+
+.glass-seg__item:active {
+  transform: scale(0.92);
+}
+
+.glass-seg__item--on {
+  color: var(--saf-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-seg__pill {
+    transition: none;
+  }
+}
+
+/* Two photos of one dish to choose between (PhotoChoices.tsx). */
+.photo-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
   margin: 10px 0 8px;
 }
 
-.offer .segmented__btn {
-  flex: 1 1 auto;
-  padding-inline: 10px;
-  white-space: nowrap;
+.photo-pair__btn {
+  display: grid;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 20px;
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.photo-pair__img {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  object-fit: cover;
+}
+
+.photo-pair__btn[aria-pressed='true'] {
+  color: var(--txt);
+  font-weight: 500;
+}
+
+.photo-pair__btn[aria-pressed='true'] .photo-pair__img {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--txt);
 }
 
 .list-row {
@@ -1369,31 +1437,37 @@ body {
   display: block;
 }
 
-/* Leftovers are the same dish again, so the same full-colour photo; only a
-   thin inner ring in the accent and the tag (below) set them apart. */
+/* Leftovers are the same dish again, so the same full-colour photo; a bold
+   inner ring in the accent and the title (below) set them apart. The shade at
+   the bottom is for the title, which has no box of its own. */
 .day-card--leftovers::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: inset 0 0 0 6px var(--accent);
   pointer-events: none;
+}
+
+.day-card--photo.day-card--leftovers::after {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent 34%);
 }
 
 .day-card__tag {
   position: absolute;
   z-index: 1;
-  bottom: 12px;
-  right: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 14px;
+  bottom: 18px;
+  right: 22px;
+  font-size: 20px;
+  line-height: 1.2;
   font-weight: 500;
   color: var(--txt);
   pointer-events: none;
+}
+
+.day-card--photo .day-card__tag {
+  color: #fff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
 }
 
 .day-card__icon {
@@ -1417,27 +1491,7 @@ body {
 
 .day-card__tap {
   position: absolute;
-  top: 0;
-  height: 100%;
-  width: 34%;
-}
-
-.day-card__tap--prev {
-  right: 0;
-}
-
-.day-card__tap--next {
-  left: 0;
-}
-
-.day-card__tap--open {
-  right: 34%;
-  left: 34%;
-  width: auto;
-}
-
-.day-card__tap:disabled {
-  cursor: default;
+  inset: 0;
 }
 
 .day-card__check {
@@ -1454,10 +1508,12 @@ body {
   color: var(--txt);
 }
 
+/* Black in both modes: in dark mode the strong colour is white, which read as
+   "not marked yet" next to the dark glass. */
 .day-card__check[aria-pressed='true'] {
-  background: var(--saf);
-  border-color: var(--saf);
-  color: var(--saf-ink);
+  background: #141414;
+  border-color: #141414;
+  color: #fff;
 }
 
 .day-card__lock {
@@ -3492,18 +3548,13 @@ body {
 
 /* The row of days above shows what's next, so nothing peeks in here, and
    the whole photo opens the dish. */
-[data-device='desktop'] :is(.day-peek, .day-card__tap--prev, .day-card__tap--next) {
+[data-device='desktop'] .day-peek {
   display: none;
 }
 
 [data-device='desktop'] .day-card {
   right: 0;
   width: 100%;
-}
-
-[data-device='desktop'] .day-card__tap--open {
-  right: 0;
-  left: 0;
 }
 
 [data-device='desktop'] .day-info {
