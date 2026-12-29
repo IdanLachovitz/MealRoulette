@@ -44,7 +44,9 @@ export interface Dish extends Synced {
   effort: Effort
   tags: string[]
   base_servings: number
-  /** When set, the dish is always cooked in this amount regardless of diners. */
+  /** When set, the dish is always cooked in this amount regardless of diners.
+   *  Nothing in the app sets it any more (the field was more confusing than
+   *  useful); a value from an older backup is still respected. */
   fixed_servings: number | null
   /** Ceiling on how many days one cook of this dish can cover. */
   max_cover_days: number

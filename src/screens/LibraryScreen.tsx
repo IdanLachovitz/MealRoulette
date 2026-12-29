@@ -597,10 +597,7 @@ function DishSheet({
           formatMinutes(draft.prep_time_minutes),
           draft.base_servings === 1 ? 'לסועד אחד' : `ל־${draft.base_servings} סועדים`,
           draft.max_cover_days === 1 ? 'מספיק ליום אחד' : `מספיק ל־${draft.max_cover_days} ימים`,
-          draft.fixed_servings ? `כמות קבועה: ${draft.fixed_servings}` : null,
-        ]
-          .filter(Boolean)
-          .join(', ')}
+        ].join(', ')}
       >
         <div className="row" style={{ gap: 10 }}>
           <Field label="זמן הכנה (דק׳)">
@@ -635,22 +632,6 @@ function DishSheet({
               </button>
             ))}
           </div>
-        </Field>
-
-        <Field
-          label="כמות קבועה (אופציונלי)"
-          hint='למנה ש"תמיד בתבנית גדולה" — דורס את חישוב הסועדים ברשימת הקניות.'
-        >
-          <input
-            className="field__input"
-            type="number"
-            inputMode="numeric"
-            placeholder="לפי מספר הסועדים"
-            value={draft.fixed_servings ?? ''}
-            onChange={(e) =>
-              patch({ fixed_servings: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : null })
-            }
-          />
         </Field>
       </EditCard>
 
