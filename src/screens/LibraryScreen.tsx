@@ -614,7 +614,7 @@ function DishSheet({
             minutes at a press, to the round number; it can be typed too, since
             three hours is a lot of presses away. */}
         <div className="step-row">
-          <span className="label">זמן הכנה</span>
+          <span className="label">זמן הכנה:</span>
           <Stepper
             value={draft.prep_time_minutes}
             min={0}
@@ -641,27 +641,25 @@ function DishSheet({
           </Stepper>
         </div>
 
-        <div className="field">
-          <div className="step-pair">
-            <div>
-              <span className="label">מספיק לכמה ימים</span>
-              <CoverDaysStepper value={draft.max_cover_days} onChange={(max_cover_days) => patch({ max_cover_days })} />
-            </div>
-            <div>
-              <span className="label">לכמה סועדים</span>
-              <Stepper
-                value={draft.base_servings}
-                min={1}
-                max={30}
-                onStep={(by) => patch({ base_servings: draft.base_servings + by })}
-                label="מספר סועדים"
-                lessLabel="סועד אחד פחות"
-                moreLabel="סועד אחד יותר"
-              />
-            </div>
-          </div>
-          <span className="field__hint">התכנון לא יציע בישול ליותר ימים מזה.</span>
+        <div className="step-row">
+          <span className="label">מספיק לכמה ימים:</span>
+          <CoverDaysStepper value={draft.max_cover_days} onChange={(max_cover_days) => patch({ max_cover_days })} />
         </div>
+
+        <div className="step-row">
+          <span className="label">לכמה סועדים:</span>
+          <Stepper
+            value={draft.base_servings}
+            min={1}
+            max={30}
+            onStep={(by) => patch({ base_servings: draft.base_servings + by })}
+            label="מספר סועדים"
+            lessLabel="סועד אחד פחות"
+            moreLabel="סועד אחד יותר"
+          />
+        </div>
+
+        <span className="field__hint">התכנון לא יציע בישול ליותר ימים ממה שקבעת.</span>
       </EditCard>
 
       {draft.recipe && draft.recipe.steps.length > 0 && (

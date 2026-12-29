@@ -3652,35 +3652,44 @@ button.field__select {
   white-space: nowrap;
 }
 
-.step-pair .counter {
-  justify-content: space-between;
-  gap: 4px;
-  margin-top: 8px;
+/* Each one is as wide as its topic, with the − and + close to the number, in the
+   middle under it. */
+.step-pair > div {
+  width: max-content;
+  max-width: 100%;
 }
 
-.step-pair .counter__value {
-  min-width: 0;
-  font-size: 19px;
-  color: var(--txt);
-  white-space: nowrap;
+.step-pair .counter {
+  justify-content: center;
+  gap: 0;
+  margin-top: 6px;
 }
 
 /* One of them on a line of its own, right beside its topic. */
 .step-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
+  gap: 6px;
+  margin-bottom: 4px;
 }
 
 .step-row .counter {
-  gap: 8px;
+  gap: 0;
   margin-top: 0;
 }
 
-.step-row .counter__value {
+/* Room for two digits, so + stays put under the finger from 9 to 10. */
+:is(.step-pair, .step-row) .counter__value {
+  min-width: 2.4ch;
   font-size: 19px;
   color: var(--txt);
+  white-space: nowrap;
+}
+
+/* The sign sits in the middle of its button, so a narrower one brings it
+   closer to the number; it stays as tall, and is still easy to hit. */
+:is(.step-pair, .step-row) .counter .btn--icon {
+  width: 40px;
 }
 
 /* A value that can be typed: it reads as plain text, with a line under it to
@@ -3712,13 +3721,6 @@ button.field__select {
   margin: 0;
 }
 
-/* Inside a card there's less width for two. */
-.edit-card .step-pair .btn--icon {
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
-}
-
 /* Just the signs, with no circle round them. The
    box stays its size, so they're as easy to hit. */
 .counter .btn--icon {
@@ -3728,14 +3730,6 @@ button.field__select {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   font-size: 26px;
-}
-
-.edit-card .step-pair .counter {
-  gap: 0;
-}
-
-.edit-card .step-pair .counter__value {
-  font-size: 18px;
 }
 
 /* ---- Desktop ------------------------------------------------------------------
