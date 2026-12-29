@@ -394,6 +394,8 @@ export function WeekScreen({
     strong: boolean
     secIcon: 'swap' | 'wheel'
     secLabel: string
+    /** Set when the second button is as much a choice as the first: it gets this text and the same size. */
+    secText?: string
     onSecondary: () => void
   } =
     kind === 'cook'
@@ -424,6 +426,7 @@ export function WeekScreen({
               onPrimary: () => openPicker(day.date),
               strong: false,
               secIcon: 'wheel',
+              secText: 'רולטה',
               secLabel: `סובב ל${dayName(day.date)}`,
               onSecondary: () => onGoToRoulette(day.date),
             }
@@ -551,16 +554,16 @@ export function WeekScreen({
           )}
 
           {kind === 'empty' ? (
-            <div className="day-card__open">
-              <button type="button" className="btn btn--glass" onClick={() => openPicker(day.date)}>
-                <Icon name="add" size={20} />
-                הוסף מנה
-              </button>
-              <button type="button" className="link-btn" onClick={() => onGoToRoulette(day.date)}>
-                או סובב ל{dayName(day.date)}
-                <Icon name="wheel" size={20} />
-              </button>
-            </div>
+            // Just a plus: the two ways to choose are the buttons under the card,
+            // and it asks which of them.
+            <button
+              type="button"
+              className="day-card__tap day-card__add"
+              aria-label={`הוספת מנה ל${dayName(day.date)}`}
+              onClick={unlessSwiped(() => setChooserDate(day.date))}
+            >
+              <Icon name="add" size={48} />
+            </button>
           ) : (
             session && (
               <button
@@ -632,11 +635,12 @@ export function WeekScreen({
           </button>
           <button
             type="button"
-            className="btn btn--glass btn--icon btn--lg"
-            aria-label={actions.secLabel}
+            className={`btn btn--glass btn--lg${actions.secText ? '' : ' btn--icon'}`}
+            aria-label={actions.secText ? `${actions.secText}, ${actions.secLabel}` : actions.secLabel}
             title={actions.secLabel}
             onClick={actions.onSecondary}
           >
+            {actions.secText}
             <Icon name={actions.secIcon} size={24} />
           </button>
         </div>
@@ -656,7 +660,7 @@ export function WeekScreen({
           </button>
         )}
         {!libraryEmpty && canPlan && (
-          <button type="button" className="btn btn--glass week-links__plan" onClick={() => setWizardOpen(true)}>
+          <button type="button" className="btn btn--glass" onClick={() => setWizardOpen(true)}>
             {/* Mid-week it plans what's left of it, and says so. */}
             {sortedDays[0].date < today ? 'תכנן לי את המשך השבוע' : 'תכנן לי את השבוע'}
             <Icon name="sparkle" size={18} />

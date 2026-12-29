@@ -1677,19 +1677,15 @@ body {
   color: color-mix(in srgb, var(--txt) 50%, transparent);
 }
 
-.day-card__open {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-}
-
 .day-card__tap {
   position: absolute;
   inset: 0;
+}
+
+.day-card__add {
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--txt) 60%, transparent);
 }
 
 .day-card__check {
@@ -1854,7 +1850,9 @@ body {
 }
 
 .day-actions .btn:not(.btn--icon) {
-  flex: 1;
+  /* From zero, so two buttons with text come out equal. */
+  flex: 1 1 0;
+  padding-inline: 12px;
 }
 
 .week-links {
@@ -1870,10 +1868,6 @@ body {
   padding: 6px 12px;
   font-size: 14px;
   white-space: nowrap;
-}
-
-.week-links__plan {
-  color: var(--accent);
 }
 
 /* ---- Roulette (screens/RouletteScreen.tsx, components/Reel.tsx) ------------- */
