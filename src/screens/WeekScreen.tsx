@@ -89,6 +89,12 @@ export function WeekScreen({
     }
   }
 
+  const toggleLocked = async (s: CookSession) => {
+    await save('cook_sessions', { ...s, is_locked: !s.is_locked })
+    // An icon alone doesn't say what the lock is for.
+    toast(s.is_locked ? 'הנעילה בוטלה' : 'המנה נעולה, תכנון מחדש לא ישנה אותה 🔒')
+  }
+
   const today = useToday()
   const realWeekStart = currentWeekStart(settings)
   const weekStart = addDays(realWeekStart, weekOffset * 7)
@@ -592,10 +598,17 @@ export function WeekScreen({
           {kind === 'leftovers' && (
             <span className="day-card__tag">שאריות</span>
           )}
-          {session?.is_locked && (
-            <span className="day-card__lock glass" aria-label="בישול נעול">
-              <Icon name="lock" size={16} />
-            </span>
+          {/* Keeps the dish where it is when the week is planned again. */}
+          {session && (kind === 'cook' || kind === 'leftovers') && (
+            <button
+              type="button"
+              className="day-card__check day-card__check--lock glass"
+              aria-pressed={session.is_locked}
+              aria-label={session.is_locked ? 'ביטול נעילה' : 'נעילת המנה לשבוע'}
+              onClick={() => void toggleLocked(session)}
+            >
+              <Icon name={session.is_locked ? 'lock' : 'lockOpen'} size={20} />
+            </button>
           )}
         </div>
       </div>
