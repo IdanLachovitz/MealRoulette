@@ -644,12 +644,19 @@ export function WeekScreen({
 
       <div className="week-links">
         {kind === 'empty' && (
-          <button type="button" className="link-btn link-btn--quiet" onClick={() => void setDayRole(day, 'none')}>
-            לא מבשלים ביום הזה
+          // Short, so both buttons fit on one row and the photo above keeps its size.
+          <button
+            type="button"
+            className="btn btn--glass"
+            aria-label="לא מבשלים ביום הזה"
+            title="לא מבשלים ביום הזה"
+            onClick={() => void setDayRole(day, 'none')}
+          >
+            לא מבשלים
           </button>
         )}
         {!libraryEmpty && canPlan && (
-          <button type="button" className="link-btn" onClick={() => setWizardOpen(true)}>
+          <button type="button" className="btn btn--glass week-links__plan" onClick={() => setWizardOpen(true)}>
             {/* Mid-week it plans what's left of it, and says so. */}
             {sortedDays[0].date < today ? 'תכנן לי את המשך השבוע' : 'תכנן לי את השבוע'}
             <Icon name="sparkle" size={18} />

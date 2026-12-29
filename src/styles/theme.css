@@ -1859,10 +1859,21 @@ body {
 
 .week-links {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0 18px;
-  margin-top: 8px;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* Lower than the day's own two buttons above, so those still lead. */
+.week-links .btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 6px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.week-links__plan {
+  color: var(--accent);
 }
 
 /* ---- Roulette (screens/RouletteScreen.tsx, components/Reel.tsx) ------------- */
@@ -3786,8 +3797,12 @@ button.field__select {
 }
 
 [data-device='desktop'] .week-links {
-  justify-content: flex-start;
   margin-top: 14px;
+}
+
+[data-device='desktop'] .week-links .btn {
+  flex: 0 0 auto;
+  padding-inline: 20px;
 }
 
 /* Library, fridge, shopping and settings: as many columns as fit. */
