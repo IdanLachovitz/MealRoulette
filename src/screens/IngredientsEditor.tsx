@@ -2,9 +2,15 @@ import { AISLES, UNITS } from '../types'
 import type { Aisle, Ingredient, Unit } from '../types'
 import { Icon } from '../components/Icon'
 import { IngredientIcon } from '../components/IngredientIcon'
-import { EditCard } from '../components/ui'
+import { EditCard, Picker } from '../components/ui'
 import { stepAmount } from '../engine/amountStep'
 import { withAutoMain } from '../engine/mains'
+
+const AISLE_OPTIONS = AISLES.map((a) => ({ value: a, label: a }))
+const UNIT_OPTIONS: { value: Unit | ''; label: string }[] = [
+  { value: '', label: 'בלי' },
+  ...UNITS.map((u) => ({ value: u, label: u })),
+]
 
 /** "500 גרם עוף", "2 בצל", "מלח" — how an ingredient reads in a recipe. */
 function describe(ing: Ingredient) {
@@ -90,18 +96,14 @@ export function IngredientsEditor({
                 onChange={(e) => update(i, { name: e.target.value.replace(/\n/g, ' ') })}
               />
             </span>
-            <select
+            <Picker<Aisle>
               className="ing__aisle"
-              aria-label={`מחלקה בסופר: ${ing.name || 'המצרך'}`}
+              title="מחלקה בסופר"
+              label={`מחלקה בסופר, ${ing.name || 'המצרך'}`}
               value={ing.aisle}
-              onChange={(e) => update(i, { aisle: e.target.value as Aisle })}
-            >
-              {AISLES.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+              options={AISLE_OPTIONS}
+              onChange={(aisle) => update(i, { aisle })}
+            />
           </div>
 
           <div className="ing__amount">
@@ -124,18 +126,14 @@ export function IngredientsEditor({
                 onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => update(i, { quantity: e.target.value ? Number(e.target.value) : null })}
               />
-              <select
-                aria-label={`יחידה: ${ing.name || 'המצרך'}`}
+              <Picker<Unit | ''>
+                className="ing__unit"
+                title="יחידה"
+                label={`יחידה, ${ing.name || 'המצרך'}`}
                 value={ing.unit ?? ''}
-                onChange={(e) => update(i, { unit: (e.target.value || null) as Unit | null })}
-              >
-                <option value="">בלי</option>
-                {UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
+                options={UNIT_OPTIONS}
+                onChange={(unit) => update(i, { unit: unit || null })}
+              />
             </span>
             <button
               type="button"

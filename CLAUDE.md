@@ -48,7 +48,7 @@ Without `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` in `.env`, the app runs f
 
 - **Hebrew grammar:** UI text and AI prompts use **masculine** Hebrew when addressing the user or the app (הוסף, בחר, חושב…), not feminine. A word that agrees with a feminine noun stays feminine (האפליקציה שומרת, המנה נכנסת).
 - **Emoji:** in text that has an emoji, the emoji goes at the end ("שמירה במאגר 💾", not "💾 שמירה במאגר").
-- **Styling:** styles live in `src/styles/theme.css`, with color tokens on `:root` and dark-mode overrides there; components also use inline `style` a lot. Reuse the existing `Sheet`, `Modal`, `Field`, `Notice` and `EmptyState` from `src/components/ui.tsx`.
+- **Styling:** styles live in `src/styles/theme.css`, with color tokens on `:root` and dark-mode overrides there; components also use inline `style` a lot. Reuse the existing `Sheet`, `Modal`, `Field`, `Picker`, `Notice` and `EmptyState` from `src/components/ui.tsx`. Use `Picker` rather than a `<select>`, which opens the phone's own picker in the phone's style.
 - **Phone and desktop:** the base styles are the phone layout. `src/components/device.ts` marks `<html data-device="desktop">` for a wide window (960px and up) with a mouse, and the desktop rules sit at the end of `theme.css` under that attribute; use `useIsDesktop()` only where the markup itself differs (the side menu, the week's dish tiles).
 - **Line endings:** many source files use CRLF. When editing with scripts, preserve each file's line endings.
 - **Comments:** the codebase explains *why* in fairly long comments; match that density.

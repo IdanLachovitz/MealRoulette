@@ -4,7 +4,7 @@ import { db } from '../db/db'
 import { alive, newId, now, remove, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
-import { EmptyState, Field, Sheet } from '../components/ui'
+import { EmptyState, Field, Picker, Sheet } from '../components/ui'
 import { IngredientIcon } from '../components/IngredientIcon'
 import { guessAisle } from '../engine/ingredient-art'
 import { formatQuantity } from '../engine/shopping'
@@ -321,21 +321,16 @@ function ManualItemSheet({
           </button>
           <div className="qty-stepper__mid">
             <div className="qty-stepper__num">{qty}</div>
-            <select
+            <Picker<Unit>
               className="qty-stepper__unit"
+              title="יחידה"
               value={unit}
-              onChange={(e) => {
-                const nextUnit = e.target.value as Unit
+              options={(Object.keys(UNIT_STEP) as Unit[]).map((u) => ({ value: u, label: u }))}
+              onChange={(nextUnit) => {
                 setUnit(nextUnit)
                 setQty(UNIT_STEP[nextUnit])
               }}
-            >
-              {(Object.keys(UNIT_STEP) as Unit[]).map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           <button
             type="button"
@@ -349,20 +344,17 @@ function ManualItemSheet({
         </div>
       </Field>
       <Field label="מדף">
-        <select
+        <Picker<Aisle>
           className="field__select"
+          title="מדף"
+          chevron
           value={aisle}
-          onChange={(e) => {
-            setAisle(e.target.value as Aisle)
+          options={AISLES.map((a) => ({ value: a, label: a }))}
+          onChange={(next) => {
+            setAisle(next)
             setAisleTouched(true)
           }}
-        >
-          {AISLES.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
+        />
       </Field>
       <button className="btn btn--primary btn--block" onClick={() => void add()}>
         הוספה

@@ -133,7 +133,8 @@ export function Sheet({
    * previous step, so a mis-tap doesn't mean closing and starting over.
    */
   onBack?: () => void
-  children: ReactNode
+  /** A function gets the sheet's own close, for a choice that should close it with the usual slide down. */
+  children: ReactNode | ((close: () => void) => ReactNode)
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -202,7 +203,10 @@ export function Sheet({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
+      // Only the top sheet: a picker opened from a dish's page shouldn't take
+      // the page down with it.
+      const open = document.querySelectorAll('.sheet-backdrop')
+      if (e.key === 'Escape' && open[open.length - 1] === ref.current?.parentElement) close()
     }
     document.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
@@ -418,7 +422,7 @@ export function Sheet({
             </button>
           </div>
         </div>
-        {children}
+        {typeof children === 'function' ? children(close) : children}
       </div>
     </div>,
     document.body,
@@ -636,6 +640,80 @@ export function TimeFilterButton({
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * One choice out of a list, picked in the app's own sheet. A <select> opens
+ * the phone's picker instead, in the phone's colours and font, which looked
+ * like it belonged to another app.
+ */
+export function Picker<T extends string>({
+  title,
+  value,
+  options,
+  onChange,
+  className,
+  label,
+  chevron,
+}: {
+  title: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+  className?: string
+  /** What is being chosen, for screen readers; the sheet's title when left out. */
+  label?: string
+  chevron?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const current = options.find((o) => o.value === value)?.label ?? value
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={`${label ?? title}: ${current}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
+        {current}
+        {chevron && <Icon name="expand" size={18} />}
+      </button>
+      {open && (
+        <Sheet
+          title={title}
+          onClose={() => {
+            setOpen(false)
+            button.current?.focus({ preventScroll: true })
+          }}
+        >
+          {(close) => (
+            <div className="picker" role="radiogroup" aria-label={title}>
+              {options.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={o.value === value}
+                  className="time-menu__item"
+                  onClick={() => {
+                    if (o.value !== value) onChange(o.value)
+                    close()
+                  }}
+                >
+                  {o.label}
+                  {o.value === value && <Icon name="check" size={18} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </Sheet>
+      )}
+    </>
   )
 }
 
