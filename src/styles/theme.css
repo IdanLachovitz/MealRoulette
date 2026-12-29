@@ -848,13 +848,10 @@ body {
   justify-content: center;
   gap: 6px;
   min-height: 46px;
-  /* The text is large for the button: the room comes out of the padding, so
-     the button itself stays the size a finger needs and no bigger. */
-  padding: 6px 14px;
-  line-height: 1.2;
+  padding: 12px 20px;
   border-radius: var(--radius-pill);
   font-weight: 500;
-  font-size: 17.5px;
+  font-size: 15px;
   border: 1px solid transparent;
   color: var(--txt);
   transition: transform 0.16s var(--ease-em), opacity 0.15s ease, background-color 0.2s ease,
@@ -893,13 +890,13 @@ body {
 
 .btn--sm {
   min-height: 40px;
-  padding: 4px 12px;
-  font-size: 16.5px;
+  padding: 8px 15px;
+  font-size: 14px;
 }
 
 .btn--lg {
   min-height: 56px;
-  font-size: 20px;
+  font-size: 17px;
 }
 
 /* Round, icon-only: the header's buttons, the day card's second action. */
@@ -971,7 +968,7 @@ body {
   min-height: 44px;
   padding: 0 4px;
   color: var(--accent);
-  font-size: 17.5px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -997,7 +994,7 @@ body {
   min-height: 40px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  font-size: 16.5px;
+  font-size: 14px;
   color: var(--txt);
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease,
@@ -1011,7 +1008,7 @@ body {
 .chip--sm {
   min-height: 34px;
   padding: 0 12px;
-  font-size: 15px;
+  font-size: 13px;
 }
 
 /* ---- Ingredients editor (IngredientsEditor) -------------------------------- */
@@ -1069,7 +1066,7 @@ body {
   flex: 1 1 auto;
   min-width: 0;
   padding: 6px 8px;
-  font-size: 15.5px;
+  font-size: 13.5px;
   white-space: nowrap;
 }
 
@@ -1166,7 +1163,7 @@ body {
 .ing__amount > button {
   width: 34px;
   height: 44px;
-  font-size: 23px;
+  font-size: 21px;
   line-height: 1;
 }
 
@@ -1289,7 +1286,7 @@ body {
   text-align: center;
   padding: 10px 6px;
   border-radius: var(--radius-pill);
-  font-size: 16.5px;
+  font-size: 14px;
   color: var(--txt);
   min-height: 42px;
   transition: background-color 0.18s var(--ease-em), color 0.18s ease;
@@ -1326,7 +1323,7 @@ body {
   min-height: 46px;
   padding: 0 10px;
   border-radius: 24px;
-  font-size: 16.5px;
+  font-size: 14px;
   white-space: nowrap;
   color: var(--txt);
   transition: color 0.18s var(--ease-em), transform 0.12s var(--ease-em);
@@ -1360,7 +1357,7 @@ body {
 .glass-seg--small .glass-seg__item {
   min-height: 28px;
   padding: 0 11px;
-  font-size: 15px;
+  font-size: 13px;
 }
 
 /* The bar is slim, but a finger gets some room above and below it. */
@@ -1404,7 +1401,7 @@ body {
 .photo-tiles .glass-seg__item {
   min-height: 24px;
   padding: 0 7px;
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .photo-tiles .glass-seg {
@@ -1472,7 +1469,7 @@ body {
   margin: -4px -6px -4px 0;
   border-radius: 50%;
   color: var(--mut);
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1;
 }
 
@@ -1587,12 +1584,12 @@ body {
 }
 
 .day-strip__letter {
-  font-size: 14px;
+  font-size: 12px;
   opacity: 0.8;
 }
 
 .day-strip__num {
-  font-size: 20.5px;
+  font-size: 18px;
   line-height: 1;
 }
 
@@ -1915,9 +1912,7 @@ body {
 .day-actions .btn:not(.btn--icon) {
   /* From zero, so two buttons with text come out equal. */
   flex: 1 1 0;
-  padding-inline: 8px;
-  font-size: 19px;
-  white-space: nowrap;
+  padding-inline: 12px;
 }
 
 .week-links {
@@ -1930,9 +1925,8 @@ body {
 .week-links .btn {
   flex: 1 1 auto;
   min-height: 42px;
-  gap: 5px;
-  padding: 6px 9px;
-  font-size: 16px;
+  padding: 6px 12px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -2360,9 +2354,7 @@ body {
    wrapped "הגרל שוב" made the whole row taller and the plate smaller). */
 .combo .spin-actions .btn {
   height: 56px;
-  gap: 5px;
-  padding-inline: 6px;
-  font-size: 18px;
+  padding-inline: 12px;
   white-space: nowrap;
 }
 
@@ -2470,7 +2462,7 @@ body {
   border-radius: 12px;
   background: none;
   color: var(--txt);
-  font-size: 17.5px;
+  font-size: 15px;
   text-align: start;
 }
 
@@ -2486,7 +2478,7 @@ body {
   gap: 4px;
   padding: 0 12px 0 10px;
   border-radius: var(--radius-pill);
-  font-size: 17.5px;
+  font-size: 15px;
   white-space: nowrap;
   color: inherit;
 }
@@ -2815,8 +2807,7 @@ body {
   display: inline-flex;
   color: inherit;
   opacity: 0.55;
-  font-size: 13.5px;
-  line-height: 15px;
+  font-size: 11px;
   margin-inline-start: 1px;
 }
 
@@ -2898,7 +2889,7 @@ button.field__select {
   justify-content: center;
   background: var(--surf-2);
   border: 1.5px solid var(--line);
-  font-size: 22.5px;
+  font-size: 20px;
   font-weight: 500;
   color: var(--txt);
   transition: transform 0.12s var(--ease-em), background 0.15s ease;
@@ -3738,7 +3729,7 @@ button.field__select {
   height: 48px;
   padding: 0 16px;
   border-radius: 24px;
-  font-size: 18.5px;
+  font-size: 16px;
   color: var(--txt);
   transition: background-color 0.18s ease, color 0.18s ease;
 }
@@ -3834,12 +3825,12 @@ button.field__select {
 }
 
 [data-device='desktop'] .day-strip__letter {
-  font-size: 16.5px;
+  font-size: 14px;
   padding-inline-start: 4px;
 }
 
 [data-device='desktop'] .day-strip__num {
-  font-size: 17.5px;
+  font-size: 15px;
 }
 
 [data-device='desktop'] .day-strip__dot {
@@ -3872,7 +3863,7 @@ button.field__select {
   max-width: 100%;
   box-sizing: border-box;
   padding: 0 4px 2px;
-  font-size: 15px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
