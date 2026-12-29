@@ -2,24 +2,17 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 
 /**
- * A few choices on one glass bar, with the bottom bar's sliding pill: it glides
- * to the choice with the same bounce, and follows a finger dragged along the
- * bar, choosing only when the finger lifts (see the nav in App.tsx).
+ * The bottom bar's sliding pill for any row of choices: it glides to the choice
+ * with the same bounce, and follows a finger dragged along the bar, choosing
+ * only when the finger lifts (see the nav in App.tsx). Spread `bar` on the row,
+ * put `pill` first inside it and `itemRef(value)` on each choice; `shown` is the
+ * choice to draw as picked, the one under the finger while it's dragged.
  */
-export function GlassSegmented<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-  small,
-}: {
-  value: T
-  options: { value: T; label: string }[]
-  onChange: (value: T) => void
-  label: string
-  /** A slimmer bar, for one that sits on a photo or in a list's row. */
-  small?: boolean
-}) {
+export function useSlidingPill<T extends string>(
+  value: T | undefined,
+  onChange: (value: T) => void,
+  pillClass: string,
+) {
   const barRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef(new Map<T, HTMLButtonElement>())
   const [pill, setPill] = useState<{ offset: number; width: number } | null>(null)
@@ -33,7 +26,7 @@ export function GlassSegmented<T extends string>({
 
   const measure = useCallback(() => {
     const bar = barRef.current
-    const item = itemRefs.current.get(shown)
+    const item = shown !== undefined && itemRefs.current.get(shown)
     // offsetLeft, not the on-screen rectangle: the sheet around it may be mid-animation.
     if (bar && item) setPill({ offset: item.offsetLeft, width: item.offsetWidth })
   }, [shown])
@@ -68,42 +61,63 @@ export function GlassSegmented<T extends string>({
     setSettling(true)
   }
 
+  const bar = {
+    ref: barRef,
+    onPointerDown: (e: ReactPointerEvent) => {
+      pointer.current = e.pointerId
+      setSettling(false)
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {
+        // Capture is a nice-to-have; its failure shouldn't sink the gesture.
+      }
+      track(e)
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      if (pointer.current === e.pointerId) track(e)
+    },
+    onPointerUp: (e: ReactPointerEvent) => end(e, true),
+    // The browser took the gesture over to scroll the page: nothing was chosen.
+    onPointerCancel: (e: ReactPointerEvent) => end(e, false),
+  }
+  const itemRef = (id: T) => (el: HTMLButtonElement | null) => {
+    if (el) itemRefs.current.set(id, el)
+    else itemRefs.current.delete(id)
+  }
+  const pillEl = pill && (
+    <div className={`nav__pill ${pillClass}`} style={{ width: pill.width, transform: `translateX(${pill.offset}px)` }}>
+      <div
+        className={`nav__pill-fill${settling ? ' nav__pill-fill--settle' : ''}`}
+        onAnimationEnd={() => setSettling(false)}
+      />
+    </div>
+  )
+  return { shown, bar, itemRef, pill: pillEl, choose }
+}
+
+/** A few choices on one glass bar, with the sliding pill. */
+export function GlassSegmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  small,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+  label: string
+  /** A slimmer bar, for one that sits on a photo or in a list's row. */
+  small?: boolean
+}) {
+  const { shown, bar, itemRef, pill, choose } = useSlidingPill(value, onChange, 'glass-seg__pill')
   return (
-    <div
-      ref={barRef}
-      className={`glass-seg glass${small ? ' glass-seg--small' : ''}`}
-      role="group"
-      aria-label={label}
-      onPointerDown={(e) => {
-        pointer.current = e.pointerId
-        setSettling(false)
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId)
-        } catch {
-          // Capture is a nice-to-have; its failure shouldn't sink the gesture.
-        }
-        track(e)
-      }}
-      onPointerMove={(e) => pointer.current === e.pointerId && track(e)}
-      onPointerUp={(e) => end(e, true)}
-      // The browser took the gesture over to scroll the sheet: nothing was chosen.
-      onPointerCancel={(e) => end(e, false)}
-    >
-      {pill && (
-        <div className="nav__pill glass-seg__pill" style={{ width: pill.width, transform: `translateX(${pill.offset}px)` }}>
-          <div
-            className={`nav__pill-fill${settling ? ' nav__pill-fill--settle' : ''}`}
-            onAnimationEnd={() => setSettling(false)}
-          />
-        </div>
-      )}
+    <div {...bar} className={`glass-seg glass${small ? ' glass-seg--small' : ''}`} role="group" aria-label={label}>
+      {pill}
       {options.map((o) => (
         <button
           key={o.value}
-          ref={(el) => {
-            if (el) itemRefs.current.set(o.value, el)
-            else itemRefs.current.delete(o.value)
-          }}
+          ref={itemRef(o.value)}
           type="button"
           className={`glass-seg__item${shown === o.value ? ' glass-seg__item--on' : ''}`}
           aria-pressed={value === o.value}

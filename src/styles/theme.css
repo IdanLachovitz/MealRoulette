@@ -1530,7 +1530,13 @@ body {
 /* ---- Week (screens/WeekScreen.tsx) -------------------------------------------- */
 
 /* The seven days as one glass row of tabs. */
+/* The bottom bar's sliding pill marks the day here too (useSlidingPill in
+   GlassSegmented.tsx). Up and down still scrolls the page from here. */
 .day-strip {
+  position: relative;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
@@ -1539,7 +1545,16 @@ body {
   border-radius: 33px;
 }
 
+.day-strip__pill {
+  top: 4px;
+  bottom: 4px;
+  border-radius: 28px;
+}
+
 .day-strip__day {
+  /* Over the pill. */
+  position: relative;
+  z-index: 2;
   height: 56px;
   border-radius: 28px;
   display: flex;
@@ -1548,11 +1563,20 @@ body {
   justify-content: center;
   gap: 3px;
   color: var(--txt);
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: color 0.18s var(--ease-em), transform 0.12s var(--ease-em);
+}
+
+.day-strip__day:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-strip__day:active {
+    transform: none;
+  }
 }
 
 .day-strip__day[aria-selected='true'] {
-  background: var(--saf);
   color: var(--saf-ink);
 }
 
@@ -3723,8 +3747,18 @@ button.field__select {
   border-radius: 28px;
 }
 
+[data-device='desktop'] .day-strip__pill {
+  top: 8px;
+  bottom: 8px;
+  border-radius: 20px;
+}
+
+/* The tiles are wide here, where the phone's press looks like a jump. */
+[data-device='desktop'] .day-strip__day:active {
+  transform: scale(0.98);
+}
+
 [data-device='desktop'] .day-strip__day {
-  position: relative;
   height: auto;
   min-width: 0;
   padding: 8px;
@@ -3764,7 +3798,9 @@ button.field__select {
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
+/* No picking the picture up: that would end a drag along the strip. */
 .day-strip__pic img {
+  pointer-events: none;
   width: 100%;
   height: 100%;
   object-fit: cover;

@@ -10,6 +10,7 @@ import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
 import { DishPicture } from '../components/DishArt'
+import { useSlidingPill } from '../components/GlassSegmented'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
@@ -240,6 +241,10 @@ export function WeekScreen({
   })()
   const day: DaySlot | undefined = sortedDays[selIndex]
   const nextDay: DaySlot | undefined = sortedDays[selIndex + 1]
+  // Here and not next to the strip's markup: hooks have to run before the early
+  // returns below. No day until the plan is in too: the strip isn't on screen
+  // before that, and the pill is only placed when the day changes.
+  const strip = useSlidingPill(plan ? day?.date : undefined, setSelDate, 'day-strip__pill')
   const sessionOf = (d: DaySlot | undefined) =>
     d?.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
   const session = sessionOf(day)
@@ -489,18 +494,21 @@ export function WeekScreen({
       {/* The seven days as one row of tabs. The dot under the date says what
           kind of day it is: filled for a cook, a ring for leftovers, an
           outline for a day still waiting for a dish, nothing for "לא מבשלים". */}
-      <div className="day-strip glass" role="tablist" aria-label="ימי השבוע">
-        {sortedDays.map((d, i) => {
-          const on = i === selIndex
+      <div {...strip.bar} className="day-strip glass" role="tablist" aria-label="ימי השבוע">
+        {strip.pill}
+        {sortedDays.map((d) => {
+          const on = d.date === strip.shown
           return (
             <button
               key={d.id}
+              ref={strip.itemRef(d.date)}
               type="button"
               role="tab"
               className={`day-strip__day${d.date === today ? ' day-strip__day--today' : ''}`}
               aria-selected={on}
               aria-label={`יום ${dayName(d.date)} ${dayOfMonth(d.date)}`}
-              onClick={() => setSelDate(d.date)}
+              // For the keyboard; a pointer has already chosen by now.
+              onClick={() => strip.choose(d.date)}
             >
               <span className="day-strip__letter">
                 {desktop ? dayName(d.date) : DAY_LETTERS[parseISODate(d.date).getDay()]}
