@@ -1699,7 +1699,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--txt);
+  /* Light glass and a dark icon in dark mode too: what's behind is the photo,
+     not the theme, and dark mode's near-clear glass with a white icon vanished
+     on a bright one. Light enough for the icon to read on a dark photo. */
+  background: rgba(255, 255, 255, 0.58);
+  border-color: rgba(255, 255, 255, 0.8);
+  color: #141414;
 }
 
 /* Black in both modes: in dark mode the strong colour is white, which read as
