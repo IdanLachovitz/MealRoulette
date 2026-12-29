@@ -50,6 +50,7 @@ const GLYPHS = {
   expand: 'expand_more',
   more: 'more_horiz',
   edit: 'edit',
+  bookmark: 'bookmark',
 } as const
 
 export type IconName = keyof typeof GLYPHS

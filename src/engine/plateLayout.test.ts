@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import seed from '../db/seed-data.json'
 import type { ComponentType } from '../types'
-import { bundledFoodFile, fitPiece, foodKind, outsideSpot, PLATE_ROOM, plateSpots, spotCentre, spotReach } from './plateLayout'
+import { bundledFoodFile, fitPiece, foodKind, outsideSpot, PLATE_ROOM, plateSpots, spotCentre, spotOutline, spotReach } from './plateLayout'
 
 const inApp = Object.keys(import.meta.glob('/public/plate-foods/*.webp'))
 
@@ -85,5 +85,26 @@ describe('bundledFoodFile', () => {
   it('has none for a food the household added', () => {
     expect(bundledFoodFile('טופו')).toBeNull()
     expect(bundledFoodFile('constructor')).toBeNull()
+  })
+})
+
+describe('spotOutline', () => {
+  /** Whether a point is inside an outline (counts the edges a line to the right crosses). */
+  const holds = (outline: { x: number; y: number }[], x: number, y: number) =>
+    outline.reduce((inside, a, i) => {
+      const b = outline[(i + 1) % outline.length]
+      return a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x ? !inside : inside
+    }, false)
+
+  it('takes a tap in the middle of a food as that food only, on every plate', () => {
+    for (const types of PLATES) {
+      const spots = plateSpots(types)
+      for (const spot of spots) {
+        // Just off the exact middle, where a food alone on the plate starts and ends.
+        const c = spotCentre(spot)
+        const hit = spots.filter((s) => holds(spotOutline(s), (0.5 + c.x) * 100 + 0.1, (0.5 + c.y) * 100 + 0.1))
+        expect(hit.map((s) => s.type)).toEqual([spot.type])
+      }
+    }
   })
 })

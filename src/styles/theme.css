@@ -2426,7 +2426,7 @@ body {
   position: relative;
   /* Smaller when the screen needs the room, so everything after a roll
      fits without scrolling (usePlateFit, RouletteScreen.tsx). */
-  width: var(--plate-fit, min(80vw, clamp(200px, calc(100dvh - 450px), 320px)));
+  width: var(--plate-fit, min(88vw, clamp(200px, calc(100dvh - 420px), 340px)));
   aspect-ratio: 1 / 0.84;
   margin: 0 auto;
 }
@@ -2460,24 +2460,106 @@ body {
   pointer-events: none;
 }
 
-/* The tap target over the 3D food (Plate3D.tsx): invisible, opens the
-   picture full size. */
-.plate3d__hit {
+/* Over the food's picture, on the 3D plate and on the flat one. */
+.plate3d__food,
+.plate__food {
   position: absolute;
-  border-radius: 50%;
+  z-index: 3;
+}
+
+.plate__food {
+  inset: 16%;
+}
+
+/* A food's buttons on the plate (PlateActions.tsx). */
+.plate-actions {
+  position: absolute;
+  inset: 0;
+}
+
+.plate-actions__food {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   border: 0;
   padding: 0;
   background: none;
-  cursor: zoom-in;
+  cursor: pointer;
 }
 
-/* The meal's picture full size (tap the plate's picture). */
-.meal-photo-large {
-  display: block;
-  width: 100%;
-  max-height: 70vh;
-  object-fit: contain;
-  border-radius: var(--radius-lg);
+/* The tap area is cut to the food's section, which would cut an outline too. */
+.plate-actions__food:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--caramel) 40%, transparent);
+}
+
+.plate-actions__ring {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.plate-actions__ring button {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  margin: -30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 50%;
+  background: var(--glass-solid);
+  color: var(--txt);
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 20px rgba(0, 0, 0, 0.35);
+  animation: plate-action 0.28s var(--ease-liquid) backwards;
+}
+
+.plate-actions__ring button:nth-child(1) {
+  left: 70px;
+  top: -32px;
+}
+
+.plate-actions__ring button:nth-child(2) {
+  top: -74px;
+  animation-delay: 0.04s;
+}
+
+.plate-actions__ring button:nth-child(3) {
+  left: -70px;
+  top: -32px;
+  animation-delay: 0.08s;
+}
+
+.plate-actions__ring--right button:nth-child(1) {
+  left: -70px;
+}
+
+.plate-actions__ring--right button:nth-child(3) {
+  left: 70px;
+}
+
+.plate-actions__ring button:disabled {
+  color: color-mix(in srgb, var(--txt) 40%, transparent);
+}
+
+.plate-actions__ring .plate-actions__never {
+  color: var(--danger);
+}
+
+/* Out of the food itself. */
+@keyframes plate-action {
+  from {
+    left: 0;
+    top: 0;
+    opacity: 0;
+    transform: scale(0.4);
+  }
 }
 
 .plate3d__waiting {
@@ -2486,6 +2568,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .plate-actions__ring button,
   .plate3d__photo,
   .plate3d__waiting,
   .plate__dish--spin,
@@ -2497,41 +2580,37 @@ body {
   }
 }
 
-/* "עם חלבון" / "בלי ירק"…: what's on the plate, one chip per part. */
-.combo__parts {
+/* The cooking time, and "+ ירק" for a part that was taken off. The same height
+   with or without them, so the buttons under it stay put. */
+.combo__line {
   display: flex;
+  align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+  gap: 18px;
+  height: 40px;
+}
+
+.combo__line .meta {
+  margin: 0;
+}
+
+.combo__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  color: var(--accent);
+  font-size: 16.5px;
+}
+
+.combo__add:disabled {
+  opacity: 0.5;
 }
 
 .combo__result {
-  margin-top: 12px;
+  /* On a tall phone the buttons stay down where the thumb is. */
+  margin-top: clamp(12px, calc(100dvh - 715px), 48px);
   min-height: 0;
-}
-
-/* The meal's parts under its name; tapping one swaps only that part. One
-   row, so the screen fits without scrolling: long names scroll sideways
-   instead of wrapping to a second row. */
-.combo__swap {
-  display: flex;
-  justify-content: safe center;
-  gap: 6px;
-  margin: 6px -16px 2px;
-  padding: 0 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.combo__swap::-webkit-scrollbar {
-  display: none;
-}
-
-.combo__swap .chip {
-  flex: none;
-  gap: 5px;
-  white-space: nowrap;
 }
 
 /* The roulette's buttons all one height, on both its screens: each label on
@@ -2542,8 +2621,8 @@ body {
   white-space: nowrap;
 }
 
-/* The "⋯" beside הגרל שוב: round, as tall as the others. */
-.combo .spin-actions .spin-actions__more {
+/* Saving, beside הגרל שוב: round, as tall as the others. */
+.combo .spin-actions .spin-actions__save {
   flex: 0 0 56px;
   width: 56px;
   padding: 0;

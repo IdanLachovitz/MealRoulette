@@ -69,6 +69,15 @@ export function spotCentre(spot: FoodSpot): { x: number; y: number } {
   return { x: Math.cos(mid) * r, y: Math.sin(mid) * r }
 }
 
+/** The section's outline, in percent of the picture: where a tap means this food. */
+export function spotOutline(spot: FoodSpot, steps = 24): { x: number; y: number }[] {
+  const points = Array.from({ length: steps + 1 }, (_, i) => {
+    const a = rad(spot.from + ((spot.to - spot.from) * i) / steps)
+    return { x: +(50 + 50 * Math.cos(a)).toFixed(2), y: +(50 + 50 * Math.sin(a)).toFixed(2) }
+  })
+  return spot.to - spot.from >= 360 ? points : [{ x: 50, y: 50 }, ...points]
+}
+
 /** How far the section reaches from its middle in each of `steps` directions, clockwise from the right. */
 export function spotReach(spot: FoodSpot, steps = 360): number[] {
   const c = spotCentre(spot)

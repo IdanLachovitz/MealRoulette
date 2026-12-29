@@ -12,7 +12,7 @@
  * The meal's picture is put together from its foods' cut-outs
  * (plateFoods.ts) and lies on the plate as a low 3D mound. The camera never
  * moves, so the well is projected to the screen once (per size), for the
- * tap target over the food and the glow while a picture is on its way.
+ * tap areas over the food and the glow while a picture is on its way.
  *
  * It only draws while something moves (a spin, a resize, a theme change),
  * so an idle plate costs nothing. Loaded lazily (see RouletteScreen), so
@@ -292,10 +292,11 @@ export interface Plate3DProps {
   /**
    * Tapping the meal's picture: shows it full size.
    */
-  onOpenPhoto?: () => void
+  /** Laid over the food's picture: its tap areas (PlateActions.tsx). */
+  children?: ReactNode
 }
 
-export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallback, onOpenPhoto }: Plate3DProps) {
+export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallback, children }: Plate3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   // Where the well lands on screen, as percentages of the plate box.
@@ -596,17 +597,12 @@ export default function Plate3D({ spinKey, spinMs, photo, loading, dark, fallbac
     : undefined
   return (
     <div ref={hostRef} className="plate3d">
-      {wellStyle && photo && (
-        // Over the 3D food, invisible: tapping it opens the picture full size.
-        <button
-          type="button"
-          className="plate3d__hit"
-          style={wellStyle}
-          onClick={() => onOpenPhoto?.()}
-          aria-label="הצגת התמונה של הארוחה בגדול"
-        />
-      )}
       {wellStyle && loading && <div className="plate3d__waiting" style={wellStyle} />}
+      {wellStyle && children && (
+        <div className="plate3d__food" style={wellStyle}>
+          {children}
+        </div>
+      )}
     </div>
   )
 }
