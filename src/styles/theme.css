@@ -3679,6 +3679,69 @@ button.field__select {
   white-space: nowrap;
 }
 
+/* One of them on a line of its own, across from its topic. */
+.step-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.step-row .counter {
+  gap: 8px;
+  margin-top: 0;
+}
+
+.step-row .counter__value {
+  font-size: 19px;
+  color: var(--txt);
+}
+
+/* A value that can be typed: it reads as plain text, with a line under it to
+   say it can be tapped. */
+.counter__typed {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+}
+
+.counter__typed .field__input {
+  width: 3.2ch;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1.5px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.counter__typed .field__input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Inside a card there's less width for two. */
+.edit-card .step-pair .btn--icon {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+
+.edit-card .step-pair .counter {
+  gap: 0;
+}
+
+.edit-card .step-pair .counter__value {
+  font-size: 18px;
+}
+
 /* ---- Desktop ------------------------------------------------------------------
    <html data-device="desktop"> is set by components/device.ts: a wide window
    with a mouse. Everything above is the phone layout and stays untouched; this

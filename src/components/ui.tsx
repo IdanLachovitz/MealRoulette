@@ -518,11 +518,14 @@ export function NumberInput({
   min,
   onCommit,
   lazy = false,
+  label,
 }: {
   value: number
   min: number
   onCommit: (n: number) => void
   lazy?: boolean
+  /** For a box that isn't inside a Field, which would name it. */
+  label?: string
 }) {
   const [text, setText] = useState(String(value))
   // Something was typed and not acted on yet. Without it, only touching the box
@@ -551,6 +554,7 @@ export function NumberInput({
       className="field__input"
       type="number"
       inputMode="numeric"
+      aria-label={label}
       min={min}
       value={text}
       onChange={(e) => {
@@ -780,6 +784,7 @@ export function Stepper({
   lessLabel,
   moreLabel,
   text = String(value),
+  children,
 }: {
   value: number
   min: number
@@ -791,6 +796,8 @@ export function Stepper({
   moreLabel: string
   /** The value as shown, when it's more than the number ("3 ימים"). */
   text?: string
+  /** Shown in place of the value: a box to type it in, say. */
+  children?: ReactNode
 }) {
   return (
     <div className="counter" role="group" aria-label={label}>
@@ -803,9 +810,11 @@ export function Stepper({
       >
         −
       </button>
-      <span className="counter__value" aria-live="polite">
-        {text}
-      </span>
+      {children ?? (
+        <span className="counter__value" aria-live="polite">
+          {text}
+        </span>
+      )}
       <button
         type="button"
         className="btn btn--glass btn--icon"

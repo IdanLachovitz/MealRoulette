@@ -6,7 +6,18 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, remove, save } from '../db/repo'
 import { useApp } from '../state'
-import { EditCard, EmptyState, Field, Notice, NumberInput, Sheet, Switch, TimeFilterButton } from '../components/ui'
+import {
+  CoverDaysStepper,
+  EditCard,
+  EmptyState,
+  Field,
+  Notice,
+  NumberInput,
+  Sheet,
+  Stepper,
+  Switch,
+  TimeFilterButton,
+} from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishPicture } from '../components/DishArt'
 import { DishRow } from '../components/DishRow'
@@ -599,40 +610,58 @@ function DishSheet({
           draft.max_cover_days === 1 ? 'מספיק ליום אחד' : `מספיק ל־${draft.max_cover_days} ימים`,
         ].join(', ')}
       >
-        <div className="row" style={{ gap: 10 }}>
-          <Field label="זמן הכנה (דק׳)">
-            <NumberInput
-              value={draft.prep_time_minutes}
-              min={0}
-              onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
-            />
-          </Field>
-          <Field label="לכמה סועדים">
-            <NumberInput
-              value={draft.base_servings}
-              min={1}
-              onCommit={(base_servings) => patch({ base_servings })}
-            />
-          </Field>
+        {/* The same − and + as on a planned dish's page. The time goes five
+            minutes at a press, to the round number; it can be typed too, since
+            three hours is a lot of presses away. */}
+        <div className="step-row">
+          <span className="label">זמן הכנה</span>
+          <Stepper
+            value={draft.prep_time_minutes}
+            min={0}
+            max={Infinity}
+            onStep={(by) => {
+              // Out of the box first: while it's being typed in, it keeps its own text.
+              if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+              const at = draft.prep_time_minutes / 5
+              patch({ prep_time_minutes: Math.max(0, 5 * (by > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1)) })
+            }}
+            label="זמן הכנה בדקות"
+            lessLabel="פחות זמן הכנה"
+            moreLabel="יותר זמן הכנה"
+          >
+            <label className="counter__value counter__typed">
+              <NumberInput
+                value={draft.prep_time_minutes}
+                min={0}
+                onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
+                label="זמן הכנה בדקות"
+              />
+              דק׳
+            </label>
+          </Stepper>
         </div>
 
-        <Field
-          label="מספיק לכמה ימים"
-          hint="התקרה שהתכנון מסתמך עליה כשהוא מציע בישול מרוכז."
-        >
-          <div className="chips chips--fit">
-            {[1, 2, 3, 4].map((n) => (
-              <button
-                key={n}
-                className="chip"
-                aria-pressed={draft.max_cover_days === n}
-                onClick={() => patch({ max_cover_days: n })}
-              >
-                {n === 1 ? 'יום' : `${n} ימים`}
-              </button>
-            ))}
+        <div className="field">
+          <div className="step-pair">
+            <div>
+              <span className="label">מספיק לכמה ימים</span>
+              <CoverDaysStepper value={draft.max_cover_days} onChange={(max_cover_days) => patch({ max_cover_days })} />
+            </div>
+            <div>
+              <span className="label">לכמה סועדים</span>
+              <Stepper
+                value={draft.base_servings}
+                min={1}
+                max={30}
+                onStep={(by) => patch({ base_servings: draft.base_servings + by })}
+                label="מספר סועדים"
+                lessLabel="סועד אחד פחות"
+                moreLabel="סועד אחד יותר"
+              />
+            </div>
           </div>
-        </Field>
+          <span className="field__hint">התכנון לא יציע בישול ליותר ימים מזה.</span>
+        </div>
       </EditCard>
 
       {draft.recipe && draft.recipe.steps.length > 0 && (
