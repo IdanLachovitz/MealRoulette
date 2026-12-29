@@ -29,8 +29,7 @@ import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell
 import { QuickAddDish } from './QuickAddDish'
 import { IngredientsEditor } from './IngredientsEditor'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
-import { dishPhotoUrl, realPhotoOf } from '../db/photos'
-import { fetchRealPhoto } from '../services/dishPhotos'
+import { dishPhotoUrl } from '../db/photos'
 import { linkedRecipe, writtenRecipe } from '../services/recipes'
 import { RecipeLink } from '../components/RecipeLink'
 import { fileToCompressedDataUrl } from '../engine/image'
@@ -326,12 +325,8 @@ function DishSheet({
   // The name being typed is kept apart from the draft: every other change saves
   // the whole draft, and would have saved a half-typed or taken name with it.
   const [name, setName] = useState(dish.name)
-  const realPhoto = realPhotoOf(draft)
   const shownDish = useMemo(() => [draft], [draft])
   const photoRow = usePhotoChoices(shownDish, settings.photo_source)[0]
-  const [realBusy, setRealBusy] = useState(false)
-  // Photo pages already shown for this dish, so "another" never repeats one.
-  const [triedReal, setTriedReal] = useState<string[]>(() => (realPhoto ? [realPhoto.credit.landing] : []))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [aiPhotoBusy, setAiPhotoBusy] = useState(false)
@@ -439,25 +434,6 @@ function DishSheet({
     }
   }
 
-  /** Finds a real photo online (or a different one than now) and keeps it on the dish. */
-  const onFindRealPhoto = async () => {
-    setRealBusy(true)
-    try {
-      const photo = await fetchRealPhoto(draft, triedReal)
-      if (!photo) {
-        toast('לא מצאתי תמונה אמיתית מתאימה. אפשר לנסות שוב.')
-        return
-      }
-      setTriedReal((prev) => [...prev, photo.landing])
-      const next = { ...latestDraft.current, real_photo: photo }
-      setDraft(next)
-      void save('dishes', next)
-      if (settings.photo_source !== 'real') toast('נמצאה תמונה אמיתית — היא מוצגת כשבהגדרות נבחר "תמונות אמיתיות".')
-    } finally {
-      setRealBusy(false)
-    }
-  }
-
   /** Like patch, for an answer that took a while: onto the draft as it is now. */
   const patchLatest = (p: Partial<Dish>) => {
     const next = { ...latestDraft.current, ...p }
@@ -518,7 +494,7 @@ function DishSheet({
         {photoRow && <PhotoSwitch row={photoRow} />}
       </div>
 
-      <Field label="תמונה (אופציונלי)" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
+      <Field label="תמונה" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
         {/* One row, so the labels are a word or two; the full wording is in
             each button's aria-label and tooltip. */}
         <div className="photo-actions">
@@ -541,16 +517,6 @@ function DishSheet({
             onClick={() => void onRegeneratePhoto()}
           >
             {aiPhotoBusy ? 'יוצר…' : 'AI 🎨'}
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            aria-label={realPhoto ? 'תמונה אמיתית אחרת' : 'חיפוש תמונה אמיתית'}
-            title={realPhoto ? 'תמונה אמיתית אחרת' : 'חיפוש תמונה אמיתית'}
-            disabled={realBusy}
-            onClick={() => void onFindRealPhoto()}
-          >
-            {realBusy ? 'מחפש…' : 'אמיתית 🔎'}
           </button>
           {draft.image_url && (
             <button
