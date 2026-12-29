@@ -207,14 +207,14 @@ function NotificationsSection() {
         <>
           <div className="row row--between" style={{ marginTop: 10 }}>
             <div>
-              <div style={{ fontSize: 14 }}>תזכורת ביום בישול</div>
+              <div style={{ fontSize: 16.5 }}>תזכורת ביום בישול</div>
               <div className="field__hint">ב־{REMINDER_HOUR}:00, עם המנה וזמן ההכנה.</div>
             </div>
             <Switch checked={prefs.daily} onChange={(v) => update({ daily: v })} label="תזכורת ביום בישול" />
           </div>
           <div className="row row--between" style={{ marginTop: 10 }}>
             <div>
-              <div style={{ fontSize: 14 }}>טיימרים במצב בישול</div>
+              <div style={{ fontSize: 16.5 }}>טיימרים במצב בישול</div>
               <div className="field__hint">מצלצלים גם כשהטלפון נעול.</div>
             </div>
             <Switch checked={prefs.timers} onChange={(v) => update({ timers: v })} label="טיימרים במצב בישול" />
@@ -869,7 +869,7 @@ function HistorySection({ householdId }: { householdId: string }) {
           <div className="stack" style={{ marginTop: 8 }}>
             {excluded.map((item) => (
               <div key={item.id} className="row row--between">
-                <span style={{ fontSize: 14 }}>{item.name}</span>
+                <span style={{ fontSize: 16.5 }}>{item.name}</span>
                 <button
                   className="btn btn--sm btn--ghost"
                   onClick={async () => {

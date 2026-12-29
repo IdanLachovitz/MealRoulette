@@ -150,7 +150,7 @@ export function PickDishSheet({
             // opened, before anyone had asked to search.
             autoFocus={window.matchMedia('(pointer: fine)').matches}
             value={search}
-            placeholder="חיפוש מנה או מצרך"
+            placeholder="חיפוש מנה"
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>

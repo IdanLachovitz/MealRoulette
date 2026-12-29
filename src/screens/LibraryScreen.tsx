@@ -610,7 +610,7 @@ function DishSheet({
               onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
             />
           </Field>
-          <Field label="לכמה סועדים כתובה">
+          <Field label="לכמה סועדים">
             <NumberInput
               value={draft.base_servings}
               min={1}
@@ -623,7 +623,7 @@ function DishSheet({
           label="מספיק לכמה ימים"
           hint="התקרה שהתכנון מסתמך עליה כשהוא מציע בישול מרוכז."
         >
-          <div className="chips">
+          <div className="chips chips--fit">
             {[1, 2, 3, 4].map((n) => (
               <button
                 key={n}
@@ -631,7 +631,7 @@ function DishSheet({
                 aria-pressed={draft.max_cover_days === n}
                 onClick={() => patch({ max_cover_days: n })}
               >
-                {n === 1 ? 'יום אחד' : `${n} ימים`}
+                {n === 1 ? 'יום' : `${n} ימים`}
               </button>
             ))}
           </div>
@@ -667,7 +667,7 @@ function DishSheet({
       )}
 
       <div className="card" style={{ marginTop: 14 }}>
-        <div style={{ fontSize: 14 }}>להציע לי את המנה</div>
+        <div style={{ fontSize: 16.5 }}>להציע לי את המנה</div>
         <GlassSegmented
           label="להציע לי את המנה"
           value={dishOffer(draft)}
@@ -798,7 +798,7 @@ function ComponentSheet({
 
       <div className="card row row--between" style={{ marginTop: 14 }}>
         <div>
-          <div style={{ fontSize: 14 }}>להציע לי את הרכיב</div>
+          <div style={{ fontSize: 16.5 }}>להציע לי את הרכיב</div>
           <div className="field__hint">כבוי, הוא נשאר במאגר ולא עולה בהרכבת ארוחה.</div>
         </div>
         <Switch

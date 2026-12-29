@@ -157,7 +157,7 @@ export function CookMode({
                   טיפים
                 </div>
                 {tips.map((tip, i) => (
-                  <p key={i} className="field__hint" style={{ margin: i === 0 ? 0 : '6px 0 0', fontSize: 15 }}>
+                  <p key={i} className="field__hint" style={{ margin: i === 0 ? 0 : '6px 0 0', fontSize: 17.5 }}>
                     {tip} 💡
                   </p>
                 ))}

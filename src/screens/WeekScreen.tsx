@@ -5,7 +5,7 @@ import { db } from '../db/db'
 import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
-import { CoverDaysChips, Notice, Sheet, Switch } from '../components/ui'
+import { CoverDaysStepper, Notice, Sheet, Stepper, Switch } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
@@ -753,9 +753,6 @@ export function WeekScreen({
           title={describe(editing)}
           picture={pictureFor(editing)}
           dish={editing.dish_id ? dishById.get(editing.dish_id) : undefined}
-          maxCoverDays={
-            editing.dish_id ? (dishById.get(editing.dish_id)?.max_cover_days ?? 4) : 4
-          }
           onClose={() => setEditingId(null)}
         />
       )}
@@ -1049,7 +1046,6 @@ function SessionSheet({
   title,
   picture,
   dish,
-  maxCoverDays,
   onClose,
 }: {
   session: CookSession
@@ -1057,7 +1053,6 @@ function SessionSheet({
   picture: { name: string; ingredients: string[]; imageUrl: string | null } | null
   /** The library dish, for a dish session — undefined for a roulette combo. */
   dish: Dish | undefined
-  maxCoverDays: number
   onClose: () => void
 }) {
   const { settings, toast } = useApp()
@@ -1203,49 +1198,37 @@ function SessionSheet({
         </div>
       ) : null}
 
+      {/* "Guests on Friday": the people are this cook's alone, for more or fewer.
+          A dish with a fixed amount is always made whole, so there it's only
+          the days. The days are counted here, not picked from chips as when
+          assigning: chips don't fit in half the width. */}
       <div className="field">
-        <span className="label">כמה ימים זה מכסה?</span>
-        <CoverDaysChips
-          value={session.covers_days}
-          max={maxCoverDays}
-          onChange={(n) => void setCoversDays(session, n, settings)}
-          shortOne
-        />
-      </div>
-
-      {/* "Guests on Friday": this cook alone, for more or fewer people. A dish
-          with a fixed amount is always made whole, so there's nothing to set. */}
-      {!dish?.fixed_servings && (
-        <div className="field">
-          <span className="label">כמה אנשים אוכלים?</span>
-          <div className="counter" role="group" aria-label="מספר סועדים">
-            <button
-              type="button"
-              className="btn btn--glass btn--icon"
-              aria-label="סועד אחד פחות"
-              disabled={diners <= 1}
-              onClick={() => void stepSessionDiners(session.id, -1, settings)}
-            >
-              −
-            </button>
-            <span className="counter__value" aria-live="polite">
-              {diners}
-            </span>
-            <button
-              type="button"
-              className="btn btn--glass btn--icon"
-              aria-label="סועד אחד יותר"
-              disabled={diners >= 30}
-              onClick={() => void stepSessionDiners(session.id, 1, settings)}
-            >
-              +
-            </button>
+        <div className="step-pair">
+          <div>
+            <span className="label">כמה ימים זה מכסה?</span>
+            <CoverDaysStepper value={session.covers_days} onChange={(n) => void setCoversDays(session, n, settings)} />
           </div>
+          {!dish?.fixed_servings && (
+            <div>
+              <span className="label">כמה אנשים אוכלים?</span>
+              <Stepper
+                value={diners}
+                min={1}
+                max={30}
+                onStep={(by) => void stepSessionDiners(session.id, by, settings)}
+                label="מספר סועדים"
+                lessLabel="סועד אחד פחות"
+                moreLabel="סועד אחד יותר"
+              />
+            </div>
+          )}
+        </div>
+        {!dish?.fixed_servings && (
           <span className="field__hint">
             רק לבישול הזה. {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}
           </span>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="field">
         <span className="label">הערה</span>

@@ -770,6 +770,71 @@ export function EditCard({
   )
 }
 
+/** A number between a − and a + button. */
+export function Stepper({
+  value,
+  min,
+  max,
+  onStep,
+  label,
+  lessLabel,
+  moreLabel,
+  text = String(value),
+}: {
+  value: number
+  min: number
+  max: number
+  onStep: (by: 1 | -1) => void
+  /** What's being counted, for a screen reader; so are the two buttons' names. */
+  label: string
+  lessLabel: string
+  moreLabel: string
+  /** The value as shown, when it's more than the number ("3 ימים"). */
+  text?: string
+}) {
+  return (
+    <div className="counter" role="group" aria-label={label}>
+      <button
+        type="button"
+        className="btn btn--glass btn--icon"
+        aria-label={lessLabel}
+        disabled={value <= min}
+        onClick={() => onStep(-1)}
+      >
+        −
+      </button>
+      <span className="counter__value" aria-live="polite">
+        {text}
+      </span>
+      <button
+        type="button"
+        className="btn btn--glass btn--icon"
+        aria-label={moreLabel}
+        disabled={value >= max}
+        onClick={() => onStep(1)}
+      >
+        +
+      </button>
+    </div>
+  )
+}
+
+/** The days a cook covers, 1 to the app-wide ceiling. */
+export function CoverDaysStepper({ value, onChange }: { value: number; onChange: (days: number) => void }) {
+  return (
+    <Stepper
+      value={value}
+      min={1}
+      max={MAX_COVER_DAYS}
+      onStep={(by) => onChange(value + by)}
+      label="מספר ימים"
+      lessLabel="יום אחד פחות"
+      moreLabel="יום אחד יותר"
+      text={value === 1 ? 'יום' : `${value} ימים`}
+    />
+  )
+}
+
 /**
  * "How many days does this cook cover?" — one chip per day, up to the dish's
  * max_cover_days and no further. The chips past the limit used to show up
@@ -780,14 +845,11 @@ export function CoverDaysChips({
   value,
   max,
   onChange,
-  shortOne = false,
 }: {
   value: number
   /** The dish's max_cover_days; 4 (the app-wide ceiling) for a combo. */
   max: number
   onChange: (days: number) => void
-  /** "יום" instead of "יום אחד", where the row is tight. */
-  shortOne?: boolean
 }) {
   // The chips offer what the dish is set up for; "אחר" opens a counter up to
   // the app-wide ceiling, for the time it's a bigger pot than usual. A dish
@@ -795,7 +857,7 @@ export function CoverDaysChips({
   const limit = Math.min(MAX_COVER_DAYS, Math.max(1, max))
   const [custom, setCustom] = useState(value > limit)
   const showCounter = custom || value > limit
-  const label = (n: number) => (n === 1 ? (shortOne ? 'יום' : 'יום אחד') : `${n} ימים`)
+  const label = (n: number) => (n === 1 ? 'יום' : `${n} ימים`)
   return (
     <>
       <div className="chips">
@@ -827,31 +889,7 @@ export function CoverDaysChips({
           </button>
         )}
       </div>
-      {showCounter && (
-        <div className="counter" role="group" aria-label="מספר ימים">
-          <button
-            type="button"
-            className="btn btn--glass btn--icon"
-            aria-label="יום אחד פחות"
-            disabled={value <= 1}
-            onClick={() => onChange(value - 1)}
-          >
-            −
-          </button>
-          <span className="counter__value" aria-live="polite">
-            {label(value)}
-          </span>
-          <button
-            type="button"
-            className="btn btn--glass btn--icon"
-            aria-label="יום אחד יותר"
-            disabled={value >= MAX_COVER_DAYS}
-            onClick={() => onChange(value + 1)}
-          >
-            +
-          </button>
-        </div>
-      )}
+      {showCounter && <CoverDaysStepper value={value} onChange={onChange} />}
       {limit < MAX_COVER_DAYS && !showCounter && (
         <span className="field__hint">
           {limit === 1

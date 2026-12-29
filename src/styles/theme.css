@@ -288,6 +288,8 @@ body {
   background: var(--bg);
   color: var(--txt);
   font-family: var(--font-body);
+  /* What recipe steps, ingredients and other plain text come out at. */
+  font-size: 17.5px;
   direction: rtl;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
@@ -623,11 +625,12 @@ body {
 
 .topbar__sub {
   margin: 6px 0 0;
-  min-height: 1.4em;
+  min-height: 20px;
+  line-height: 20px;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;
-  font-size: 14px;
+  font-size: 16.5px;
   color: var(--mut);
 }
 
@@ -637,7 +640,7 @@ body {
   /* Centred, so dates that had to shrink stay on the same middle line. */
   display: flex;
   align-items: center;
-  font-size: 20px;
+  font-size: 22.5px;
   line-height: 26px;
   height: 26px;
   color: var(--txt);
@@ -663,7 +666,7 @@ body {
   position: absolute;
   top: 100%;
   inset-inline-start: 0;
-  font-size: 11px;
+  font-size: 13.5px;
   line-height: 12px;
 }
 
@@ -845,10 +848,13 @@ body {
   justify-content: center;
   gap: 6px;
   min-height: 46px;
-  padding: 12px 20px;
+  /* The text is large for the button: the room comes out of the padding, so
+     the button itself stays the size a finger needs and no bigger. */
+  padding: 6px 14px;
+  line-height: 1.2;
   border-radius: var(--radius-pill);
   font-weight: 500;
-  font-size: 15px;
+  font-size: 17.5px;
   border: 1px solid transparent;
   color: var(--txt);
   transition: transform 0.16s var(--ease-em), opacity 0.15s ease, background-color 0.2s ease,
@@ -887,13 +893,13 @@ body {
 
 .btn--sm {
   min-height: 40px;
-  padding: 8px 15px;
-  font-size: 14px;
+  padding: 4px 12px;
+  font-size: 16.5px;
 }
 
 .btn--lg {
   min-height: 56px;
-  font-size: 17px;
+  font-size: 20px;
 }
 
 /* Round, icon-only: the header's buttons, the day card's second action. */
@@ -965,7 +971,7 @@ body {
   min-height: 44px;
   padding: 0 4px;
   color: var(--accent);
-  font-size: 15px;
+  font-size: 17.5px;
   font-weight: 500;
 }
 
@@ -991,7 +997,7 @@ body {
   min-height: 40px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  font-size: 14px;
+  font-size: 16.5px;
   color: var(--txt);
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease,
@@ -1005,7 +1011,7 @@ body {
 .chip--sm {
   min-height: 34px;
   padding: 0 12px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 /* ---- Ingredients editor (IngredientsEditor) -------------------------------- */
@@ -1015,7 +1021,7 @@ body {
   gap: 8px;
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 19px;
+  font-size: 21.5px;
 }
 
 .ing-count {
@@ -1026,7 +1032,7 @@ body {
   background: var(--saf);
   color: var(--saf-ink);
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 24px;
   text-align: center;
 }
@@ -1034,7 +1040,7 @@ body {
 /* A dish page's closed-by-default part (EditCard in ui.tsx). */
 .edit-card__summary {
   margin: 2px 0 0;
-  font-size: 14px;
+  font-size: 16.5px;
   line-height: 1.6;
   color: var(--mut);
 }
@@ -1063,7 +1069,7 @@ body {
   flex: 1 1 auto;
   min-width: 0;
   padding: 6px 8px;
-  font-size: 13.5px;
+  font-size: 15.5px;
   white-space: nowrap;
 }
 
@@ -1100,7 +1106,7 @@ body {
   display: block;
   width: 100%;
   min-height: 22px;
-  font-size: 16px;
+  font-size: 18.5px;
   line-height: 1.3;
 }
 
@@ -1138,7 +1144,7 @@ body {
 }
 
 .ing :is(.ing__aisle, .ing__unit) {
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.3;
   color: var(--mut);
 }
@@ -1160,7 +1166,7 @@ body {
 .ing__amount > button {
   width: 34px;
   height: 44px;
-  font-size: 21px;
+  font-size: 23px;
   line-height: 1;
 }
 
@@ -1175,7 +1181,7 @@ body {
 
 .ing__amount input {
   width: 100%;
-  font-size: 16px;
+  font-size: 18.5px;
   font-weight: 500;
   line-height: 1.15;
   text-align: center;
@@ -1216,7 +1222,7 @@ body {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-hi);
-  font-size: 15px;
+  font-size: 17.5px;
   color: var(--txt);
   transition: transform 0.12s var(--ease-em);
 }
@@ -1251,7 +1257,7 @@ body {
   height: 34px;
   border-radius: 50%;
   background: var(--w2);
-  font-size: 18px;
+  font-size: 20.5px;
   line-height: 1;
 }
 
@@ -1283,7 +1289,7 @@ body {
   text-align: center;
   padding: 10px 6px;
   border-radius: var(--radius-pill);
-  font-size: 14px;
+  font-size: 16.5px;
   color: var(--txt);
   min-height: 42px;
   transition: background-color 0.18s var(--ease-em), color 0.18s ease;
@@ -1320,7 +1326,7 @@ body {
   min-height: 46px;
   padding: 0 10px;
   border-radius: 24px;
-  font-size: 14px;
+  font-size: 16.5px;
   white-space: nowrap;
   color: var(--txt);
   transition: color 0.18s var(--ease-em), transform 0.12s var(--ease-em);
@@ -1354,7 +1360,7 @@ body {
 .glass-seg--small .glass-seg__item {
   min-height: 28px;
   padding: 0 11px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 /* The bar is slim, but a finger gets some room above and below it. */
@@ -1398,7 +1404,7 @@ body {
 .photo-tiles .glass-seg__item {
   min-height: 24px;
   padding: 0 7px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .photo-tiles .glass-seg {
@@ -1415,7 +1421,7 @@ body {
 
 .photo-tiles__name {
   margin-top: 8px;
-  font-size: 15px;
+  font-size: 17.5px;
   line-height: 1.25;
 }
 
@@ -1442,7 +1448,7 @@ body {
 
 .list-row__name {
   flex: 1;
-  font-size: 15px;
+  font-size: 17.5px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1452,7 +1458,7 @@ body {
   gap: 9px;
   padding: 13px 15px;
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  font-size: 16.5px;
   line-height: 1.5;
   margin-bottom: 10px;
 }
@@ -1466,7 +1472,7 @@ body {
   margin: -4px -6px -4px 0;
   border-radius: 50%;
   color: var(--mut);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1;
 }
 
@@ -1503,12 +1509,12 @@ body {
 }
 
 .day__dow {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--mut);
 }
 
 .day__num {
-  font-size: 18px;
+  font-size: 20.5px;
   font-weight: 500;
   line-height: 1.1;
 }
@@ -1519,7 +1525,7 @@ body {
 }
 
 .day__title {
-  font-size: 15px;
+  font-size: 17.5px;
   line-height: 1.3;
 }
 
@@ -1581,12 +1587,12 @@ body {
 }
 
 .day-strip__letter {
-  font-size: 12px;
+  font-size: 14px;
   opacity: 0.8;
 }
 
 .day-strip__num {
-  font-size: 18px;
+  font-size: 20.5px;
   line-height: 1;
 }
 
@@ -1716,7 +1722,7 @@ body {
   z-index: 1;
   bottom: 18px;
   right: 22px;
-  font-size: 20px;
+  font-size: 22.5px;
   line-height: 1.2;
   font-weight: 500;
   color: var(--txt);
@@ -1860,13 +1866,13 @@ body {
 
 .day-info__when {
   margin: 0;
-  font-size: 14px;
+  font-size: 16.5px;
   color: var(--mut);
 }
 
 .day-info__title {
   margin: 4px 0 0;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 400;
   /* In em, so it stays this title's own height when FitLine shrinks a long
      name: the photo above takes what's left, and must be the same every day. */
@@ -1880,7 +1886,7 @@ body {
   flex-wrap: wrap;
   gap: 6px 16px;
   margin-top: 8px;
-  font-size: 14px;
+  font-size: 16.5px;
   color: var(--mut);
 }
 
@@ -1897,7 +1903,7 @@ body {
 .meta--sm {
   gap: 4px 14px;
   margin-top: 0;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .day-actions {
@@ -1909,7 +1915,9 @@ body {
 .day-actions .btn:not(.btn--icon) {
   /* From zero, so two buttons with text come out equal. */
   flex: 1 1 0;
-  padding-inline: 12px;
+  padding-inline: 8px;
+  font-size: 19px;
+  white-space: nowrap;
 }
 
 .week-links {
@@ -1922,8 +1930,9 @@ body {
 .week-links .btn {
   flex: 1 1 auto;
   min-height: 42px;
-  padding: 6px 12px;
-  font-size: 14px;
+  gap: 5px;
+  padding: 6px 9px;
+  font-size: 16px;
   white-space: nowrap;
 }
 
@@ -1993,7 +2002,7 @@ body {
 }
 
 .reel--compact .reel__name {
-  font-size: 16px;
+  font-size: 18.5px;
   line-height: 1.25;
   white-space: normal;
   display: -webkit-box;
@@ -2015,13 +2024,13 @@ body {
 .reel-result__hint {
   margin: 0;
   padding-top: 8px;
-  font-size: 15px;
+  font-size: 17.5px;
   color: var(--mut);
 }
 
 .reel-result__title {
   margin: 0 0 2px;
-  font-size: 20px;
+  font-size: 22.5px;
 }
 
 .reel-result__links {
@@ -2053,7 +2062,7 @@ body {
 .combo__hint {
   margin: 10px 0 10px;
   text-align: center;
-  font-size: 15px;
+  font-size: 17.5px;
   color: var(--mut);
 }
 
@@ -2351,7 +2360,9 @@ body {
    wrapped "הגרל שוב" made the whole row taller and the plate smaller). */
 .combo .spin-actions .btn {
   height: 56px;
-  padding-inline: 12px;
+  gap: 5px;
+  padding-inline: 6px;
+  font-size: 18px;
   white-space: nowrap;
 }
 
@@ -2459,7 +2470,7 @@ body {
   border-radius: 12px;
   background: none;
   color: var(--txt);
-  font-size: 15px;
+  font-size: 17.5px;
   text-align: start;
 }
 
@@ -2475,7 +2486,7 @@ body {
   gap: 4px;
   padding: 0 12px 0 10px;
   border-radius: var(--radius-pill);
-  font-size: 15px;
+  font-size: 17.5px;
   white-space: nowrap;
   color: inherit;
 }
@@ -2505,7 +2516,7 @@ body {
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 15px;
+  font-size: 17.5px;
   color: var(--txt);
 }
 
@@ -2593,7 +2604,7 @@ body {
 
 .dish-row__tag,
 .dish-row__mains {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--mut);
   white-space: nowrap;
   overflow: hidden;
@@ -2601,14 +2612,15 @@ body {
 }
 
 .dish-row__offer {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--accent);
 }
 
 .dish-row__name {
-  font-size: 18px;
-  line-height: 1.25;
+  /* Grew less than the rest: a long name already takes three lines. */
+  font-size: 19px;
+  line-height: 1.18;
   overflow-wrap: anywhere;
 }
 
@@ -2726,15 +2738,27 @@ body {
 
 .label {
   font-family: var(--font-label);
-  font-size: 11px;
-  letter-spacing: 0.06em;
+  /* A topic ("כמה ימים זה מכסה?"): as readable as the buttons under it, or
+     the eye goes to them first. The notes under it stay small and grey. */
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--txt);
+}
+
+/* At the far end of a row it's a detail of what's before it ("3/4 מרכיבים"). */
+.row--between > .label:last-child:not(:first-child) {
+  flex: none;
+  font-size: 15px;
+  font-weight: 400;
   color: var(--mut);
+  white-space: nowrap;
 }
 
 .display {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 23px;
+  font-size: 25px;
   line-height: 1.4;
   text-align: center;
   margin: 12px 0 2px;
@@ -2742,7 +2766,7 @@ body {
 
 .muted {
   color: var(--mut);
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .chips {
@@ -2791,7 +2815,8 @@ body {
   display: inline-flex;
   color: inherit;
   opacity: 0.55;
-  font-size: 11px;
+  font-size: 13.5px;
+  line-height: 15px;
   margin-inline-start: 1px;
 }
 
@@ -2802,7 +2827,7 @@ body {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
   margin-bottom: 12px;
 }
 
@@ -2815,7 +2840,7 @@ body {
   border-radius: var(--radius-sm);
   border: 1.5px solid var(--line);
   background: var(--surf-2);
-  font-size: 15px;
+  font-size: 17.5px;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -2841,12 +2866,14 @@ button.field__select {
 }
 
 .field__hint {
-  font-size: 12px;
+  font-size: 15px;
+  line-height: 1.35;
   color: var(--mut);
 }
 
 .field__error {
-  font-size: 12px;
+  font-size: 15px;
+  line-height: 1.35;
   color: var(--danger);
 }
 
@@ -2871,7 +2898,7 @@ button.field__select {
   justify-content: center;
   background: var(--surf-2);
   border: 1.5px solid var(--line);
-  font-size: 20px;
+  font-size: 22.5px;
   font-weight: 500;
   color: var(--txt);
   transition: transform 0.12s var(--ease-em), background 0.15s ease;
@@ -2910,7 +2937,7 @@ button.field__select {
   -webkit-appearance: none;
   margin-top: 6px;
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--mut);
   background: var(--surf) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%236e6379' d='M5.8 8h8.4a1 1 0 0 1 .7 1.7l-4.2 4.2a1 1 0 0 1-1.4 0L5.1 9.7A1 1 0 0 1 5.8 8Z'/%3E%3C/svg%3E") left 8px center / 11px no-repeat;
   border: 1px solid var(--line);
@@ -2925,7 +2952,7 @@ button.field__select {
 }
 
 .counter {
-  font-size: 11px;
+  font-size: 13.5px;
   color: var(--mut);
   text-align: start;
 }
@@ -2980,14 +3007,14 @@ button.field__select {
 
 .day__dow {
   font-family: var(--font-label);
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--mut);
 }
 
 .day__num {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 19px;
+  font-size: 21.5px;
   line-height: 1.15;
 }
 
@@ -2997,7 +3024,7 @@ button.field__select {
 }
 
 .day__title {
-  font-size: 16px;
+  font-size: 18.5px;
   font-weight: 400;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -3005,7 +3032,7 @@ button.field__select {
 
 .day__meta {
   font-family: var(--font-label);
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--mut);
   margin-top: 2px;
   display: flex;
@@ -3058,9 +3085,9 @@ button.field__select {
 
 .aisle__head {
   font-family: var(--font-label);
-  font-size: 11.5px;
-  letter-spacing: 0.07em;
-  color: var(--mut);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--txt);
   margin: 0 4px 7px;
   display: flex;
   justify-content: space-between;
@@ -3100,7 +3127,7 @@ button.field__select {
   border: 1.5px solid var(--line);
   display: grid;
   place-items: center;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--saf-ink);
 }
 
@@ -3121,13 +3148,14 @@ button.field__select {
 
 .item__name {
   flex: 1;
-  font-size: 14.5px;
+  font-size: 17px;
+  line-height: 1.15;
   overflow-wrap: anywhere;
 }
 
 .item__qty {
   font-family: var(--font-label);
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--mut);
   flex: none;
 }
@@ -3231,7 +3259,7 @@ button.field__select {
   color: #fff;
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 18px;
+  font-size: 20.5px;
   line-height: 1.3;
   text-align: center;
 }
@@ -3339,7 +3367,7 @@ button.field__select {
 .sheet__title {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 18px;
+  font-size: 20.5px;
   margin: 0 0 4px;
 }
 
@@ -3379,7 +3407,7 @@ button.field__select {
   border-radius: var(--radius-sm);
   background: var(--txt);
   color: var(--bg);
-  font-size: 13.5px;
+  font-size: 15.5px;
   box-shadow: var(--shadow-lift);
   animation: rise 0.2s var(--ease-em);
 }
@@ -3417,13 +3445,13 @@ button.field__select {
 .empty__title {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 18px;
+  font-size: 20.5px;
   color: var(--txt);
   margin-bottom: 6px;
 }
 
 .empty__body {
-  font-size: 13.5px;
+  font-size: 15.5px;
   line-height: 1.6;
   margin-bottom: 16px;
 }
@@ -3478,7 +3506,7 @@ button.field__select {
 .cook__title {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 19px;
+  font-size: 21.5px;
   line-height: 1.3;
 }
 
@@ -3508,7 +3536,7 @@ button.field__select {
 }
 
 .cook__step {
-  font-size: 23px;
+  font-size: 25px;
   line-height: 1.6;
   margin: 0;
 }
@@ -3517,7 +3545,7 @@ button.field__select {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 19px;
+  font-size: 21.5px;
 }
 
 .cook__ingredients li {
@@ -3552,8 +3580,14 @@ button.field__select {
   border: 1.5px solid var(--line);
   background: var(--surf);
   color: var(--txt);
-  font-size: 20px;
+  font-size: 22.5px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The step's name under the time that's left. */
+.cook__timer .label {
+  font-size: 15px;
+  font-weight: 400;
 }
 
 .cook__timer--done {
@@ -3602,7 +3636,7 @@ button.field__select {
     margin-top: 12px;
   }
   .day-info__title {
-    font-size: 22px;
+    font-size: 24px;
   }
   .day-actions {
     margin-top: 14px;
@@ -3613,7 +3647,7 @@ button.field__select {
   }
 }
 
-/* The "אחר" day counter under the cover-days chips (CoverDaysChips). */
+/* A number between − and + (Stepper in ui.tsx). */
 .counter {
   display: flex;
   align-items: center;
@@ -3624,8 +3658,34 @@ button.field__select {
 .counter__value {
   min-width: 72px;
   text-align: center;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 500;
+}
+
+/* Two of them side by side on a dish's page: the days it covers and the people
+   eating. On a narrow phone the topics shrink a little rather than wrap. */
+.step-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.step-pair .label {
+  font-size: clamp(14px, 4.7vw, 17px);
+  white-space: nowrap;
+}
+
+.step-pair .counter {
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.step-pair .counter__value {
+  min-width: 0;
+  font-size: 19px;
+  color: var(--txt);
+  white-space: nowrap;
 }
 
 /* ---- Desktop ------------------------------------------------------------------
@@ -3667,7 +3727,7 @@ button.field__select {
   align-items: center;
   gap: 12px;
   padding: 2px 8px 18px;
-  font-size: 22px;
+  font-size: 24px;
 }
 
 .side-nav__item {
@@ -3678,7 +3738,7 @@ button.field__select {
   height: 48px;
   padding: 0 16px;
   border-radius: 24px;
-  font-size: 16px;
+  font-size: 18.5px;
   color: var(--txt);
   transition: background-color 0.18s ease, color 0.18s ease;
 }
@@ -3774,12 +3834,12 @@ button.field__select {
 }
 
 [data-device='desktop'] .day-strip__letter {
-  font-size: 14px;
+  font-size: 16.5px;
   padding-inline-start: 4px;
 }
 
 [data-device='desktop'] .day-strip__num {
-  font-size: 15px;
+  font-size: 17.5px;
 }
 
 [data-device='desktop'] .day-strip__dot {
@@ -3812,7 +3872,7 @@ button.field__select {
   max-width: 100%;
   box-sizing: border-box;
   padding: 0 4px 2px;
-  font-size: 13px;
+  font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3967,7 +4027,7 @@ button.field__select {
 }
 
 [data-device='desktop'] .reel__name {
-  font-size: 24px;
+  font-size: 26px;
   line-height: 1.25;
   white-space: normal;
   display: -webkit-box;
@@ -3985,7 +4045,7 @@ button.field__select {
 }
 
 [data-device='desktop'] .reel-result__title {
-  font-size: 26px;
+  font-size: 28px;
 }
 
 [data-device='desktop'] .combo__result .reel-result__title {

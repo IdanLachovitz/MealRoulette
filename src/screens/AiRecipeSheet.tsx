@@ -101,7 +101,7 @@ export function RecipeSteps({
                 background: 'var(--saf-tonal)',
                 display: 'grid',
                 placeItems: 'center',
-                fontSize: 13,
+                fontSize: 15,
                 fontWeight: 600,
               }}
             >
