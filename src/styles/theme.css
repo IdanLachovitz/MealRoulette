@@ -647,6 +647,7 @@ body {
 }
 
 .topbar__sub {
+  position: relative;
   margin: 0;
   min-height: 20px;
   line-height: 20px;
@@ -670,7 +671,6 @@ body {
 }
 
 .topbar__sub:has(.topbar__dates) {
-  position: relative;
   flex-wrap: nowrap;
 }
 
@@ -679,9 +679,10 @@ body {
   min-width: 0;
 }
 
-/* "מסנכרן…" goes in the gap under the dates: beside them it would shrink them,
-   and on a line of its own it would push the page down, on every change. */
-.topbar__sub:has(.topbar__dates) .topbar__sync {
+/* "מסנכרן…" goes in the gap under the dates or the subtitle: beside the dates
+   it would shrink them, and on a line of its own it would push the page down,
+   and back up when the sync ends. With no subtitle, it has that line. */
+.topbar__sub-slot:not(:empty) ~ .topbar__sync {
   position: absolute;
   top: 100%;
   inset-inline-start: 0;
@@ -2238,7 +2239,8 @@ body {
    and the uneven glaze turn with it, against light that stays put, so the
    turn is plain to see. */
 .combo__hint {
-  margin: 10px 0 10px;
+  /* Nearer the plate it's about than the buttons over it. */
+  margin: 19px 0 1px;
   text-align: center;
   font-size: 17.5px;
   color: var(--mut);
