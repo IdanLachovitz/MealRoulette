@@ -1,12 +1,12 @@
-import { AISLES, UNITS } from '../types'
+import { UNITS } from '../types'
 import type { Aisle, Ingredient, Unit } from '../types'
+import { AISLE_OPTIONS } from '../components/aisles'
 import { Icon } from '../components/Icon'
 import { IngredientIcon } from '../components/IngredientIcon'
 import { EditCard, Picker } from '../components/ui'
 import { stepAmount } from '../engine/amountStep'
 import { withAutoMain } from '../engine/mains'
 
-const AISLE_OPTIONS = AISLES.map((a) => ({ value: a, label: a }))
 const UNIT_OPTIONS: { value: Unit | ''; label: string }[] = [
   { value: '', label: 'בלי' },
   ...UNITS.map((u) => ({ value: u, label: u })),

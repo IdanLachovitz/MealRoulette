@@ -5,6 +5,7 @@ import { alive, newId, now, remove, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { EmptyState, Field, Picker, Sheet } from '../components/ui'
+import { AISLE_OPTIONS } from '../components/aisles'
 import { IngredientIcon } from '../components/IngredientIcon'
 import { guessAisle } from '../engine/ingredient-art'
 import { formatQuantity } from '../engine/shopping'
@@ -349,7 +350,7 @@ function ManualItemSheet({
           title="מדף"
           chevron
           value={aisle}
-          options={AISLES.map((a) => ({ value: a, label: a }))}
+          options={AISLE_OPTIONS}
           onChange={(next) => {
             setAisle(next)
             setAisleTouched(true)

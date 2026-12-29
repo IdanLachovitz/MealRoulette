@@ -123,6 +123,7 @@ export function Sheet({
   title,
   onClose,
   onBack,
+  glass,
   children,
 }: {
   title: string
@@ -133,6 +134,8 @@ export function Sheet({
    * previous step, so a mis-tap doesn't mean closing and starting over.
    */
   onBack?: () => void
+  /** See-through, for a small drawer over what it belongs to. */
+  glass?: boolean
   /** A function gets the sheet's own close, for a choice that should close it with the usual slide down. */
   children: ReactNode | ((close: () => void) => ReactNode)
 }) {
@@ -391,7 +394,7 @@ export function Sheet({
     >
       <div
         ref={ref}
-        className="sheet"
+        className={glass ? 'sheet sheet--glass' : 'sheet'}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -659,7 +662,8 @@ export function Picker<T extends string>({
 }: {
   title: string
   value: T
-  options: { value: T; label: string }[]
+  /** `picture`: an emoji shown on a small disc at the end of the choice. */
+  options: { value: T; label: string; picture?: string }[]
   onChange: (value: T) => void
   className?: string
   /** What is being chosen, for screen readers; the sheet's title when left out. */
@@ -685,6 +689,7 @@ export function Picker<T extends string>({
       </button>
       {open && (
         <Sheet
+          glass
           title={title}
           onClose={() => {
             setOpen(false)
@@ -692,21 +697,25 @@ export function Picker<T extends string>({
           }}
         >
           {(close) => (
-            <div className="picker" role="radiogroup" aria-label={title}>
+            <div className={`picker${options.some((o) => o.picture) ? ' picker--pictures' : ''}`} role="radiogroup" aria-label={title}>
               {options.map((o) => (
                 <button
                   key={o.value}
                   type="button"
                   role="radio"
                   aria-checked={o.value === value}
-                  className="time-menu__item"
+                  className="picker__item"
                   onClick={() => {
                     if (o.value !== value) onChange(o.value)
                     close()
                   }}
                 >
                   {o.label}
-                  {o.value === value && <Icon name="check" size={18} />}
+                  {o.picture && (
+                    <span className="picker__picture" aria-hidden="true">
+                      {o.picture}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
