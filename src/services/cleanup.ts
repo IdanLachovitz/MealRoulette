@@ -5,6 +5,7 @@ import { toISODate } from '../engine/dates'
 import { applyWholeDishAmounts } from '../db/seed'
 import { newFridgeItems } from '../engine/fridge'
 
+import { findDoubtfulAmounts } from './amounts'
 import { applyPrepTime, repairWeeks } from './week'
 
 /**
@@ -18,11 +19,12 @@ import { applyPrepTime, repairWeeks } from './week'
  */
 export async function cleanOldData(householdId: string, today = toISODate(new Date())): Promise<void> {
   // Numbered by the QA round: a phone that did the first one has more to do.
-  const key = `qa_cleanup_4:${householdId}`
+  const key = `qa_cleanup_5:${householdId}`
   if (await getMeta<boolean>(key, false)) return
 
   // First: the lists below are worked out from these.
   await applyWholeDishAmounts(householdId)
+  await findDoubtfulAmounts(householdId)
 
   // Cuts cooks down to the days they really have, and works the shopping lists
   // out again by today's rules.

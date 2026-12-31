@@ -211,6 +211,8 @@ export interface HouseholdSettings {
   min_prep_time_filter: number | null
   /** Show hand-picked real photos where the starter library has one (see db/photos.ts). */
   photo_source: PhotoSource
+  /** Dishes to ask whether their amounts are for one day (services/amounts.ts). Missing: not looked for yet. */
+  check_amounts?: string[]
 }
 
 export type PhotoSource = 'ai' | 'real'

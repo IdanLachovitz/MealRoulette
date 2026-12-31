@@ -1,7 +1,10 @@
 const FINAL_LETTERS: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' }
 
-/** Words whose stem would be another product's: חלבה (halva) isn't חלב (milk). */
-const KEEP_WHOLE = new Set(['חלבה'])
+/**
+ * Words whose stem would be another product's: חלבה (halva) isn't חלב (milk).
+ * And קולרבי, whose plural קולרביות keeps the י by the rule below.
+ */
+const KEEP_WHOLE = new Set(['חלבה', 'קולרבי'])
 
 /**
  * A rough Hebrew stem, enough to tell that two spellings name the same

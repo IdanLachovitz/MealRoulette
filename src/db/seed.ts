@@ -88,7 +88,8 @@ export async function createHousehold(name = 'המטבח שלנו', diners = 2):
     deleted_at: null,
     name,
     invite_code: makeInviteCode(),
-    settings: { ...DEFAULT_SETTINGS, default_diners: diners },
+    // Nothing written under the old rule for amounts, so nothing to ask about.
+    settings: { ...DEFAULT_SETTINGS, default_diners: diners, check_amounts: [] },
   }
   household.household_id = household.id
   await db.households.put(household)
@@ -200,6 +201,24 @@ export function wholeDishAmounts(dish: Dish): Dish | null {
     return { ...ing, quantity: Math.round(ing.quantity * days * 100) / 100 }
   })
   return changed ? { ...dish, ingredients } : null
+}
+
+/**
+ * The amounts of a dish for several days that may still be for one: all but
+ * those the library came with, which wholeDishAmounts has converted. Nobody but
+ * whoever wrote them knows (services/amounts.ts asks).
+ */
+export function doubtfulAmounts(dish: Dish): Ingredient[] {
+  const days = dish.max_cover_days
+  if (days < 2 || dish.fixed_servings) return []
+  const seed = (seedData as { dishes: SeedDish[] }).dishes.find((d) => d.name.trim() === dish.name.trim())
+  return dish.ingredients.filter((ing) => {
+    if (!ing.name.trim() || !ing.quantity || ing.quantity < 0 || !ing.is_scalable) return false
+    const from = seed && seed.max_cover_days > 1 && seed.ingredients.find((s) => s.name === ing.name && s.unit === ing.unit)
+    if (!from || !from.quantity) return true
+    // As the library has it, or converted by the days the household gave the dish.
+    return ![from.quantity, (from.quantity / seed.max_cover_days) * days].some((q) => Math.abs(q - ing.quantity!) <= 0.02)
+  })
 }
 
 /** Once per household, before anything is worked out from the amounts (see cleanOldData). */

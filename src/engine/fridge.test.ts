@@ -33,6 +33,15 @@ function dish(overrides: Partial<Dish> = {}): Dish {
 }
 
 describe('matchDishesToFridge', () => {
+  it("doesn't take chicken for nuggets", () => {
+    const dishes = [
+      dish({ id: 'nuggets', ingredients: [main('נגטס עוף קפואים')] }),
+      dish({ id: 'breast', ingredients: [main('חזה עוף')] }),
+    ]
+    expect(matchDishesToFridge(dishes, ['שאריות עוף']).map((m) => m.dish.id)).toEqual(['breast'])
+    expect(matchDishesToFridge(dishes, ['נגטס']).map((m) => m.dish.id)).toEqual(['nuggets'])
+  })
+
   it('ranks a fully-covered dish above a partially-covered one', () => {
     const full = dish({ id: 'full', ingredients: [main('בצל'), ing('שום')] })
     const partial = dish({ id: 'partial', ingredients: [main('בצל'), ing('עוף'), ing('אורז')] })

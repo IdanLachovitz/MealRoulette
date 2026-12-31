@@ -6,10 +6,11 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { dayBands } from '../engine/dayBands'
-import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, coverLimitHint } from '../components/ui'
+import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, coverLimitHint, extraDaysHint } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
+import { AmountsCheck } from '../components/AmountsCheck'
 import { AskCooked } from '../components/AskCooked'
 import { DishPicture } from '../components/DishArt'
 import { useSlidingPill } from '../components/GlassSegmented'
@@ -79,6 +80,7 @@ export function WeekScreen({
   const [editingId, setEditingId] = useState<string | null>(null)
   /** The cook open in cooking mode, straight from the day's "התחל לבשל". */
   const [cookingId, setCookingId] = useState<string | null>(null)
+  const [amountsOpen, setAmountsOpen] = useState(false)
   const [chooserDate, setChooserDate] = useState<string | null>(null)
   const [pickingDate, setPickingDate] = useState<string | null>(null)
   // Whether the "spin or pick" chooser opened the dish list, so its back button
@@ -563,6 +565,13 @@ export function WeekScreen({
         })}
       </div>
 
+      <AmountsCheck
+        householdId={householdId}
+        dishes={[...dishById.values()]}
+        open={amountsOpen}
+        onOpenChange={setAmountsOpen}
+      />
+
       {notices.map((n) => (
         <Notice
           key={n.code}
@@ -804,7 +813,7 @@ export function WeekScreen({
       {/* A dish whose day passed unmarked: was it made? */}
       <AskCooked
         householdId={householdId}
-        hold={wizardOpen || !!editing || !!cooking || !!chooserDate || !!pickingDate}
+        hold={amountsOpen || wizardOpen || !!editing || !!cooking || !!chooserDate || !!pickingDate}
         nameOf={(s) => (s.dish_id && !dishById.has(s.dish_id) ? '' : describe(s))}
         pictureOf={(s) => pictureFor(s)?.imageUrl ?? null}
       />
@@ -1328,9 +1337,15 @@ function SessionSheet({
         {fits < MAX_COVER_DAYS && session.covers_days >= fits && (
           <span className="field__hint">{coverLimitHint(fits)}</span>
         )}
+        {dish && session.covers_days > dish.max_cover_days && (
+          <span className="field__hint">{extraDaysHint(dish.max_cover_days)}</span>
+        )}
         {!dish?.fixed_servings && (
           <span className="field__hint">
-            רק לבישול הזה. {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}
+            רק לבישול הזה.{' '}
+            {/* Past the dish's own days only the people change the amounts. */}
+            {dish && session.covers_days > dish.max_cover_days && 'כשמשנים את מספר הסועדים, '}
+            {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}
           </span>
         )}
       </div>

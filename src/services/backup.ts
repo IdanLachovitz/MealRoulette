@@ -9,6 +9,7 @@
 import { db } from '../db/db'
 import { alive, saveMany } from '../db/repo'
 import { blankComponent, blankDish, wholeDishAmounts } from '../db/seed'
+import { askAboutAmounts } from './amounts'
 import { AISLES, UNITS } from '../types'
 import type { Component, ComponentType, Dish, DishRealPhoto, DishRecipe, Effort, Ingredient } from '../types'
 
@@ -18,6 +19,9 @@ export interface LibraryBackup {
   dishes: Dish[]
   components: Component[]
 }
+
+/** When a dish's amounts became for all its days: an older file may have them for one. */
+const WHOLE_DISH_SINCE = '2026-12-31T11:16'
 
 type Loose = Record<string, unknown>
 const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -150,6 +154,8 @@ export async function importBackup(
   const dishes = file.dishes.filter((d) => claim(haveDishes, d.name)).map((d) => wholeDishAmounts(d) ?? d)
   const components = file.components.filter((c) => claim(haveComponents, `${c.type}:${c.name}`))
   if (dishes.length) await saveMany('dishes', dishes)
+  const { exported_at } = JSON.parse(json) as { exported_at?: unknown }
+  if (typeof exported_at !== 'string' || exported_at < WHOLE_DISH_SINCE) await askAboutAmounts(householdId, dishes)
   if (components.length) await saveMany('components', components)
   return {
     dishes: dishes.length,
