@@ -570,6 +570,9 @@ export function WeekScreen({
         })}
       </div>
 
+      {/* Only a box on a phone lying on its side, which has room for one message
+          at a time: closing it brings up the one before. */}
+      <div className="week__notices">
       <AmountsCheck
         householdId={householdId}
         dishes={[...dishById.values()]}
@@ -607,6 +610,7 @@ export function WeekScreen({
           </button>
         </Notice>
       ))}
+      </div>
 
       {/* The selected day as one big card, with the next day peeking out on
           the left. Tapping anywhere on the card opens the cooking; a swipe or

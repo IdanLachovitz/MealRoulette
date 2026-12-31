@@ -4398,6 +4398,10 @@ button.field__select {
   display: block;
 }
 
+.week__notices {
+  display: contents;
+}
+
 [data-device='desktop'] .week__day {
   flex: 1 1 205px;
   display: flex;
@@ -4772,15 +4776,64 @@ button.field__select {
     border-radius: 15px;
   }
 
+  /* The strip's pictures are what gives way on a shorter phone, and more so
+     when there's a message under them. */
   .day-strip__pic {
-    height: 46px;
+    height: clamp(24px, calc(100dvh - 312px), 46px);
     border-radius: 11px;
   }
 
+  .week:has(.notice) .day-strip__pic {
+    height: clamp(24px, calc(100dvh - 362px), 46px);
+  }
+
+  [data-device='desktop'] .day-strip {
+    margin-bottom: 8px;
+  }
+
+  /* Whatever is left, and never less than the details and buttons need: the
+     photo takes its height from them. */
   [data-device='desktop'] .week__day {
-    flex-basis: 180px;
-    min-height: 180px;
+    flex: 1 1 auto;
+    min-height: auto;
     gap: 18px;
+  }
+
+  .week__notices {
+    display: block;
+    flex: none;
+  }
+
+  .week__notices > .notice:not(:last-child) {
+    display: none;
+  }
+
+  /* Two lines of small type, with its button beside them and not under. */
+  .week__notices > .notice {
+    align-items: center;
+    padding: 4px 12px;
+    margin-bottom: 8px;
+    font-size: 13.5px;
+    line-height: 17px;
+  }
+
+  .week__notices > .notice > span:not([class]) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .week__notices > .notice .btn {
+    flex: none;
+    margin: 0 !important;
+    min-height: 34px;
+  }
+
+  .week__notices .notice__close {
+    align-self: center;
+    width: 34px;
+    height: 34px;
+    margin: 0 -8px 0 0;
   }
 
   [data-device='desktop'] .day-info {
@@ -4866,5 +4919,84 @@ button.field__select {
 
   [data-device='desktop'] .toast {
     bottom: 12px;
+  }
+}
+
+/* One line each on a phone lying on its side, where a second one ran into
+   what's under it; and an empty screen's message without its wide margins. */
+@media (max-height: 500px) {
+  [data-device='desktop'] :is(.reel__name, .reel-result__title:not(.fit-line)) {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .empty {
+    padding: 8px 20px;
+  }
+
+  .empty__icon {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+
+  .empty__title {
+    margin-bottom: 2px;
+  }
+
+  .empty__body {
+    margin: 0 0 8px;
+    line-height: 1.4;
+  }
+}
+
+/* The shortest phones, or a short one with a message on the week: without the
+   line that says which day it is, which the strip marks anyway. */
+@media (max-height: 375px) {
+  [data-device='desktop'] .week:has(.notice) .day-info__when {
+    display: none;
+  }
+}
+
+@media (max-height: 340px) {
+  [data-device='desktop'] .app--side .app__main {
+    padding-block: 4px 6px;
+  }
+
+  .empty__icon {
+    display: none;
+  }
+
+  /* Only a sliver of it would fit. */
+  [data-device='desktop'] .spin-main .reel-result > .dish-shot {
+    display: none;
+  }
+
+  [data-device='desktop'] .day-info__when {
+    display: none;
+  }
+
+  .week:has(.notice) .day-strip__pic {
+    display: none;
+  }
+
+  [data-device='desktop'] .day-actions .btn--lg {
+    min-height: 40px;
+    height: 40px;
+  }
+
+  [data-device='desktop'] .day-actions {
+    margin-top: 8px;
+  }
+
+  [data-device='desktop'] .week-links {
+    margin-top: 6px;
+  }
+
+  [data-device='desktop'] .week-links .btn {
+    min-height: 34px;
   }
 }

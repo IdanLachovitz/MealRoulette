@@ -126,7 +126,7 @@ export function RouletteScreen({
   // low-window rules in theme.css).
   const desktopRow =
     viewportH <= 500
-      ? Math.round(Math.max(40, (viewportH - 134) / REEL_ROWS))
+      ? Math.round(Math.max(32, (viewportH - 134) / REEL_ROWS))
       : Math.round(Math.max(60, Math.min(120, (viewportH - 240) / REEL_ROWS)))
 
   const timeFilter = useMemo(
