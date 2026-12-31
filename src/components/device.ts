@@ -65,15 +65,6 @@ export function installDevice() {
   window.addEventListener('resize', turned)
   window.addEventListener('orientationchange', turned)
   window.screen.orientation?.addEventListener?.('change', turned)
-  // The app used to be held upright by its manifest, and a phone that has it
-  // installed may take days to notice the new one. This lets it turn at once.
-  // Outside an installed app it's refused, and there it isn't needed.
-  const orientation = window.screen.orientation as { lock?: (to: string) => Promise<void> } | undefined
-  try {
-    if (matchMedia('(display-mode: standalone)').matches) void orientation?.lock?.('any').catch(() => {})
-  } catch {
-    // Not in this browser.
-  }
 }
 
 const subscribe = (onChange: () => void) => {

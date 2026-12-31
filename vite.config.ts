@@ -27,6 +27,10 @@ export default defineConfig({
         // bar blends into the wallpaper instead (theme-color, App.tsx).
         display: 'standalone',
         // Turned on its side, a phone gets the desktop layout (device.ts).
+        // An app that's already installed keeps the orientation it was installed
+        // with until Chrome updates it (about://webapks on the phone asks for it
+        // sooner): the page can't change it, as screen.orientation.lock is refused
+        // outside full screen.
         orientation: 'any',
         // The splash screen's colour.
         background_color: '#0E0F13',
