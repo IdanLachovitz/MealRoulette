@@ -72,7 +72,7 @@ npm test
 
 ### 2. מקומית
 
-יוצרים `.env` (הועתק מ־`.env.example`):
+יוצרים קובץ `.env` עם שני הערכים האלה:
 
 ```
 VITE_SUPABASE_URL=https://xxxxx.supabase.co
