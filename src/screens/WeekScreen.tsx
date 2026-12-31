@@ -557,7 +557,7 @@ export function WeekScreen({
               <span className="day-strip__num">{dayOfMonth(d.date)}</span>
               {/* A desktop has the width to show the whole week at once:
                   each day's tab carries its dish. */}
-              {desktop && <DayTile role={d.role} pic={pictureFor(sessionOf(d))} />}
+              {desktop && <DayTile role={d.role} past={d.date < today} pic={pictureFor(sessionOf(d))} />}
             </button>
           )
         })}
@@ -908,14 +908,23 @@ export function WeekScreen({
 
 
 /** A day's dish on its tab in the desktop's week row: just its photo, since the
- *  name is beside the big one below. */
-function DayTile({ role, pic }: { role: DaySlot['role']; pic: { imageUrl: string | null } | null }) {
+ *  name is beside the big one below. With no dish, the same icon as the big
+ *  card's: no plus on a day that has passed. */
+function DayTile({
+  role,
+  past,
+  pic,
+}: {
+  role: DaySlot['role']
+  past: boolean
+  pic: { imageUrl: string | null } | null
+}) {
   return (
     <span className="day-strip__pic">
       {pic?.imageUrl ? (
         <img src={pic.imageUrl} alt="" decoding="async" />
       ) : (
-        <Icon name={pic ? 'dish' : role === 'none' ? 'bedtime' : 'add'} size={24} />
+        <Icon name={pic ? 'dish' : role === 'none' ? 'bedtime' : past ? 'calendar' : 'add'} size={24} />
       )}
     </span>
   )
