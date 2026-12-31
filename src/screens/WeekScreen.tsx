@@ -430,6 +430,8 @@ export function WeekScreen({
   // A dish on a day that has passed can only be looked at: too late to start
   // cooking it or to change it.
   const done = day.date < today && !!session && (kind === 'cook' || kind === 'leftovers')
+  // And one still ahead can be changed, but not started.
+  const ahead = day.date > today && kind === 'cook'
 
   // What the buttons under the card do, by the kind of day it is.
   const actions: {
@@ -447,6 +449,15 @@ export function WeekScreen({
     onSecondary?: () => void
   } = done
     ? { primary: 'פרטי המנה', onPrimary: () => session && setEditingId(session.id), strong: false }
+    : ahead
+      ? {
+          primary: 'פרטי המנה',
+          onPrimary: () => session && setEditingId(session.id),
+          strong: false,
+          secIcon: 'swap',
+          secLabel: 'החלף מנה',
+          onSecondary: () => setChooserDate(day.date),
+        }
     : kind === 'cook'
       ? {
           primary: 'התחל לבשל',
@@ -708,7 +719,7 @@ export function WeekScreen({
         // Keyed by the kind of day, so each kind has buttons of its own. Kept from
         // one day to the next, the white "התחל לבשל" stretched into the next
         // day's wide glass button and faded to it, its text unreadable meanwhile.
-        <div key={done ? 'done' : kind} className="day-actions">
+        <div key={done ? 'done' : ahead ? 'ahead' : kind} className="day-actions">
           <button
             type="button"
             className={`btn ${actions.strong ? 'btn--primary' : 'btn--glass'} btn--lg`}
