@@ -4,7 +4,8 @@ import { db, getMeta, setMeta } from '../db/db'
 import { alive, save, UNTOUCHED } from '../db/repo'
 import { blankDish } from '../db/seed'
 import {
-  assignToDay, deleteSession, ensureWeekPlan, loadWeek, markCooked, repairWeeks, runPlanningWizard, snapshotWeek, undoSince,
+  assignToDay, deleteSession, ensureWeekPlan, listRulesKey, loadWeek, markCooked, repairWeeks, runPlanningWizard,
+  setCoversDays, snapshotWeek, undoSince,
 } from '../services/week'
 import { DEFAULT_SETTINGS } from '../types'
 import type { CookSession, DaySlot, Dish, Synced } from '../types'
@@ -134,6 +135,82 @@ describe('a week planned on the other phone', () => {
     await db.cookSessions.delete(cook.id)
     await repairWeeks(HOME, WED)
     expect((await loadWeek((await plan()).id)).days.find((d) => d.date === WED)).toMatchObject({ role: 'cook', cook_session_id: cook.id })
+  })
+})
+
+describe('a ticked line whose amount changes', () => {
+  /** Both phones have run the cleanup, the line is ticked, and both know it. */
+  async function ticked(): Promise<CookSession> {
+    for (const p of ['B', 'A'] as const) {
+      await use(p)
+      await setMeta(listRulesKey(HOME), true)
+    }
+    const cook = await assignToDay(HOME, await plan(), WED, draft(1), S)
+    const [line] = alive(await db.shoppingItems.toArray())
+    await save('shopping_items', { ...line, is_checked: true })
+    await sync('A')
+    await sync('B')
+    await use('A')
+    return cook
+  }
+  const line = async () => alive(await db.shoppingItems.toArray()).map((i) => [i.quantity_text, i.is_checked])
+  const onBoth = async () => {
+    for (const p of ['A', 'B', 'A', 'B'] as const) await sync(p)
+    const onB = await line()
+    await use('A')
+    expect(await line()).toEqual(onB)
+    return onB
+  }
+  const covers = async (cook: CookSession, days: number) =>
+    setCoversDays((await db.cookSessions.get(cook.id))!, days, S)
+
+  it('is unticked on both when more is needed, and ticked again when that is undone', async () => {
+    const cook = await ticked()
+    expect(await onBoth()).toEqual([['100 גרם', true]])
+    await covers(cook, 2)
+    expect(await onBoth()).toEqual([['200 גרם', false]])
+    await covers(cook, 1)
+    expect(await onBoth()).toEqual([['100 גרם', true]])
+  })
+
+  it('comes back ticked on both, even if the other phone hears of the cook before the line', async () => {
+    const cook = await ticked()
+    await covers(cook, 2)
+    await onBoth()
+    await covers(cook, 1)
+    // Only the cook has arrived when B works the list out by itself.
+    const undone = (await db.cookSessions.get(cook.id))!
+    await use('B')
+    await new Promise((r) => setTimeout(r, 5))
+    await db.cookSessions.put(undone)
+    await repairWeeks(HOME, WED)
+    await push(server.client(), HOME)
+    await use('A')
+    expect(await onBoth()).toEqual([['100 גרם', true]])
+  })
+
+  it('is the same on both when the other phone takes the days back', async () => {
+    const cook = await ticked()
+    await covers(cook, 2)
+    await onBoth()
+    await use('B')
+    await covers(cook, 1)
+    // B only ever heard that it isn't bought, so it's left to tick by hand.
+    expect(await onBoth()).toEqual([['100 גרם', false]])
+  })
+
+  it('is unticked on both when the other phone ticked it before hearing that more is needed', async () => {
+    const cook = await ticked()
+    const [mine] = alive(await db.shoppingItems.toArray())
+    await save('shopping_items', { ...mine, is_checked: false })
+    await onBoth()
+    await covers(cook, 2)
+    await use('B')
+    await new Promise((r) => setTimeout(r, 5))
+    const [theirs] = alive(await db.shoppingItems.toArray())
+    await save('shopping_items', { ...theirs, is_checked: true })
+    await use('A')
+    expect(await onBoth()).toEqual([['200 גרם', false]])
   })
 })
 

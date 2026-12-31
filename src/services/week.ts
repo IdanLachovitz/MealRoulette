@@ -11,7 +11,7 @@ import { comboMinutes } from '../engine/roulette'
 import { diversifyByCategory } from '../engine/dish-art'
 import { eligibleDishes, planWeek } from '../engine/planner'
 import type { PlanResult, PlannerInput } from '../engine/planner'
-import { buildShoppingList, currentKey } from '../engine/shopping'
+import { buildShoppingList, compareQuantities, currentKey } from '../engine/shopping'
 import { seedFrom } from '../engine/rng'
 import { buildWeekUnits, planLeftoverCookSwap, planLeftoverSwap, planWeekSwap } from '../engine/weekSwap'
 import { pickWeekDishesWithAi } from '../sync/ai'
@@ -115,7 +115,7 @@ function emptyDay(plan: WeekPlan, date: string): DaySlot {
  * out from the cooks, but they sync as rows of their own, so when both phones
  * plan at once each sends a list that only knows its own half.
  */
-async function repairWeek(plan: WeekPlan, settings: HouseholdSettings): Promise<void> {
+async function repairWeek(plan: WeekPlan, settings: HouseholdSettings, derived = false): Promise<void> {
   await fillMissingDays(plan)
   await keepOneCookPerDay(plan.id)
   const { sessions, days } = await loadWeek(plan.id)
@@ -129,7 +129,7 @@ async function repairWeek(plan: WeekPlan, settings: HouseholdSettings): Promise<
       ...[s.protein_id, s.carb_id, s.veg_id].map((id) => (id ? db.components.get(id) : true)),
     ]),
   )
-  if (missing.every(Boolean)) await regenerateShoppingList(plan.household_id, plan, settings.default_diners)
+  if (missing.every(Boolean)) await regenerateShoppingList(plan.household_id, plan, settings.default_diners, derived)
 }
 
 /** Runs after a sync brought in changes: repairs this week and the ones after it. */
@@ -142,7 +142,7 @@ export async function repairWeeks(householdId: string, today = toISODate(new Dat
   )
   for (const weekStart of weeks) {
     const plan = await mergeWeekCopies(householdId, weekStart)
-    if (plan) await repairWeek(plan, settings)
+    if (plan) await repairWeek(plan, settings, true)
   }
 }
 
@@ -1039,20 +1039,42 @@ async function syncShoppingListAfterSessionChange(
 }
 
 /**
+ * Set once this phone has worked its lists out by the current rules (cleanOldData).
+ * Until then a line can grow just because the app was updated, in the first
+ * sync's repair as well as in the cleanup itself, and that unticks nothing. So
+ * the number goes up with every change to how amounts are worked out.
+ */
+export const listRulesKey = (householdId: string) => `qa_cleanup_7:${householdId}`
+
+/**
+ * What was bought of the lines whose amount has changed since: line id → the
+ * amount it was ticked at, and the stamp of the row this phone then wrote. Any
+ * later change to the row (a tick by hand, the other phone) makes it void. On
+ * this phone only; what the others see is the tick itself.
+ */
+type Bought = Record<string, { amount: string; at: string }>
+const boughtKey = (planId: string) => `bought_amounts:${planId}`
+
+/**
  * FR-7 — rebuild the automatic part of the list.
  * Manual rows survive untouched, and check marks survive for any auto row that is
- * still on the list (FR-7.6 / FR-7.7 / EC-20).
+ * still on the list (FR-7.6 / FR-7.7 / EC-20), unless more of it is needed now
+ * than was bought. The tick comes back when the amount does.
  */
 export async function regenerateShoppingList(
   householdId: string,
   plan: WeekPlan,
   diners: number,
+  /** Worked out after a sync, not after something done on this phone (see saveMany). */
+  derived = false,
 ): Promise<void> {
   const { sessions } = await loadWeek(plan.id)
-  const [dishes, components, existing] = await Promise.all([
+  const [dishes, components, existing, rulesApplied, boughtBefore] = await Promise.all([
     db.dishes.where('household_id').equals(householdId).toArray(),
     db.components.where('household_id').equals(householdId).toArray(),
     db.shoppingItems.where('week_plan_id').equals(plan.id).toArray(),
+    getMeta<boolean>(listRulesKey(householdId), false),
+    getMeta<Bought>(boughtKey(plan.id), {}),
   ])
 
   const computed = buildShoppingList({
@@ -1064,6 +1086,8 @@ export async function regenerateShoppingList(
 
   const live = alive(existing)
   const previousAuto = new Map<string, ShoppingItem>()
+  /** Lines just made of two: the amount on the one that stays is only its own half. */
+  const joined = new Set<string>()
   for (const item of live.filter((i) => i.source === 'auto')) {
     // Two phones could each add the same line back when ids were random. One
     // stays, bought if either was.
@@ -1073,6 +1097,7 @@ export async function regenerateShoppingList(
       await remove('shopping_items', item)
       // Two spellings that used to be lines of their own ("קישוא", "קישואים")
       // are bought only if both were.
+      if (item.match_key !== twin.match_key) joined.add(key)
       const bought =
         item.match_key === twin.match_key
           ? item.is_checked || twin.is_checked
@@ -1085,6 +1110,19 @@ export async function regenerateShoppingList(
     }
   }
 
+  /** How much of a line was bought, as far as this phone knows. Null for none. */
+  const boughtOf = (prev: ShoppingItem): string | null => {
+    const earlier = boughtBefore[prev.id]
+    if (earlier && Date.parse(earlier.at) === Date.parse(prev.updated_at)) return earlier.amount
+    return prev.is_checked ? prev.quantity_text : null
+  }
+  const stillBought = (prev: ShoppingItem, key: string, amount: string): boolean => {
+    if (prev.is_checked && (!rulesApplied || joined.has(key))) return true
+    const bought = boughtOf(prev)
+    const more = bought === null ? null : compareQuantities(bought, amount)
+    return more === null ? prev.is_checked : more <= 0
+  }
+
   const rows: ShoppingItem[] = computed.map((item) => {
     const prev = previousAuto.get(item.match_key)
     return {
@@ -1095,7 +1133,7 @@ export async function regenerateShoppingList(
       quantity_text: item.quantity_text,
       aisle: item.aisle,
       source: 'auto',
-      is_checked: prev?.is_checked ?? false,
+      is_checked: !!prev && stillBought(prev, item.match_key, item.quantity_text),
       match_key: item.match_key,
     }
   })
@@ -1111,10 +1149,23 @@ export async function regenerateShoppingList(
   const changed = rows.filter((row) => {
     const prev = previousAuto.get(row.match_key)
     return (
-      !prev || prev.name !== row.name || prev.quantity_text !== row.quantity_text || prev.aisle !== row.aisle
+      !prev ||
+      prev.name !== row.name ||
+      prev.quantity_text !== row.quantity_text ||
+      prev.aisle !== row.aisle ||
+      prev.is_checked !== row.is_checked
     )
   })
-  if (changed.length) await saveMany('shopping_items', changed)
+  const saved = new Map(changed.length ? (await saveMany('shopping_items', changed, derived)).map((r) => [r.id, r]) : [])
+
+  const bought: Bought = {}
+  for (const row of rows) {
+    const prev = previousAuto.get(row.match_key)
+    const amount = prev && rulesApplied && !joined.has(row.match_key) ? boughtOf(prev) : null
+    if (amount !== null && amount !== row.quantity_text)
+      bought[row.id] = { amount, at: (saved.get(row.id) ?? prev!).updated_at }
+  }
+  if (JSON.stringify(bought) !== JSON.stringify(boughtBefore)) await setMeta(boughtKey(plan.id), bought)
 }
 
 export type { Dish, Component }

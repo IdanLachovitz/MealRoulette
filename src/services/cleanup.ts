@@ -6,7 +6,7 @@ import { applyWholeDishAmounts } from '../db/seed'
 import { newFridgeItems } from '../engine/fridge'
 
 import { findDoubtfulAmounts } from './amounts'
-import { applyPrepTime, repairWeeks } from './week'
+import { applyPrepTime, listRulesKey, repairWeeks } from './week'
 
 /**
  * Once per household, puts right what was saved before the QA fixes. They
@@ -18,10 +18,9 @@ import { applyPrepTime, repairWeeks } from './week'
  * meanwhile.
  */
 export async function cleanOldData(householdId: string, today = toISODate(new Date())): Promise<void> {
-  // Goes up with each change to what these work out. Everything below only
-  // touches what's still wrong, so a phone that ran an earlier one can run it
-  // again. 6: extra days add food, and seasoning doesn't grow.
-  const key = `qa_cleanup_6:${householdId}`
+  // Everything below only touches what's still wrong, so a phone that ran an
+  // earlier one can run it again. The ticks on the lists stay until this is set.
+  const key = listRulesKey(householdId)
   if (await getMeta<boolean>(key, false)) return
 
   // First: the lists below are worked out from these.

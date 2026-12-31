@@ -1,11 +1,12 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { db } from '../db/db'
+import { db, setMeta } from '../db/db'
 import { alive, save } from '../db/repo'
 import { blankDish } from '../db/seed'
 import {
   applyDinersChange, assignToDay, deleteDish, ensureWeekPlan, loadWeek, markCooked, regenerateShoppingList,
   applyFixedServings, fixOldServings, repairWeeks, runPlanningWizard, sessionDiners, stepSessionDiners, setDayRole, setSessionDiners,
+  listRulesKey, setCoversDays, snapshotWeek, undoSince,
 } from './week'
 import { startOfWeek, toISODate } from '../engine/dates'
 import { DEFAULT_SETTINGS } from '../types'
@@ -240,6 +241,87 @@ describe('servings that went out of date', () => {
     const s = await assignToDay(HOME, plan, WEDNESDAY, draft(1), S)
     await Promise.all([stepSessionDiners(s.id, 1, S), stepSessionDiners(s.id, 1, S)])
     expect((await db.cookSessions.get(s.id))!.servings).toBe(S.default_diners + 2)
+  })
+})
+
+describe('a ticked line', () => {
+  const chicken = {
+    ...blankDish(HOME, 'עוף', 30),
+    id: 'chicken',
+    ingredients: [{ name: 'עוף', quantity: 300, unit: 'גרם' as const, is_scalable: true, aisle: 'בשר ודגים' as const }],
+  }
+  const cook = { source_type: 'dish' as const, dish_id: 'chicken', minutes: 30 }
+  let planId = ''
+  const line = async () => (await items(planId)).map((i) => [i.quantity_text, i.is_checked])
+  const tick = async (is_checked: boolean) => {
+    const [item] = await items(planId)
+    await save('shopping_items', { ...item, is_checked })
+  }
+  const start = async (days = 1) => {
+    await setMeta(listRulesKey(HOME), true)
+    await db.dishes.put(chicken)
+    const plan = await ensureWeekPlan(HOME, WEEK, S)
+    planId = plan.id
+    const session = await assignToDay(HOME, plan, WEEK, cook, S, days)
+    await tick(true)
+    const covers = async (n: number) => setCoversDays((await db.cookSessions.get(session.id))!, n, S)
+    return { plan, covers }
+  }
+
+  it('is unticked when more is needed, and ticked again when it no longer is', async () => {
+    const { covers } = await start()
+    await covers(2)
+    expect(await line()).toEqual([['600 גרם', false]])
+    await covers(3)
+    expect(await line()).toEqual([['900 גרם', false]])
+    await covers(1)
+    expect(await line()).toEqual([['300 גרם', true]])
+  })
+
+  it('goes by the amount, not by how it is written', async () => {
+    const { covers } = await start(3)
+    await covers(4)
+    expect(await line()).toEqual([['1.5 ק"ג', false]])
+  })
+
+  it('stays ticked when less is needed, and when that is undone', async () => {
+    const { covers } = await start(2)
+    await covers(1)
+    expect(await line()).toEqual([['300 גרם', true]])
+    await covers(2)
+    expect(await line()).toEqual([['600 גרם', true]])
+    await covers(3)
+    expect(await line()).toEqual([['900 גרם', false]])
+  })
+
+  it('goes by the last tick made by hand', async () => {
+    const { covers } = await start()
+    await covers(2)
+    // The rest was bought, and then it turned out not to be.
+    await tick(true)
+    await tick(false)
+    await covers(1)
+    expect(await line()).toEqual([['300 גרם', false]])
+  })
+
+  it('stays ticked when the amounts cannot be compared, or only the wording changed', async () => {
+    const { plan } = await start()
+    const [item] = await items(planId)
+    for (const text of ['', '0.3 ק"ג']) {
+      await save('shopping_items', { ...item, quantity_text: text, is_checked: true })
+      await regenerateShoppingList(HOME, plan, 2)
+      expect(await line()).toEqual([['300 גרם', true]])
+    }
+  })
+
+  it('comes back ticked with the undo button', async () => {
+    const { plan } = await start()
+    const before = await snapshotWeek(planId)
+    await assignToDay(HOME, plan, WEDNESDAY, cook, S)
+    const undo = await undoSince(before)
+    expect(await line()).toEqual([['600 גרם', false]])
+    await undo()
+    expect(await line()).toEqual([['300 גרם', true]])
   })
 })
 

@@ -73,13 +73,22 @@ export async function save<T extends Synced>(table: SyncTable, row: T): Promise<
   return stamped
 }
 
-export async function saveMany<T extends Synced>(table: SyncTable, rows: T[]): Promise<T[]> {
+/**
+ * `derived` is for rows a phone works out again after a sync, rather than
+ * something someone did on it. They only just replace the version they came
+ * from, and not "now": the phone where it was done may still be sending its own
+ * version, and that one has to win.
+ */
+export async function saveMany<T extends Synced>(table: SyncTable, rows: T[], derived = false): Promise<T[]> {
   const stamped = rows.map((r) => ({ ...r }))
   await db.transaction('rw', TABLE_MAP[table]() as never, db.outbox, async () => {
     const existing = await (
       TABLE_MAP[table]() as never as { bulkGet(ids: string[]): Promise<(Synced | undefined)[]> }
     ).bulkGet(rows.map((r) => r.id))
-    stamped.forEach((s, i) => (s.updated_at = stampAfter(existing[i]?.updated_at)))
+    stamped.forEach((s, i) => {
+      const before = Date.parse(existing[i]?.updated_at ?? '')
+      s.updated_at = derived && before ? new Date(before + 1).toISOString() : stampAfter(existing[i]?.updated_at)
+    })
     await (TABLE_MAP[table]() as never as { bulkPut(v: unknown[]): Promise<unknown> }).bulkPut(
       stamped,
     )

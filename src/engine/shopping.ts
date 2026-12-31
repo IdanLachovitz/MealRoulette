@@ -5,6 +5,7 @@
 import { productKey } from './sameProduct'
 import { scaledQuantity } from './seasoning'
 import { unitWord } from './words'
+import { UNITS } from '../types'
 import type { Aisle, Component, CookSession, Dish, Ingredient, Unit } from '../types'
 
 export interface SourceLine {
@@ -105,6 +106,28 @@ export function formatQuantity(quantity: number, unit: Unit): string {
   if (unit === 'גרם' && quantity >= 1000) return `${trim(quantity / 1000)} ק"ג`
   if (unit === 'מ"ל' && quantity >= 1000) return `${trim(quantity / 1000)} ליטר`
   return `${trim(quantity)} ${unitWord(quantity, unit)}`
+}
+
+const UNIT_OF = new Map(UNITS.flatMap((unit) => [1, 2].map((n) => [unitWord(n, unit), unit] as const)))
+
+/** formatQuantity the other way round, in canonical units. Null for a line with no amount. */
+function parseQuantity(text: string): { quantity: number; unit: Unit } | null {
+  const [, number, word] = text.trim().match(/^(\d+(?:\.\d+)?) (.+)$/) ?? []
+  const unit = UNIT_OF.get(word)
+  return unit ? canonicalise(Number(number), unit) : null
+}
+
+/**
+ * How much more `b` is than `a`, two amounts as they're written on the list:
+ * above zero for more, below for less, and null when they can't be compared (no
+ * amount, or units that don't convert). By the amounts and not the wording, so
+ * '1.5 ק"ג' is more than "900 גרם", and "3 כוסות" is what "3 כוס" was.
+ */
+export function compareQuantities(a: string, b: string): number | null {
+  const [from, to] = [parseQuantity(a), parseQuantity(b)]
+  if (!from || !to || from.unit !== to.unit) return null
+  const more = to.quantity - from.quantity
+  return Math.abs(more) < 0.001 ? 0 : more
 }
 
 /**

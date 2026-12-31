@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aggregate, buildShoppingList, dishPortions, formatQuantity, targetServingsFor } from './shopping'
+import { aggregate, buildShoppingList, compareQuantities, dishPortions, formatQuantity, targetServingsFor } from './shopping'
 import type { Component, CookSession, Dish, Ingredient } from '../types'
 
 function ing(overrides: Partial<Ingredient> = {}): Ingredient {
@@ -278,6 +278,25 @@ describe('buildShoppingList — scaling', () => {
     ])
     expect(first[0].match_key).toBe(second[0].match_key)
   })
+})
+
+describe('compareQuantities', () => {
+  it.each([
+    ['900 גרם', '1.5 ק"ג', 600],
+    ['1.5 ק"ג', '900 גרם', -600],
+    ['1000 גרם', '1 ק"ג', 0],
+    ['500 מ"ל', '1 ליטר', 500],
+    ['3 כוס', '3 כוסות', 0],
+    ['1 כף', '2 כפות', 1],
+    ["2 יח'", "10 יח'", 8],
+  ])('%s to %s', (a, b, more) => expect(compareQuantities(a, b)).toBe(more))
+
+  it.each([
+    ['', '300 גרם'],
+    ['300 גרם', ''],
+    ["2 יח'", '300 גרם'],
+    ['קצת', '300 גרם'],
+  ])('"%s" and "%s" can\'t be compared', (a, b) => expect(compareQuantities(a, b)).toBeNull())
 })
 
 describe('formatQuantity', () => {

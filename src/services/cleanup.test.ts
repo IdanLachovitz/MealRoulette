@@ -5,7 +5,7 @@ import { blankDish } from '../db/seed'
 import { DEFAULT_SETTINGS } from '../types'
 import type { CookSession } from '../types'
 import { cleanOldData } from './cleanup'
-import { assignToDay, loadWeek } from './week'
+import { assignToDay, listRulesKey, loadWeek, repairWeeks } from './week'
 
 const H = 'house-1'
 const DATES = ['23', '24', '25', '26', '27', '28', '29'].map((d) => `2026-08-${d}`)
@@ -72,6 +72,8 @@ it('puts right what was saved before the fixes, once', async () => {
       .filter((i) => !i.deleted_at)
       .map((i) => `${i.name} ${i.quantity_text} ${i.is_checked}`)
       .sort()
+  // The first sync after the update repairs the week before the cleanup gets to it.
+  await repairWeeks(H, DATES[3])
   await cleanOldData(H, DATES[3])
   const recomputed = ['לימון 2 יח\' false', 'סבון  false', 'עוף 1.5 ק"ג true'].sort()
   expect(await lines()).toEqual(recomputed)
@@ -79,9 +81,12 @@ it('puts right what was saved before the fixes, once', async () => {
   // And once more on top of itself: nothing left to change, so nothing is written.
   const rows = async () => JSON.stringify([await db.shoppingItems.toArray(), await db.cookSessions.toArray(), await db.dishes.toArray()])
   const settled = await rows()
-  await db.meta.delete(`qa_cleanup_6:${H}`)
+  await db.meta.delete(listRulesKey(H))
   await cleanOldData(H, DATES[3])
   expect(await rows()).toBe(settled)
+  // Nor does the tick go later, with the next repair.
+  await repairWeeks(H, DATES[3])
+  expect(await lines()).toEqual(recomputed)
 
   await db.dishes.update('dish', { prep_time_minutes: 7.5 })
   await cleanOldData(H, DATES[3])
