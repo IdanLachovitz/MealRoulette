@@ -23,6 +23,7 @@
 
 import webpush from 'npm:web-push@3.6.7'
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
+import { sendDue, type DueRow, type PushDeps, type Subscription } from '../_shared/pushQueue.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -39,9 +40,6 @@ const PUSH_HOSTS = [
 // Caps per phone, so a misbehaving client can't fill the table.
 const MAX_DAILY = 14
 const MAX_TIMERS = 20
-// A message more than this late (the cron was down, say) is dropped, not sent:
-// "the rice is ready" an hour later only confuses.
-const STALE_MS = 60 * 60_000
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -161,7 +159,7 @@ Deno.serve(async (req: Request) => {
         if (!secret || req.headers.get('x-cron-secret') !== secret) {
           return json({ error: 'forbidden' }, 403)
         }
-        return json(await sendDue(db))
+        return json(await sendDue(queue(db)))
       }
 
       default:
@@ -172,73 +170,45 @@ Deno.serve(async (req: Request) => {
   }
 })
 
-interface DueRow {
-  endpoint: string
-  kind: 'daily' | 'timer'
-  tag: string
-  fire_at: string
-  title: string
-  body: string
-}
-
+/** The queue as sendDue (_shared/pushQueue.ts) works with it: the two tables and the push service. */
 // deno-lint-ignore no-explicit-any
-async function sendDue(db: any): Promise<{ sent: number; dropped: number; failures: string[] }> {
+function queue(db: any): PushDeps {
   webpush.setVapidDetails(
     'https://idanlachovitz.github.io/MealRoulette/',
     Deno.env.get('VAPID_PUBLIC_KEY')!,
     Deno.env.get('VAPID_PRIVATE_KEY')!,
   )
-
-  // Claimed by deleting them: if two cron runs overlap, each message is
-  // returned to exactly one of them, so nothing is sent twice.
-  const cutoff = new Date(Date.now() - 5_000).toISOString()
-  const { data: due, error } = await db
-    .from('push_messages')
-    .delete()
-    .lte('fire_at', cutoff)
-    .select('endpoint, kind, tag, fire_at, title, body')
-  if (error) throw error
-  const rows = (due ?? []) as DueRow[]
-  if (rows.length === 0) return { sent: 0, dropped: 0, failures: [] }
-
-  const { data: subs } = await db
-    .from('push_subscriptions')
-    .select('endpoint, p256dh, auth')
-    .in('endpoint', [...new Set(rows.map((r) => r.endpoint))])
-  const subByEndpoint = new Map(
-    ((subs ?? []) as { endpoint: string; p256dh: string; auth: string }[]).map((s) => [s.endpoint, s]),
-  )
-
-  let sent = 0
-  let dropped = 0
-  // Why each send failed, returned to pg_cron — it lands in net._http_response,
-  // the one place to look when a notification never arrived.
-  const failures: string[] = []
-  await Promise.all(
-    rows.map(async (row) => {
-      const sub = subByEndpoint.get(row.endpoint)
-      if (!sub || Date.now() - Date.parse(row.fire_at) > STALE_MS) {
-        dropped++
-        return
-      }
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title: row.title, body: row.body, tag: row.tag }),
-          { TTL: row.kind === 'timer' ? 600 : 3 * 3600, urgency: 'high' },
-        )
-        sent++
-      } catch (e) {
-        dropped++
-        // 404/410: the phone unsubscribed or the app was removed — forget it,
-        // along with anything else queued for it.
-        const status = (e as { statusCode?: number }).statusCode
-        failures.push(`${status ?? '-'} ${e instanceof Error ? e.message : String(e)}`.slice(0, 200))
-        if (status === 404 || status === 410) {
-          await db.from('push_subscriptions').delete().eq('endpoint', row.endpoint)
-        }
-      }
-    }),
-  )
-  return { sent, dropped, failures }
+  return {
+    async claim() {
+      const { data, error } = await db
+        .from('push_messages')
+        .delete()
+        .lte('fire_at', new Date(Date.now() - 5_000).toISOString())
+        .select('id, endpoint, kind, tag, fire_at, title, body, attempts, first_fire_at')
+      if (error) throw error
+      return (data ?? []) as DueRow[]
+    },
+    async subscriptions(endpoints) {
+      const { data, error } = await db
+        .from('push_subscriptions')
+        .select('endpoint, p256dh, auth')
+        .in('endpoint', endpoints)
+      if (error) throw error
+      return (data ?? []) as Subscription[]
+    },
+    send: (sub, row) =>
+      webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify({ title: row.title, body: row.body, tag: row.tag }),
+        { TTL: row.kind === 'timer' ? 600 : 3 * 3600, urgency: 'high' },
+      ),
+    // Under its own id, so a timer cancelled while it waits is still found.
+    async putBack(row) {
+      const { error } = await db.from('push_messages').insert(row)
+      if (error) throw error
+    },
+    async forget(endpoint) {
+      await db.from('push_subscriptions').delete().eq('endpoint', endpoint)
+    },
+  }
 }

@@ -258,8 +258,20 @@ begin
 
   insert into public.households (id, household_id, name, invite_code, settings)
   values (p_id, p_id, p_name, upper(p_invite_code), p_settings)
-  on conflict (id) do update set name = excluded.name
+  on conflict (id) do nothing
   returning * into result;
+
+  if result.id is null then
+    -- It was there already. An id opens nothing by itself (every old backup file
+    -- has it written in it): only a member gets the household back, unchanged.
+    -- Anyone else needs the invite code. The app knows this error by its code
+    -- (NOT_A_MEMBER in src/sync/sync.ts).
+    if not public.is_member(p_id) then
+      raise exception 'not a member of this household' using errcode = 'MR001';
+    end if;
+    select * into result from public.households where id = p_id;
+    return result;
+  end if;
 
   insert into public.household_members (household_id, user_id)
   values (result.id, auth.uid())
@@ -331,6 +343,12 @@ create table if not exists public.push_messages (
   title    text not null,
   body     text not null default ''
 );
+
+-- A send that failed for the moment goes back in the queue with a later fire_at
+-- (functions/_shared/pushQueue.ts): how many tries it has had, and when it was
+-- first meant for, so it's still dropped once it's too late to matter.
+alter table public.push_messages add column if not exists attempts smallint not null default 0;
+alter table public.push_messages add column if not exists first_fire_at timestamptz;
 
 create index if not exists push_messages_due_idx on public.push_messages (fire_at);
 

@@ -146,11 +146,11 @@ async function foodFromOnline(food: PlateFood): Promise<Picture | null> {
   const name = comboShareText(food.name)
   if (bundledFoodFile(name)) return null
   try {
-    let url = await quickMealPicture(name, food.ingredients)
+    let url = await quickMealPicture(name)
     if (!url) {
       // One more try a little later, for a service that's down for a moment.
       await new Promise((r) => setTimeout(r, 5_000))
-      url = await quickMealPicture(name, food.ingredients)
+      url = await quickMealPicture(name)
     }
     if (!url) return null
     const picture = cutOut(await loadImage(url))

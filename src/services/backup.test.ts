@@ -20,6 +20,22 @@ describe('library backup', () => {
     expect(await importBackup(file, 'two')).toMatchObject({ dishes: 0, components: 0 })
   })
 
+  it('never says whose the library is', async () => {
+    await importSeedLibrary('one')
+    const [dish] = await db.dishes.toArray()
+    await db.dishes.put({ ...dish, created_by: 'user-1', photo_by: 'user-2' })
+    const json = JSON.stringify(await exportLibrary('one'))
+    expect(json).not.toMatch(/household_id|created_by|photo_by|user-1|user-2/)
+  })
+
+  it('still reads a file from before, with those in it', async () => {
+    const old = { name: 'מרק', household_id: 'one', created_by: 'user-1', photo_by: 'user-2', prep_time_minutes: 20 }
+    await importBackup(JSON.stringify({ dishes: [old], components: [] }), 'two')
+    const [dish] = await db.dishes.toArray()
+    expect(dish).toMatchObject({ name: 'מרק', household_id: 'two', created_by: null })
+    expect(dish.photo_by ?? null).not.toBe('user-2')
+  })
+
   it('drops what the server has no column for, and values it would refuse', () => {
     const { dishes } = readBackup(
       JSON.stringify({

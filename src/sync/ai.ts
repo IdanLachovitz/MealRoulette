@@ -144,10 +144,7 @@ async function sharedMealPicture(name: string): Promise<string | null> {
  * Asked for on a plain blue background, which is then cut away (see cutOut
  * in components/plateFoods.ts).
  */
-export async function quickMealPicture(
-  name: string,
-  ingredients: string[],
-): Promise<string | null> {
+export async function quickMealPicture(name: string): Promise<string | null> {
   if (!isSyncConfigured) return null
   const shared = await sharedMealPicture(name)
   if (shared) return shared
@@ -155,7 +152,8 @@ export async function quickMealPicture(
   if (!client) return null
   try {
     const { data, error } = await client.functions.invoke('generate-dish-image', {
-      body: { name, ingredients, square: true, fallback: false, share: true },
+      // The name alone: the picture is everyone's, not only this kitchen's.
+      body: { name, square: true, fallback: false, share: true },
     })
     if (error || typeof data?.image_data_url !== 'string') return null
     return shrink(data.image_data_url, 640)

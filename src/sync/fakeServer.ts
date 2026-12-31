@@ -9,7 +9,7 @@ export class FakeServer {
   /** Runs between a phone's check and its write: the gap another phone's write can land in. */
   beforeUpsert: (table: string) => void = () => {}
   /** Server functions: none succeed unless a test says what they do. */
-  rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> = async () => ({ error: { message: 'no such function' } })
+  rpc: (name: string, args: Record<string, unknown>) => Promise<{ data?: unknown; error: unknown }> = async () => ({ error: { message: 'no such function' } })
   table(name: string) {
     if (!this.tables.has(name)) this.tables.set(name, new Map())
     return this.tables.get(name)!

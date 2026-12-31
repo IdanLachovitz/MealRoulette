@@ -23,7 +23,7 @@ Without `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` in `.env`, the app runs f
 ## Deploy
 
 - **The site:** every push to `master` runs `.github/workflows/deploy.yml`, which runs the tests, builds, and publishes to GitHub Pages.
-- **Edge functions:** `supabase/functions/*` are Deno functions that proxy Groq (`openai/gpt-oss-20b`) so the API key stays server-side. Deploy them with `npx supabase functions deploy <name> --project-ref dibyvpxckflmemmtyhze`. The project is already linked in `supabase/.temp`.
+- **Edge functions:** `supabase/functions/*` are Deno functions that proxy Groq (`openai/gpt-oss-20b`) so the API key stays server-side. Deploy them with `npx supabase functions deploy <name> --project-ref dibyvpxckflmemmtyhze`. The project is already linked in `supabase/.temp`. What can be tested without Deno goes in `supabase/functions/_shared/` (`page.ts`, `servings.ts`, `pushQueue.ts`), with its tests in `src/sync/functions.test.ts`.
 - **Server schema:** `supabase/schema.sql` is meant to be re-runnable. A new column on an existing table goes in as `alter table … add column if not exists …`, next to the `create table`.
 
 ## Architecture

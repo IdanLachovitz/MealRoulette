@@ -95,6 +95,26 @@ describe('publishing on sign-in', () => {
     expect(calls).toEqual([])
   })
 
+  it('joins with the code on the phone when the kitchen is there under another account', async () => {
+    const calls: unknown[] = []
+    server.rpc = async (name, args) => {
+      calls.push([name, args.p_invite_code])
+      return name === 'create_household' ? { error: { code: 'MR001' } } : { data: { id: 'k4' }, error: null }
+    }
+    await db.households.put(kitchen('k4') as never)
+    await ensurePublished(server.client(), 'other', 'k4')
+    await ensurePublished(server.client(), 'other', 'k4')
+    expect(calls).toEqual([['create_household', 'ABC234'], ['join_household', 'ABC234']])
+  })
+
+  it("doesn't pass for a member when the code is refused, or opens another kitchen", async () => {
+    await db.households.put(kitchen('k5') as never)
+    for (const join of [{ error: { message: 'הקוד לא נמצא' } }, { data: { id: 'elsewhere' }, error: null }]) {
+      server.rpc = async (name) => (name === 'create_household' ? { error: { code: 'MR001' } } : join)
+      await expect(ensurePublished(server.client(), 'other', 'k5')).rejects.toBeTruthy()
+    }
+  })
+
   it('tries again after a failure', async () => {
     await db.households.put(kitchen('k3') as never)
     await expect(ensurePublished(server.client(), 'me', 'k3')).rejects.toBeTruthy()

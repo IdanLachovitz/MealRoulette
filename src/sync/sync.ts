@@ -165,6 +165,9 @@ export async function runSync(): Promise<void> {
   }
 }
 
+/** create_household's error for a kitchen that exists and isn't this account's (supabase/schema.sql). */
+const NOT_A_MEMBER = 'MR001'
+
 /**
  * Signing in is all it takes to put this kitchen on the server. It used to need
  * a button of its own, and until someone pressed it the server refused every
@@ -188,7 +191,15 @@ export async function ensurePublished(client: SupabaseClient, userId: string, ho
       p_invite_code: household.invite_code,
       p_settings: household.settings,
     })
-    if (refused) throw refused
+    if (refused) {
+      // Another account signed in on a phone that already holds the kitchen: the
+      // server has it, and doesn't let anyone in by its id. The code is on this
+      // phone, so it joins as anyone else would.
+      if ((refused as { code?: string }).code !== NOT_A_MEMBER || !household.invite_code) throw refused
+      const { data: joined, error: notJoined } = await client.rpc('join_household', { p_invite_code: household.invite_code })
+      if (notJoined) throw notJoined
+      if ((Array.isArray(joined) ? joined[0] : joined)?.id !== householdId) throw refused
+    }
   }
   publishedAs = key
 }

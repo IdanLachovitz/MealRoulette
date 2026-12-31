@@ -13,11 +13,22 @@ import { askAboutAmounts } from './amounts'
 import { AISLES, UNITS } from '../types'
 import type { Component, ComponentType, Dish, DishRealPhoto, DishRecipe, Effort, Ingredient } from '../types'
 
+/**
+ * A row without whose it is: a file gets passed around, and which household or
+ * account it came from is nobody's business. Reading a file never needed them.
+ */
+type Shareable<T> = Omit<T, 'household_id' | 'created_by' | 'photo_by'>
+
 export interface LibraryBackup {
   schema: string
   exported_at: string
-  dishes: Dish[]
-  components: Component[]
+  dishes: Shareable<Dish>[]
+  components: Shareable<Component>[]
+}
+
+function shareable<T extends Dish | Component>(row: T): Shareable<T> {
+  const { household_id: _household, created_by: _creator, photo_by: _photographer, ...rest } = row as T & Partial<Dish>
+  return rest as Shareable<T>
 }
 
 /** When a dish's amounts became for all its days: an older file may have them for one. */
@@ -172,7 +183,7 @@ export async function exportLibrary(householdId: string): Promise<LibraryBackup>
   return {
     schema: 'meal-planner v1.1',
     exported_at: new Date().toISOString(),
-    dishes: alive(dishes),
-    components: alive(components),
+    dishes: alive(dishes).map(shareable),
+    components: alive(components).map(shareable),
   }
 }

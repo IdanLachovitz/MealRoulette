@@ -56,6 +56,7 @@ interface RequestBody {
    * The roulette's plate: store the new picture as the combo's shared one,
    * which every household then loads instead of making its own (see
    * quickMealPicture in src/sync/ai.ts). Never overwrites one already there.
+   * `ingredients` are then ignored.
    */
   share?: boolean
 }
@@ -500,8 +501,11 @@ Deno.serve(async (req: Request) => {
   errors = []
   timings = {}
   try {
-    const { name, ingredients = [], prompt_only = false, square = false, fallback = true, share = false } = (await req.json()) as RequestBody
+    const { name, ingredients: sent = [], prompt_only = false, square = false, fallback = true, share = false } = (await req.json()) as RequestBody
     if (!name?.trim()) return json({ error: 'name is required' }, 400)
+    // A shared picture is every household's, stored by the food's name alone, so
+    // one household's own ingredients have no say in it.
+    const ingredients = share ? [] : sent
     let t = performance.now()
     const prompt = await englishPrompt(name, ingredients, square)
     timings.groq = since(t)

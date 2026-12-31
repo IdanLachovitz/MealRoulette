@@ -14,6 +14,7 @@
 //     body: { name, instructions, ingredients: ['עוף', 'אורז', ...], servings: 2, minutes: 40 },
 //   })
 import { AMOUNT_RULES, askJson, corsHeaders, json, toRecipe, type Recipe } from '../_shared/recipe.ts'
+import { askedServings } from '../_shared/servings.ts'
 
 interface RequestBody {
   name: string
@@ -71,7 +72,7 @@ Deno.serve(async (req: Request) => {
     const body = (await req.json()) as RequestBody
     const name = (body.name ?? '').trim().slice(0, 120)
     const ingredients = (body.ingredients ?? []).map((i) => String(i).trim().slice(0, 120)).filter(Boolean).slice(0, 40)
-    const servings = Math.min(12, Math.max(1, Math.round(body.servings ?? 2)))
+    const servings = askedServings(body.servings)
     const minutes = Number(body.minutes) > 0 ? Math.round(Number(body.minutes)) : null
     if (!name) return json({ error: 'missing name' }, 400)
     if (!Deno.env.get('GROQ_API_KEY')) return json({ error: 'GROQ_API_KEY not configured' }, 500)
