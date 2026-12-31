@@ -12,32 +12,61 @@ import { useSyncExternalStore } from 'react'
  * may be reachable by hovering alone (device.test.ts holds theme.css to that).
  *
  * The window must also have room for the side menu, so a phone on its side or
- * a window dragged narrow keeps the phone layout. And it's the screen's shape
- * (device-aspect-ratio), not the window's (orientation): half a laptop's
- * screen is often a window taller than it is wide.
+ * a window dragged narrow keeps the phone layout. And it goes by the screen's
+ * shape before the window's: half a laptop's screen is often a window taller
+ * than it is wide.
  */
-const DESKTOP = '(min-width: 960px) and (min-device-aspect-ratio: 1/1)'
+const measure = () =>
+  window.innerWidth >= 960 &&
+  // Or the window's: a window wider than it is tall fits the layout, even
+  // while the screen is still reported the way it stood before a turn.
+  (window.screen.width >= window.screen.height || window.innerWidth > window.innerHeight)
 
-const query = typeof matchMedia === 'function' ? matchMedia(DESKTOP) : null
+let desktop = typeof window !== 'undefined' && measure()
+export const isDesktop = () => desktop
 
-export const isDesktop = () => query?.matches ?? false
+const listeners = new Set<() => void>()
+const check = () => {
+  const now = measure()
+  if (now === desktop) return
+  desktop = now
+  document.documentElement.dataset.device = desktop ? 'desktop' : 'phone'
+  listeners.forEach((fn) => fn())
+}
+
+/**
+ * When to look again after the window or the screen changed. Not a media
+ * query with a listener: on the user's folding laptop, held as a tablet,
+ * turning it upright and back left the phone layout up. The window's new size
+ * and the screen's new shape arrive separately, and nothing is sure to say so
+ * once the second one is in.
+ */
+const LOOK_AGAIN_MS = [100, 400, 1000, 2000]
+let timers: number[] = []
+const turned = () => {
+  check()
+  timers.forEach((t) => window.clearTimeout(t))
+  timers = LOOK_AGAIN_MS.map((ms) => window.setTimeout(check, ms))
+}
 
 /**
  * Marks <html data-device="desktop|phone">, which every desktop rule at the
  * end of theme.css hangs on. Called before the first render, so a desktop
- * never flashes the phone layout, and kept current as the window is resized.
+ * never flashes the phone layout, and kept current as the window is resized
+ * or the screen turned.
  */
 export function installDevice() {
-  const mark = () => {
-    document.documentElement.dataset.device = isDesktop() ? 'desktop' : 'phone'
-  }
-  mark()
-  query?.addEventListener('change', mark)
+  document.documentElement.dataset.device = desktop ? 'desktop' : 'phone'
+  window.addEventListener('resize', turned)
+  window.addEventListener('orientationchange', turned)
+  window.screen.orientation?.addEventListener?.('change', turned)
 }
 
 const subscribe = (onChange: () => void) => {
-  query?.addEventListener('change', onChange)
-  return () => query?.removeEventListener('change', onChange)
+  listeners.add(onChange)
+  return () => {
+    listeners.delete(onChange)
+  }
 }
 
 /** For markup only one of the two has; plain restyling belongs in theme.css. */
