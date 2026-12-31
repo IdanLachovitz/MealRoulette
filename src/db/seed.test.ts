@@ -3,7 +3,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from './db'
-import { applySeedMains, applySeedTimes, blankDish } from './seed'
+import { applySeedMains, applySeedTimes, blankDish, wholeDishAmounts } from './seed'
 import seedData from './seed-data.json'
 import type { Ingredient } from '../types'
 
@@ -56,6 +56,32 @@ describe('applySeedMains', () => {
     await db.dishes.put(dish) // the user sets the marks back by hand
     expect(await applySeedMains(HOUSEHOLD_ID)).toBe(0)
     expect(mains((await db.dishes.get(dish.id))!.ingredients)).toEqual(['בשר בקוביות', 'שעועית'])
+  })
+})
+
+describe('wholeDishAmounts', () => {
+  const lasagna = (quantity: number, max_cover_days = 3) => ({
+    ...blankDish(HOUSEHOLD_ID, 'לזניה', 60),
+    max_cover_days,
+    ingredients: seedData.dishes
+      .find((d) => d.name === 'לזניה')!
+      .ingredients.filter((i) => i.is_scalable && i.quantity)
+      .slice(0, 1)
+      .map((i) => ({ ...i, quantity }) as Ingredient),
+  })
+  const seed = seedData.dishes.find((d) => d.name === 'לזניה')!
+  const now = seed.ingredients.find((i) => i.is_scalable && i.quantity)!.quantity!
+  const old = now / seed.max_cover_days
+
+  it("makes a starter dish's amounts cover all its days, once", () => {
+    const converted = wholeDishAmounts(lasagna(old, seed.max_cover_days))!
+    expect(converted.ingredients[0].quantity).toBeCloseTo(now)
+    expect(wholeDishAmounts(converted)).toBeNull()
+  })
+
+  it('leaves an amount changed by hand, and a dish of the household', () => {
+    expect(wholeDishAmounts(lasagna(old + 7))).toBeNull()
+    expect(wholeDishAmounts({ ...lasagna(old), name: 'מנה שלנו' })).toBeNull()
   })
 })
 

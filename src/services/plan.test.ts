@@ -182,7 +182,8 @@ describe('setDayRole', () => {
 describe('how many people', () => {
   it('scales one cook for guests, and its shopping with it', async () => {
     const plan = await ensureWeekPlan(HOME, WEEK, S)
-    const s = await assignToDay(HOME, plan, WEDNESDAY, draft(1), S)
+    // All four days of the dish, which is what its amounts are for.
+    const s = await assignToDay(HOME, plan, WEEK, draft(1), S, 4)
     expect((await items(plan.id))[0].quantity_text).toBe('100 גרם')
     await setSessionDiners(s, 6, S)
     expect((await items(plan.id))[0].quantity_text).toBe('300 גרם')

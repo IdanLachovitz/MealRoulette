@@ -11,7 +11,7 @@ import { coverLimit } from '../engine/coverage'
 import { dayName, dayOfMonth } from '../engine/dates'
 import { passesTimeFilter } from '../engine/planner'
 import { matchesSearch } from '../engine/search'
-import { assignToDay, snapshotWeek, undoSince } from '../services/week'
+import { assignToDay, logCooked, snapshotWeek, undoSince } from '../services/week'
 import { QuickAddDish } from './QuickAddDish'
 import type { DaySlot, Dish, HouseholdSettings, TimeFilter, WeekPlan } from '../types'
 
@@ -26,6 +26,7 @@ export function PickDishSheet({
   plan,
   days,
   date,
+  logging = false,
   settings,
   onClose,
   onBack,
@@ -36,6 +37,8 @@ export function PickDishSheet({
   /** The week's days, for how many are left to cover from this one. */
   days: DaySlot[]
   date: string
+  /** The day has passed: the dish is written down as made, not planned. */
+  logging?: boolean
   settings: HouseholdSettings
   onClose: () => void
   /** Back from the dish list to whatever opened it (see Sheet's onBack). */
@@ -73,14 +76,16 @@ export function PickDishSheet({
     if (busy) return
     setBusy(true)
     const before = await snapshotWeek(plan.id)
-    await assignToDay(
-      householdId,
-      plan,
-      date,
-      { source_type: 'dish', dish_id: dish.id, minutes: dish.prep_time_minutes },
-      settings,
-      days,
-    )
+    if (logging) await logCooked(householdId, plan, date, dish, settings)
+    else
+      await assignToDay(
+        householdId,
+        plan,
+        date,
+        { source_type: 'dish', dish_id: dish.id, minutes: dish.prep_time_minutes },
+        settings,
+        days,
+      )
     const undo = await undoSince(before)
     onAssigned(dish.name, () => void undo())
     onClose()
@@ -93,7 +98,7 @@ export function PickDishSheet({
           householdId={householdId}
           dishOnly
           initialName={search.trim()}
-          submitLabel={`שמירה ושיבוץ ל${dayName(date)}`}
+          submitLabel={logging ? `שמירה ורישום ב${dayName(date)}` : `שמירה ושיבוץ ל${dayName(date)}`}
           // A new dish covers one day (blankDish's max_cover_days), so the
           // "how many days" step would offer a single choice — skip it and
           // put the dish on the day the picker was opened for.
@@ -140,7 +145,7 @@ export function PickDishSheet({
   }
 
   return (
-    <Sheet title={`מה מבשלים ב${dayName(date)}?`} onClose={onClose} onBack={onBack}>
+    <Sheet title={logging ? `מה בישלנו ב${dayName(date)}?` : `מה מבשלים ב${dayName(date)}?`} onClose={onClose} onBack={onBack}>
       {/* Laid out like the library: search and time on one row, tabs under
           it, then the dishes with their photos (DishRow). */}
       <div className="library-bar">
@@ -225,7 +230,8 @@ export function PickDishSheet({
               key={dish.id}
               dish={dish}
               imageUrl={dishPhotoUrl(dish, settings)}
-              onOpen={() => setChosen(dish)}
+              // Nothing more to ask about a meal that's been made.
+              onOpen={() => (logging ? void assign(dish, 1) : setChosen(dish))}
             />
           ))}
         </ul>

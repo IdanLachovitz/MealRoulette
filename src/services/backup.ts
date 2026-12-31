@@ -8,7 +8,7 @@
  */
 import { db } from '../db/db'
 import { alive, saveMany } from '../db/repo'
-import { blankComponent, blankDish } from '../db/seed'
+import { blankComponent, blankDish, wholeDishAmounts } from '../db/seed'
 import { AISLES, UNITS } from '../types'
 import type { Component, ComponentType, Dish, DishRealPhoto, DishRecipe, Effort, Ingredient } from '../types'
 
@@ -146,7 +146,8 @@ export async function importBackup(
   )
   // The set grows as it goes, so a name twice in the file comes in once.
   const claim = (set: Set<string>, key: string) => !set.has(key) && !!set.add(key)
-  const dishes = file.dishes.filter((d) => claim(haveDishes, d.name))
+  // An older backup has the starter dishes' amounts for one day.
+  const dishes = file.dishes.filter((d) => claim(haveDishes, d.name)).map((d) => wholeDishAmounts(d) ?? d)
   const components = file.components.filter((c) => claim(haveComponents, `${c.type}:${c.name}`))
   if (dishes.length) await saveMany('dishes', dishes)
   if (components.length) await saveMany('components', components)

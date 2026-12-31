@@ -91,6 +91,18 @@ it('a recipe from a link brings its own ingredients, time and source', () => {
   })
 })
 
+it('a recipe from a link fits a dish that lasts several days', () => {
+  const four = { ...written, servings: 4, name: 'מרק', url: 'https://example.com/soup' }
+  const amounts = (days: number) => {
+    const { ingredients, base_servings } = linkedRecipe(four, days)
+    return { base: base_servings, quantity: ingredients!.find((i) => i.quantity && i.is_scalable)!.quantity! }
+  }
+  const once = amounts(1)
+  expect(once.base).toBe(4)
+  expect(amounts(2)).toEqual({ base: 2, quantity: once.quantity })
+  expect(amounts(3)).toEqual({ base: 4, quantity: once.quantity * 3 })
+})
+
 it('every starter dish comes with a recipe', async () => {
   await importSeedLibrary(HOME)
   const dishes = await db.dishes.toArray()

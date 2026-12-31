@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { addDays } from '../engine/dates'
-import { applyPrepTime, assignToDay, deleteSession, setDayRole, loadWeek, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
+import { applyPrepTime, assignToDay, deleteSession, logCooked, setDayRole, loadWeek, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
 import { blankDish } from '../db/seed'
 import { DEFAULT_SETTINGS } from '../types'
 import type { CookSession, DaySlot, WeekPlan } from '../types'
@@ -190,8 +190,10 @@ describe('a cook near the end of the week, and one marked by mistake', () => {
   const chicken = {
     ...blankDish(HOUSEHOLD_ID, 'עוף', 30),
     id: 'dish-1',
+    // Its 800 grams are for four days: 200 a day.
+    max_cover_days: 4,
     ingredients: [
-      { name: 'קישואים', quantity: 200, unit: 'גרם' as const, is_scalable: true, aisle: 'ירקות' as const },
+      { name: 'קישואים', quantity: 800, unit: 'גרם' as const, is_scalable: true, aisle: 'ירקות' as const },
     ],
   }
   const list = async () =>
@@ -248,6 +250,21 @@ describe('a cook near the end of the week, and one marked by mistake', () => {
     await markCooked(HOUSEHOLD_ID, await put(1, 1), true)
     await db.dishes.put({ ...chicken, id: 'dish-2', name: 'טאקוס' })
     await put(1, 1, 'dish-2')
+    expect(await history()).toHaveLength(0)
+  })
+
+  it('writes down a meal after its day, without buying for it', async () => {
+    await put(4, 1)
+    const before = await list()
+    await logCooked(HOUSEHOLD_ID, plan, WEEK_DATES[0], chicken, DEFAULT_SETTINGS)
+    await regenerateShoppingList(HOUSEHOLD_ID, plan, 2)
+    expect((await list()).map((i) => i.quantity_text)).toEqual(before.map((i) => i.quantity_text))
+    const { sessions, days } = await loadWeek(PLAN_ID)
+    expect(days[0].role).toBe('cook')
+    const logged = sessions.find((s) => s.cook_date === WEEK_DATES[0])!
+    expect(logged.is_cooked).toBe(true)
+    expect(await history()).toHaveLength(1)
+    await deleteSession(logged, DEFAULT_SETTINGS)
     expect(await history()).toHaveLength(0)
   })
 

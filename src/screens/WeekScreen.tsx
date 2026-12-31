@@ -24,6 +24,7 @@ import { RecipeLink } from '../components/RecipeLink'
 import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate, toISODate } from '../engine/dates'
 import { coverLimit, MAX_COVER_DAYS } from '../engine/coverage'
 import { soaksOvernight } from '../engine/soak'
+import { counted } from '../engine/words'
 import { stretchSuggestion } from '../engine/stretch'
 import type { StretchSuggestion } from '../engine/stretch'
 import { spreadEvenly } from '../engine/planner'
@@ -733,7 +734,16 @@ export function WeekScreen({
           המאגר ריק, אז אי אפשר לתכנן עדיין. הוסף מנה במסך המאגר, שם וזמן הכנה מספיקים.
         </Notice>
       ) : missed ? (
-        <p className="field__hint">היום הזה כבר עבר, אז אי אפשר לשבץ בו מנה.</p>
+        kind === 'empty' ? (
+          // Too late to plan, but what was made can still be written down.
+          <div className="day-actions">
+            <button type="button" className="btn btn--glass btn--lg" onClick={() => openPicker(day.date)}>
+              מה בישלנו?
+            </button>
+          </div>
+        ) : (
+          <p className="field__hint">היום הזה כבר עבר, אז אי אפשר לשבץ בו מנה.</p>
+        )
       ) : (
         // Keyed by the kind of day, so each kind has buttons of its own. Kept from
         // one day to the next, the white "התחל לבשל" stretched into the next
@@ -823,7 +833,7 @@ export function WeekScreen({
         <CookMode
           title={cookingDish.name}
           // As on the dish's page: the amounts of this cook, all its days included.
-          ingredients={cookIngredients(cookingDish, cookingDish.fixed_servings ?? cooking.servings)}
+          ingredients={cookIngredients(cookingDish, cooking)}
           steps={cookingDish.recipe.steps}
           tips={cookingDish.recipe.tips}
           onClose={() => setCookingId(null)}
@@ -867,6 +877,7 @@ export function WeekScreen({
           plan={plan}
           days={sortedDays}
           date={pickingDate}
+          logging={pickingDate < today}
           settings={settings}
           onClose={() => {
             setPickingDate(null)
@@ -882,7 +893,12 @@ export function WeekScreen({
               : undefined
           }
           onAssigned={(name, undo) =>
-            toast(`${name} שובץ ל${dayName(pickingDate)}`, { label: 'בטל', onAction: undo })
+            toast(
+              pickingDate < today
+                ? `${name} נרשם ב${dayName(pickingDate)} כמנה שבושלה`
+                : `${name} שובץ ל${dayName(pickingDate)}`,
+              { label: 'בטל', onAction: undo },
+            )
           }
         />
       )}
@@ -1173,7 +1189,7 @@ function SessionSheet({
     }
     const { recipe, ingredients, base_servings, prep_time_minutes } = old
     const minutesBefore = session.estimated_minutes
-    await put(linkedRecipe(found), found.prep_time_minutes ?? minutesBefore)
+    await put(linkedRecipe(found, old.max_cover_days), found.prep_time_minutes ?? minutesBefore)
     toast('המתכון מהקישור נכנס למנה', {
       label: 'בטל',
       onAction: () =>
@@ -1182,7 +1198,9 @@ function SessionSheet({
   }
 
   const diners = sessionDiners(session, settings)
-  const amountsFor = dish?.fixed_servings ?? session.servings
+  const amountsFor = dish?.fixed_servings
+    ? counted(dish.fixed_servings, 'מנה אחת', 'מנות')
+    : `${counted(diners, 'סועד אחד', 'סועדים')}, ${counted(session.covers_days, 'יום אחד', 'ימים')}`
 
   const onDelete = async () => {
     const before = await snapshotWeek(session.week_plan_id)
@@ -1239,9 +1257,9 @@ function SessionSheet({
         <div className="field">
           {/* The amounts for this cook, the same ones cooking mode and the
               shopping list use, not the ones the recipe was written for. */}
-          <span className="label">מצרכים · ל־{amountsFor} מנות</span>
+          <span className="label">מצרכים · ל{/^\d/.test(amountsFor) ? '־' : ''}{amountsFor}</span>
           <div className="card" style={{ margin: '6px 0 14px' }}>
-            {cookIngredients(dish, amountsFor).map((ing, i) => (
+            {cookIngredients(dish, session).map((ing, i) => (
               <div
                 key={`${ing.name}-${i}`}
                 className="row row--between"
@@ -1256,12 +1274,11 @@ function SessionSheet({
               </div>
             ))}
           </div>
-          {/* Amounts for this cook as planned: covering three days means
-              cooking three days' worth. */}
+
           <FoldCard title="אופן ההכנה" count={dish.recipe.steps.length}>
             <RecipeSteps
               recipe={dish.recipe}
-              cook={{ title: dish.name, ingredients: cookIngredients(dish, amountsFor) }}
+              cook={{ title: dish.name, ingredients: cookIngredients(dish, session) }}
               onFinish={() => void finishCooking(session, toast)}
             />
           </FoldCard>

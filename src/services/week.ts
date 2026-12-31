@@ -489,6 +489,49 @@ export async function assignToDay(
   return session
 }
 
+/**
+ * The id of a meal written down after its day had passed (logCooked). The id
+ * itself is the mark, since the row has no field for one, and both phones can
+ * tell it.
+ */
+const loggedId = (planId: string, date: string) => stableId(planId, 'logged', date)
+
+/**
+ * "מה בישלנו?" — a past day with nothing planned gets the dish that was made on
+ * it, already marked as cooked, so it's in the history and the cooldown. It
+ * stays off the shopping list (regenerateShoppingList): there's nothing to buy.
+ */
+export async function logCooked(
+  householdId: string,
+  plan: WeekPlan,
+  date: string,
+  dish: Dish,
+  settings: HouseholdSettings,
+): Promise<void> {
+  const { sessions, days } = await loadWeek(plan.id)
+  if (sessions.some((s) => s.cook_date === date)) return
+  const session: CookSession = {
+    ...base(householdId),
+    id: loggedId(plan.id, date),
+    week_plan_id: plan.id,
+    cook_date: date,
+    source_type: 'dish',
+    dish_id: dish.id,
+    protein_id: null,
+    carb_id: null,
+    veg_id: null,
+    covers_days: 1,
+    servings: dish.fixed_servings ?? settings.default_diners,
+    estimated_minutes: dish.prep_time_minutes,
+    is_locked: false,
+    is_cooked: true,
+    note: null,
+    covered_dates: null,
+  }
+  await markCooked(householdId, session, true)
+  await relayoutDays(plan.id, days, [...sessions, session])
+}
+
 /** How many people a cook feeds each day: the household's number, unless guests were set. */
 export function sessionDiners(session: CookSession, settings: HouseholdSettings): number {
   const perDay = session.servings / Math.max(1, session.covers_days)
@@ -1013,7 +1056,7 @@ export async function regenerateShoppingList(
   ])
 
   const computed = buildShoppingList({
-    sessions,
+    sessions: sessions.filter((s) => s.id !== loggedId(plan.id, s.cook_date)),
     dishes: new Map(dishes.map((d) => [d.id, d])),
     components: new Map(components.map((c) => [c.id, c])),
     diners,

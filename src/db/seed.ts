@@ -181,6 +181,41 @@ export async function applySeedTimes(householdId: string): Promise<number> {
 }
 
 /**
+ * A starter dish's amounts used to be for one day, and are now for all its days
+ * together (dishPortions in engine/shopping.ts): its rows are multiplied by its
+ * days. Only an amount that's still the one the library came with, so one that
+ * was changed by hand, or already converted on the other phone, stays as it is.
+ * Null when there's nothing to change.
+ */
+export function wholeDishAmounts(dish: Dish): Dish | null {
+  const seed = (seedData as { dishes: SeedDish[] }).dishes.find((d) => d.name.trim() === dish.name.trim())
+  const days = dish.max_cover_days
+  if (!seed || seed.max_cover_days < 2 || days < 2 || dish.fixed_servings) return null
+  let changed = false
+  const ingredients = dish.ingredients.map((ing) => {
+    const now = seed.ingredients.find((s) => s.name === ing.name && s.unit === ing.unit && s.is_scalable)
+    if (!ing.quantity || !ing.is_scalable || !now?.quantity) return ing
+    if (Math.abs(ing.quantity - now.quantity / seed.max_cover_days) > 0.01) return ing
+    changed = true
+    return { ...ing, quantity: Math.round(ing.quantity * days * 100) / 100 }
+  })
+  return changed ? { ...dish, ingredients } : null
+}
+
+/** Once per household, before anything is worked out from the amounts (see cleanOldData). */
+export async function applyWholeDishAmounts(householdId: string): Promise<number> {
+  const metaKey = `seed_whole_dish_amounts:${householdId}`
+  if (await getMeta<boolean>(metaKey, false)) return 0
+  const changed = (await db.dishes.where('household_id').equals(householdId).toArray())
+    .filter((d) => !d.deleted_at)
+    .map(wholeDishAmounts)
+    .filter((d): d is Dish => !!d)
+  if (changed.length) await saveMany('dishes', changed)
+  await setMeta(metaKey, true)
+  return changed.length
+}
+
+/**
  * Import the bundled starter library into a household.
  *
  * Safe to run more than once: a seed item whose name isn't in the household

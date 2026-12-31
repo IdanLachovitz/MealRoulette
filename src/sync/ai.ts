@@ -210,7 +210,8 @@ export function generateDishRecipe(dish: Dish): Promise<AiRecipe | null> {
     .map((i) => (i.quantity != null && i.unit ? `${i.name} (${i.quantity} ${i.unit})` : i.name))
   return generateRecipeWithAi(
     { name: dish.name, instructions: '', ingredients },
-    dish.fixed_servings ?? dish.base_servings,
+    // The dish's amounts are for all its days together (dishPortions).
+    dish.fixed_servings ?? dish.base_servings * dish.max_cover_days,
     dish.prep_time_minutes,
   )
 }

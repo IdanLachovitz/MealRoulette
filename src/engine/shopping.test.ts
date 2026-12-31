@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aggregate, buildShoppingList, formatQuantity, targetServingsFor } from './shopping'
+import { aggregate, buildShoppingList, dishPortions, formatQuantity, targetServingsFor } from './shopping'
 import type { Component, CookSession, Dish, Ingredient } from '../types'
 
 function ing(overrides: Partial<Ingredient> = {}): Ingredient {
@@ -69,13 +69,40 @@ describe('targetServingsFor — FR-7.2', () => {
 })
 
 describe('buildShoppingList — scaling', () => {
-  it('scales 500g for 2 servings up to 1.5kg when 6 servings are needed', () => {
+  describe('a dish whose amounts cover all its days', () => {
+    const lemons = (max_cover_days: number, covers_days: number, more: Partial<CookSession> = {}) =>
+      buildShoppingList({
+        sessions: [session({ covers_days, ...more })],
+        dishes: new Map([['d1', dish({ max_cover_days, ingredients: [ing({ name: 'לימון', quantity: 2 })] })]]),
+        components: new Map(),
+        diners: 2,
+      })[0].quantity_text
+
+    it('buys what the dish says for all its days, or for more', () => {
+      expect(lemons(3, 3)).toBe("2 יח'")
+      expect(lemons(2, 2)).toBe("2 יח'")
+      expect(lemons(1, 3)).toBe("2 יח'")
+      expect(lemons(1, 1)).toBe("2 יח'")
+    })
+
+    it('takes a share for fewer days, and more for more people', () => {
+      expect(lemons(2, 1)).toBe("1 יח'")
+      expect(lemons(3, 3, { servings: 12 })).toBe("4 יח'")
+    })
+
+    it('leaves a fixed amount as it is', () => {
+      expect(dishPortions(dish({ fixed_servings: 8, max_cover_days: 3 }), { covers_days: 1 }, 2)).toEqual({ target: 8, base: 2 })
+    })
+  })
+
+  it('scales 500g for 2 people up to 1.5kg for 6', () => {
     const d = dish({
       base_servings: 2,
+      max_cover_days: 1,
       ingredients: [ing({ name: 'בשר', quantity: 500, unit: 'גרם', aisle: 'בשר ודגים' })],
     })
     const items = buildShoppingList({
-      sessions: [session({ covers_days: 3 })],
+      sessions: [session({ servings: 6 })],
       dishes: new Map([['d1', d]]),
       components: new Map(),
       diners: 2,
@@ -101,8 +128,8 @@ describe('buildShoppingList — scaling', () => {
   })
 
   it('merges the same ingredient across two sessions (FR-7.4)', () => {
-    const a = dish({ id: 'a', base_servings: 2, ingredients: [ing({ quantity: 1 })] })
-    const b = dish({ id: 'b', base_servings: 2, ingredients: [ing({ quantity: 2 })] })
+    const a = dish({ id: 'a', max_cover_days: 1, ingredients: [ing({ quantity: 1 })] })
+    const b = dish({ id: 'b', max_cover_days: 1, ingredients: [ing({ quantity: 2 })] })
     const items = buildShoppingList({
       sessions: [
         session({ id: 's1', dish_id: 'a' }),

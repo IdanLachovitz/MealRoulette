@@ -34,6 +34,27 @@ export function targetServingsFor(
   return Math.max(1, diners) * Math.max(1, session.covers_days)
 }
 
+/**
+ * How much of a dish one cook makes, against how much its ingredients are for.
+ *
+ * A dish's amounts are for all the days it lasts (max_cover_days) together: two
+ * lemons in a dish for three days stay two when it's planned for three. Fewer
+ * days take their share. More days than the dish is set for don't add to it, so
+ * a cook never buys more than what's written on the dish, except for more people.
+ */
+export function dishPortions(
+  dish: Pick<Dish, 'base_servings' | 'fixed_servings' | 'max_cover_days'>,
+  session: Pick<CookSession, 'covers_days'> & Partial<Pick<CookSession, 'servings'>>,
+  diners: number,
+): { target: number; base: number } {
+  const base = Math.max(1, dish.base_servings)
+  if (dish.fixed_servings) return { target: dish.fixed_servings, base }
+  const days = Math.max(1, dish.max_cover_days)
+  const covers = Math.max(1, session.covers_days)
+  const perDay = targetServingsFor(session, diners, null) / covers
+  return { target: perDay * Math.min(covers, days), base: base * days }
+}
+
 /** Grams and millilitres are the canonical units we accumulate in. */
 const CANONICAL: Partial<Record<Unit, { unit: Unit; factor: number }>> = {
   'ק"ג': { unit: 'גרם', factor: 1000 },
@@ -158,9 +179,9 @@ export function buildShoppingList(input: BuildListInput): AggregatedItem[] {
     if (session.source_type === 'dish') {
       const dish = session.dish_id ? input.dishes.get(session.dish_id) : undefined
       if (!dish) continue
-      const target = targetServingsFor(session, input.diners, dish.fixed_servings)
+      const { target, base } = dishPortions(dish, session, input.diners)
       for (const ing of dish.ingredients) {
-        lines.push({ ingredient: ing, targetServings: target, baseServings: dish.base_servings })
+        lines.push({ ingredient: ing, targetServings: target, baseServings: base })
       }
     } else {
       const ids = [session.protein_id, session.carb_id, session.veg_id]

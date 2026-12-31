@@ -8,8 +8,23 @@ import { aiRecipeIngredients } from '../engine/ai-dish'
 import { generateDishRecipe, type AiRecipe, type LinkedRecipe } from '../sync/ai'
 import { isSyncConfigured } from '../sync/supabase'
 import { DEFAULT_SETTINGS } from '../types'
-import type { Dish } from '../types'
+import type { Dish, Ingredient } from '../types'
 import { refreshListsFor } from './week'
+
+/**
+ * A recipe's amounts are for so many portions, and a dish's for its people over
+ * all its days (dishPortions). When the portions don't divide by the days, the
+ * recipe counts as one day's and the amounts grow to match.
+ */
+function forAllDays(ingredients: Ingredient[], servings: number, days: number): Pick<Dish, 'ingredients' | 'base_servings'> {
+  if (servings % days === 0) return { ingredients, base_servings: servings / days }
+  return {
+    ingredients: ingredients.map((i) =>
+      i.is_scalable && i.quantity ? { ...i, quantity: Math.round(i.quantity * days * 100) / 100 } : i,
+    ),
+    base_servings: servings,
+  }
+}
 
 /**
  * What a written recipe changes on its dish. The dish's own ingredients stay
@@ -21,16 +36,15 @@ export function writtenRecipe(dish: Dish, recipe: AiRecipe): Partial<Dish> {
     recipe: { steps: recipe.steps, tips: recipe.tips },
     ...(dish.ingredients.some((i) => i.name.trim())
       ? {}
-      : { ingredients: aiRecipeIngredients(recipe, recipe.main ?? []), base_servings: recipe.servings }),
+      : forAllDays(aiRecipeIngredients(recipe, recipe.main ?? []), recipe.servings, dish.max_cover_days)),
   }
 }
 
 /** A recipe from a link brings everything with it: its steps only fit its own ingredients. */
-export function linkedRecipe(recipe: LinkedRecipe): Partial<Dish> {
+export function linkedRecipe(recipe: LinkedRecipe, days = 1): Partial<Dish> {
   return {
     recipe: { steps: recipe.steps, tips: recipe.tips, source: recipe.url },
-    ingredients: aiRecipeIngredients(recipe, recipe.main ?? []),
-    base_servings: recipe.servings,
+    ...forAllDays(aiRecipeIngredients(recipe, recipe.main ?? []), recipe.servings, days),
     ...(recipe.prep_time_minutes ? { prep_time_minutes: recipe.prep_time_minutes } : {}),
   }
 }

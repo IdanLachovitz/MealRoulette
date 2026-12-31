@@ -405,7 +405,8 @@ function DishSheet({
 
   const patch = (p: Partial<Dish>) => {
     const next = { ...draft, ...p }
-    if ('ingredients' in p || 'base_servings' in p || 'fixed_servings' in p || 'prep_time_minutes' in p) listStale.current = true
+    if ('ingredients' in p || 'base_servings' in p || 'fixed_servings' in p || 'max_cover_days' in p || 'prep_time_minutes' in p)
+      listStale.current = true
     setDraft(next)
     void save('dishes', toSave(next))
   }
@@ -475,7 +476,7 @@ function DishSheet({
   /** Puts a recipe read from a link on the dish, in place of what was there. */
   const onLinkRead = (found: LinkedRecipe) => {
     const { recipe, ingredients, base_servings, prep_time_minutes } = latestDraft.current
-    patchLatest(linkedRecipe(found))
+    patchLatest(linkedRecipe(found, latestDraft.current.max_cover_days))
     setLinkOpen(false)
     toast('המתכון מהקישור במנה, למטה תחת "אופן ההכנה"', {
       label: 'בטל',
@@ -593,6 +594,9 @@ function DishSheet({
       <IngredientsEditor
         ingredients={draft.ingredients}
         onChange={(ingredients) => patch({ ingredients })}
+        amountsFor={
+          draft.max_cover_days > 1 ? `הכמויות הן לכל ${draft.max_cover_days} הימים של המנה ביחד.` : undefined
+        }
       />
 
       <EditCard
@@ -654,7 +658,9 @@ function DishSheet({
           />
         </div>
 
-        <span className="field__hint">התכנון לא יציע בישול ליותר ימים ממה שקבעת.</span>
+        <span className="field__hint">
+          המצרכים של המנה הם לכל הימים האלה ביחד. התכנון לא יציע בישול ליותר ימים ממה שקבעת.
+        </span>
       </EditCard>
 
       {draft.recipe && draft.recipe.steps.length > 0 && (

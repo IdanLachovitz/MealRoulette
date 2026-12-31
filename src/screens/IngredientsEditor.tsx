@@ -91,9 +91,12 @@ function AmountInput({
 export function IngredientsEditor({
   ingredients,
   onChange,
+  amountsFor,
 }: {
   ingredients: Ingredient[]
   onChange: (next: Ingredient[]) => void
+  /** What the amounts are for, when it isn't obvious: a dish's are for all its days together. */
+  amountsFor?: string
 }) {
   // The "main" and "fixed amount" toggles aren't shown any more; the main
   // ingredient is still kept, picked automatically (engine/mains.ts), and a
@@ -136,6 +139,7 @@ export function IngredientsEditor({
       }
     >
       <p className="field__hint" style={{ marginTop: 0 }}>
+        {amountsFor && ingredients.length > 0 && <strong>{amountsFor} </strong>}
         {ingredients.length === 0
           ? 'בלי מצרכים המנה עדיין נכנסת לתכנון — היא פשוט לא תוסיף כלום לרשימת הקניות.'
           : 'לחץ על שם, כמות, יחידה או מחלקה כדי לשנות. הכמות והיחידה הן רשות.'}

@@ -26,7 +26,8 @@ it('puts right what was saved before the fixes, once', async () => {
   await db.dishes.put({
     ...blankDish(H, 'עוף', 12.5),
     id: 'dish',
-    ingredients: [{ name: 'עוף', quantity: 200, unit: 'גרם', is_scalable: true, aisle: 'בשר ודגים' }],
+    max_cover_days: 4,
+    ingredients: [{ name: 'עוף', quantity: 800, unit: 'גרם', is_scalable: true, aisle: 'בשר ודגים' }],
   })
   const session = await assignToDay(H, plan, DATES[6], { source_type: 'dish', dish_id: 'dish', minutes: 30 }, DEFAULT_SETTINGS)
   await db.cookSessions.put({ ...session, covers_days: 4, servings: 8 })
