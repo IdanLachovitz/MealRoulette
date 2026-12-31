@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 // @ts-expect-error The app has no Node types.
 import { readFileSync } from 'node:fs'
-import { decodeHtml, recipeLink } from '../../supabase/functions/_shared/page'
+import { decodeHtml, embeddedRecipe, PAGE_LIST, recipeLink } from '../../supabase/functions/_shared/page'
 import { nextTry, RETRY_MS, sendDue, STALE_MS } from '../../supabase/functions/_shared/pushQueue'
 import type { DueRow, PushDeps } from '../../supabase/functions/_shared/pushQueue'
 import { askedServings, pageServings, statedServings } from '../../supabase/functions/_shared/servings'
@@ -81,6 +81,47 @@ describe('the link kept with a recipe', () => {
     ['https://a.co.il/r?gclid=1&n=%F2%E5%E2%E4', 'https://a.co.il/r?n=%F2%E5%E2%E4'],
     ['https://www.tiktok.com/@a/video/1?is_from_webapp=1&web_id=7', 'https://www.tiktok.com/@a/video/1'],
   ])('%s', (from, to) => expect(recipeLink(new URL(from))).toBe(to))
+})
+
+describe('ingredients the embedded recipe leaves out', () => {
+  const CAKE = ['2 ביצים', '1 כוס סוכר', '2 כוסות קמח']
+  const li = (items: string[]) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`
+  const page = (embedded: string[], shown: string, steps = ['טורפים ביצים וסוכר ומוסיפים קמח.', 'ממיסים שוקולד עם שמנת ושופכים.']) =>
+    `<html><head><title>עוגה</title></head><body><p>עוגה עם 1 כוס סוכר בלבד</p>
+    <script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'עוגה', recipeYield: '8 מנות', recipeIngredient: embedded, recipeInstructions: steps })}</script>
+    <h2>המרכיבים</h2>${shown}<h2>אופן ההכנה</h2>${li(steps)}<p>מתכונים נוספים: 7 ק"ג סוכר</p></body></html>`
+  const both = `<p>לעוגה:</p>${li(CAKE)}<p>לגנאש:</p>${li(['150 גרם שוקולד מריר', '150 גרם שמנת מתוקה', '1 כוס סוכר'])}`
+  const shownIn = (text: string) => text.split(PAGE_LIST + '\n')[1]
+
+  it('come from the page, with the names of the groups', () => {
+    const { text, withPage, recipeYield } = embeddedRecipe(page(CAKE, both), 7000)!
+    expect(withPage).toBe(true)
+    expect(recipeYield).toBe('8 מנות')
+    // One in two parts is there under each; nothing from around the list is.
+    expect(shownIn(text).split('\n')).toEqual([
+      'המרכיבים', 'לעוגה:', ...CAKE, 'לגנאש:', '150 גרם שוקולד מריר', '150 גרם שמנת מתוקה', '1 כוס סוכר',
+    ])
+  })
+
+  it('come from the page when the missing group is the first, or only the amounts are missing', () => {
+    expect(shownIn(embeddedRecipe(page(['150 גרם שוקולד מריר', '150 גרם שמנת מתוקה'], both), 7000)!.text)).toContain('2 כוסות קמח')
+    expect(shownIn(embeddedRecipe(page(['ביצים', 'סוכר', 'קמח'], li(CAKE)), 7000)!.text)).toContain('2 כוסות קמח')
+  })
+
+  it('are not looked for when nothing is missing, or the page shows no list', () => {
+    expect(embeddedRecipe(page(CAKE, li(CAKE)), 7000)).toMatchObject({ withPage: false })
+    expect(embeddedRecipe(page(CAKE, ''), 7000)).toMatchObject({ withPage: false })
+  })
+
+  it('never push the recipe itself out of the room there is, or lose half a line', () => {
+    const own = embeddedRecipe(page(CAKE, ''), 7000)!.text
+    for (let max = own.length; max < own.length + 200; max++) {
+      const { text } = embeddedRecipe(page(CAKE, both), max)!
+      expect(text.length).toBeLessThanOrEqual(max)
+      expect(text.startsWith(own)).toBe(true)
+      for (const line of shownIn(text)?.split('\n') ?? []) expect(both + 'המרכיבים').toContain(line)
+    }
+  })
 })
 
 describe('sending notifications', () => {
