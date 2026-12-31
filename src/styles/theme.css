@@ -770,6 +770,21 @@ body {
   will-change: transform;
 }
 
+/* On the way to an end of the bar, where the bounce would carry the pill out of
+   it (engine/pillMotion.ts). Two classes, to win over a pill's own transition. */
+.nav__pill.nav__pill--flat {
+  transition-timing-function: var(--ease-out);
+}
+
+/* Resting against an end, the landing squash stays on the inner side of it. */
+.nav__pill--left .nav__pill-fill {
+  transform-origin: left;
+}
+
+.nav__pill--right .nav__pill-fill {
+  transform-origin: right;
+}
+
 /* The fill is its own element so its settle-bounce (a transform) can run
    without fighting the outer element's translateX. */
 .nav__pill-fill {
@@ -788,6 +803,18 @@ body {
   0% {
     transform: scaleX(1.1);
   }
+  45% {
+    transform: scaleX(0.9);
+  }
+}
+
+/* A tap quicker than the pill leaves it at the far end while the squash runs,
+   where any widening would stick out. Between ends it only narrows. */
+.nav__pill--flat .nav__pill-fill--settle {
+  animation-name: nav-pill-settle-in;
+}
+
+@keyframes nav-pill-settle-in {
   45% {
     transform: scaleX(0.9);
   }
@@ -3338,6 +3365,7 @@ button.field__select {
 
 .aisle {
   margin-bottom: 18px;
+  isolation: isolate;
 }
 
 .aisle__head {
@@ -3351,6 +3379,9 @@ button.field__select {
 }
 
 .item {
+  /* Over the ticked lines, which slide to the end of the aisle behind it. */
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3367,6 +3398,7 @@ button.field__select {
 }
 
 .item--checked {
+  z-index: 0;
   opacity: 0.5;
   background: transparent;
   box-shadow: none;

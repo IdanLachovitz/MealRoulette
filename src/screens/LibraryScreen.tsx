@@ -38,6 +38,7 @@ import { soaksOvernight } from '../engine/soak'
 import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe, type LinkedRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
 import { matchesSearch } from '../engine/search'
+import { libraryCount } from '../engine/words'
 import { applyFixedServings, applyPrepTime, deleteDish, refreshListsFor, upcomingSessionsOf } from '../services/week'
 import { formatMinutes } from '../engine/dates'
 import type { Component, ComponentType, Dish } from '../types'
@@ -64,8 +65,8 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   const components = useLiveQuery(
     async () => alive(await db.components.where('household_id').equals(householdId).toArray()),
     [householdId],
-    [] as Component[],
   )
+  const loading = dishesQuery === undefined || components === undefined
 
   const filter = useMemo(
     () => ({ max: settings.max_prep_time_filter, min: settings.min_prep_time_filter }),
@@ -113,7 +114,11 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   )
   useWallpaper(mosaic)
 
-  const noun = tab === 'dish' ? (visible.length === 1 ? 'מנה' : 'מנות') : visible.length === 1 ? 'פריט' : 'פריטים'
+  const count = libraryCount(
+    loading ? undefined : visible.length,
+    tab !== 'dish' ? 'component' : showingFavs ? 'favorite' : 'dish',
+    excludedCount,
+  )
 
   return (
     <div className="library">
@@ -145,11 +150,8 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
           </button>
         )}
       </HeaderActions>
-      <HeaderSubtitle>
-        {visible.length} {noun}
-        {showingFavs && ' מועדפות'}
-        {excludedCount > 0 && `, ${excludedCount} כבויים`}
-      </HeaderSubtitle>
+      {/* A space while loading, so the line keeps its height and place. */}
+      <HeaderSubtitle>{count ?? '\u00a0'}</HeaderSubtitle>
 
       {/* The search and the prep-time filter share a row, the filter as the
           same one button that opens its four choices as on the roulette
@@ -205,7 +207,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       )}
       {choosingPhotos && <PhotoChoiceSheet rows={photoRows} onClose={() => setChoosingPhotos(false)} />}
 
-      {dishesQuery === undefined ? null : visible.length === 0 ? (
+      {loading ? null : visible.length === 0 ? (
         <EmptyState
           icon="📋"
           title={

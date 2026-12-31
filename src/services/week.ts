@@ -256,6 +256,18 @@ export async function undoSince(before: WeekSnapshot): Promise<() => Promise<voi
   }
 }
 
+/**
+ * A week for the screen: its plan, days and cooks from one moment. Read apart,
+ * new cooks met the days from before them for a frame or two, and a cook next to
+ * a "free" day that wasn't free offered to make more of it.
+ */
+export function weekView(planId: string) {
+  return db.transaction('r', db.weekPlans, db.cookSessions, db.daySlots, async () => {
+    const plan = await db.weekPlans.get(planId)
+    return plan && { plan, ...(await loadWeek(planId)) }
+  })
+}
+
 export async function loadWeek(planId: string) {
   const [sessions, days] = await Promise.all([
     db.cookSessions.where('week_plan_id').equals(planId).toArray(),
@@ -552,6 +564,21 @@ export function stepSessionDiners(sessionId: string, by: number, settings: House
   }
   stepping = stepping.then(step, step)
   return stepping
+}
+
+let ticking: Promise<void> = Promise.resolve()
+/**
+ * Ticks a shopping line, or unticks it, by what is stored and one tap at a time:
+ * the second of two quick taps used to go by the row on screen, from before the
+ * first one, and ticked the line again instead of taking the tick back.
+ */
+export function toggleBought(itemId: string): Promise<void> {
+  const step = async () => {
+    const item = await db.shoppingItems.get(itemId)
+    if (item && !item.deleted_at) await save('shopping_items', { ...item, is_checked: !item.is_checked })
+  }
+  ticking = ticking.then(step, step)
+  return ticking
 }
 
 /** "Guests on Friday": this one cook for a different number of people. */

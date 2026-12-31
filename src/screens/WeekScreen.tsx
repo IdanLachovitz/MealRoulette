@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
-import { alive, save } from '../db/repo'
+import { save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { dayBands } from '../engine/dayBands'
@@ -44,6 +44,7 @@ import {
   stepSessionDiners,
   undoSince,
   refreshListsFor,
+  weekView,
 } from '../services/week'
 import type { Component, CookDayChoice, CookSession, DaySlot, Dish, PlanningParams, WeekPlan } from '../types'
 
@@ -69,7 +70,8 @@ export function WeekScreen({
 }) {
   const { settings, toast } = useApp()
   const desktop = useIsDesktop()
-  const [plan, setPlan] = useState<WeekPlan | null>(null)
+  /** The week asked for. What's shown is `plan`, below. */
+  const [opened, setOpened] = useState<WeekPlan | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [notices, setNotices] = useState<PlanNotice[]>([])
   // Stores only the id, not a snapshot of the session — CookSession objects
@@ -132,44 +134,38 @@ export function WeekScreen({
     // whichever of them finishes loading last.
     let cancelled = false
     void ensureWeekPlan(householdId, weekStart, settings).then((p) => {
-      if (!cancelled) setPlan(p)
+      if (!cancelled) setOpened(p)
     })
     return () => {
       cancelled = true
     }
   }, [householdId, weekStart, settings])
 
+  // Everything about the week in one read, its plan row included: useLiveQuery
+  // goes on giving the last week until the next one is read, so the dates, the
+  // days and the cooks on screen always belong together and change together.
+  const week = useLiveQuery(async () => (opened ? await weekView(opened.id) : undefined), [opened?.id])
+  const plan = week?.plan
+  const days = week?.days
+  const sessions = week?.sessions
+
   // A different week starts back on its default day, without what the planner
   // had to say about the last one.
   useEffect(() => {
     setSelDate(null)
     setNotices([])
-  }, [weekOffset])
-  // `plan` is the row as it was when the week was opened. The wizard starts from
-  // what was chosen last, which planning writes to the stored one.
-  const storedPlan = useLiveQuery(async () => (plan ? await db.weekPlans.get(plan.id) : undefined), [plan?.id])
+  }, [plan?.id])
 
-  const days = useLiveQuery(
-    async () => (plan ? alive(await db.daySlots.where('week_plan_id').equals(plan.id).toArray()) : []),
-    [plan?.id],
-    [] as DaySlot[],
-  )
-  const sessions = useLiveQuery(
-    async () =>
-      plan ? alive(await db.cookSessions.where('week_plan_id').equals(plan.id).toArray()) : [],
-    [plan?.id],
-    [] as CookSession[],
-  )
+  // No defaults: undefined while loading, so a cook isn't called "מנה שנמחקה"
+  // and the library isn't called empty before they're in.
   const dishes = useLiveQuery(
     () => db.dishes.where('household_id').equals(householdId).toArray(),
     [householdId],
-    [] as Dish[],
   )
 
   const components = useLiveQuery(
     () => db.components.where('household_id').equals(householdId).toArray(),
     [householdId],
-    [],
   )
 
   const dishById = useMemo(() => new Map((dishes ?? []).map((d) => [d.id, d])), [dishes])
@@ -256,10 +252,11 @@ export function WeekScreen({
   })()
   const day: DaySlot | undefined = sortedDays[selIndex]
   const nextDay: DaySlot | undefined = sortedDays[selIndex + 1]
+  const loading = !plan || !day || !dishes || !components
   // Here and not next to the strip's markup: hooks have to run before the early
-  // returns below. No day until the plan is in too: the strip isn't on screen
+  // returns below. No day until everything is in: the strip isn't on screen
   // before that, and the pill is only placed when the day changes.
-  const strip = useSlidingPill(plan ? day?.date : undefined, setSelDate, 'day-strip__pill')
+  const strip = useSlidingPill(loading ? undefined : day.date, setSelDate, 'day-strip__pill')
   const sessionOf = (d: DaySlot | undefined) =>
     d?.cook_session_id ? sessionById.get(d.cook_session_id) : undefined
   const session = sessionOf(day)
@@ -268,7 +265,7 @@ export function WeekScreen({
 
   // The selected day's dish is the wallpaper; a day with nothing on it gets
   // the plain gradient.
-  useWallpaper([pic?.imageUrl])
+  useWallpaper(loading ? null : [pic?.imageUrl])
 
   // Moving between days deals the cards: the new one comes in from the side
   // you're moving toward (the next day waits on the left, where it peeks
@@ -402,9 +399,9 @@ export function WeekScreen({
     </HeaderActions>
   )
 
-  if (!plan || !day) return <>{weekArrows}<div className="muted">טוען…</div></>
+  if (loading) return <>{weekArrows}<div className="muted">טוען…</div></>
 
-  const libraryEmpty = (dishes ?? []).filter((d) => !d.deleted_at).length === 0
+  const libraryEmpty = dishes.filter((d) => !d.deleted_at).length === 0
   const kind = day.role
 
   // "היום, ראשון" / "מחר, שני" / "שלישי, שאריות" — the line above the dish name.
@@ -523,7 +520,7 @@ export function WeekScreen({
     <div className="week">
       {weekArrows}
       <HeaderSubtitle>
-        <FitLine as="span" className="topbar__dates" text={formatWeekRange(weekStart)} />
+        <FitLine as="span" className="topbar__dates" text={formatWeekRange(plan.week_start_date)} />
       </HeaderSubtitle>
 
       {/* The seven days as one row of tabs. A caramel band behind
@@ -820,7 +817,8 @@ export function WeekScreen({
 
       {wizardOpen && (
         <PlanningWizard
-          initial={(storedPlan?.id === plan.id ? storedPlan : plan).planning_params}
+          // As stored now, so it starts from what was chosen last.
+          initial={plan.planning_params}
           weekDays={wizardDays}
           onClose={() => setWizardOpen(false)}
           onRun={runWizard}

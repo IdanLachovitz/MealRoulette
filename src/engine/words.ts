@@ -8,6 +8,26 @@ export function counted(n: number, one: string, many: string): string {
   return n === 1 ? one : `${n} ${many}`
 }
 
+/**
+ * The line under the library's title. Null while the library is still being
+ * read: "0 מנות" is only for one that is really empty. `off` is how many
+ * dishes and components are turned off.
+ */
+export function libraryCount(
+  shown: number | undefined,
+  kind: 'dish' | 'favorite' | 'component',
+  off: number,
+): string | null {
+  if (shown === undefined) return null
+  const count =
+    kind === 'component'
+      ? counted(shown, 'פריט אחד', 'פריטים')
+      : kind === 'favorite'
+        ? counted(shown, 'מנה אחת מועדפת', 'מנות מועדפות')
+        : counted(shown, 'מנה אחת', 'מנות')
+  return off > 0 ? `${count}, ${counted(off, 'אחד כבוי', 'כבויים')}` : count
+}
+
 /** "נוספו 3 מנות ורכיב אחד", leaving out a kind nothing was added of. */
 export function addedText(dishes: number, components: number): string {
   const parts: string[] = []

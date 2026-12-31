@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, newId, now, remove, save } from '../db/repo'
@@ -10,11 +10,13 @@ import { IngredientIcon } from '../components/IngredientIcon'
 import { guessAisle } from '../engine/ingredient-art'
 import { formatQuantity } from '../engine/shopping'
 import { splitByFridge } from '../engine/fridge'
+import { byTick, settle, SETTLE_MS, waiting } from '../engine/tickOrder'
+import type { Settled } from '../engine/tickOrder'
 import { addDays, formatWeekRange } from '../engine/dates'
 import { HeaderSubtitle } from '../components/shell'
-import { currentWeekStart, ensureWeekPlan, regenerateShoppingList } from '../services/week'
+import { currentWeekStart, ensureWeekPlan, regenerateShoppingList, toggleBought } from '../services/week'
 import { AISLES } from '../types'
-import type { Aisle, FridgeItem, ShoppingItem, Unit, WeekPlan } from '../types'
+import type { Aisle, ShoppingItem, Unit, WeekPlan } from '../types'
 
 /** Step size and starting amount for each unit — grams move in 50s, a
  * kilo/cup in halves, everything else one at a time. */
@@ -31,7 +33,8 @@ const UNIT_STEP: Record<Unit, number> = {
 
 export function ShoppingScreen({ householdId }: { householdId: string }) {
   const { settings, toast } = useApp()
-  const [plan, setPlan] = useState<WeekPlan | null>(null)
+  /** The week asked for. What's shown is `plan`, below. */
+  const [opened, setOpened] = useState<WeekPlan | null>(null)
   const [adding, setAdding] = useState(false)
   // 0 = this week, 1 = next week. The shopping for a week is usually done just
   // before it starts, and its list was already being built, only never shown.
@@ -42,19 +45,26 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
   useEffect(() => {
     let cancelled = false
     void ensureWeekPlan(householdId, weekStart, settings).then((p) => {
-      if (!cancelled) setPlan(p)
+      if (!cancelled) setOpened(p)
     })
     return () => {
       cancelled = true
     }
   }, [householdId, weekStart, settings])
 
-  const items = useLiveQuery(
+  // The list together with the week it's for: when the week changes, the screen
+  // stays whole on the old one until the new list is read, rather than showing
+  // one week's lines under the other's dates. No default, here and for the
+  // fridge: undefined while loading, so "הרשימה ריקה" never flashes.
+  const list = useLiveQuery(
     async () =>
-      plan ? alive(await db.shoppingItems.where('week_plan_id').equals(plan.id).toArray()) : [],
-    [plan?.id],
-    [] as ShoppingItem[],
+      opened
+        ? { plan: opened, items: alive(await db.shoppingItems.where('week_plan_id').equals(opened.id).toArray()) }
+        : undefined,
+    [opened?.id],
   )
+  const plan = list?.plan
+  const items = list?.items
 
   // The fridge is per-device and never syncs, while the list is shared, so
   // nothing is written back: each phone just sorts the list against its own
@@ -63,12 +73,27 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
   const fridgeItems = useLiveQuery(
     () => db.fridgeItems.where('household_id').equals(householdId).toArray(),
     [householdId],
-    [] as FridgeItem[],
   )
   const { toBuy, atHome } = useMemo(
     () => splitByFridge(items ?? [], (fridgeItems ?? []).map((f) => f.name)),
     [items, fridgeItems],
   )
+
+  // Ticked lines move to the end of their aisle a moment after the last tick,
+  // not under the finger (engine/tickOrder.ts).
+  const [settled, setSettled] = useState<Settled>(() => new Map())
+  const moving = waiting(items ?? [], settled)
+  const latest = useRef<ShoppingItem[]>([])
+  latest.current = items ?? []
+  useEffect(() => {
+    if (!moving) setSettled(settle(items ?? []))
+  }, [moving, items])
+  // Apart from the one above, so another write to the list doesn't start the wait over.
+  useEffect(() => {
+    if (!moving) return
+    const t = window.setTimeout(() => setSettled(settle(latest.current)), SETTLE_MS)
+    return () => window.clearTimeout(t)
+  }, [moving])
 
   const grouped = useMemo(() => {
     const map = new Map<Aisle, ShoppingItem[]>()
@@ -76,15 +101,10 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
     for (const item of toBuy) {
       map.get(item.aisle)?.push(item)
     }
-    // FR-7.7 — checked items sink to the bottom of their group.
-    for (const list of map.values()) {
-      list.sort((a, b) => {
-        if (a.is_checked !== b.is_checked) return a.is_checked ? 1 : -1
-        return a.name.localeCompare(b.name, 'he')
-      })
-    }
-    return [...map.entries()].filter(([, list]) => list.length > 0)
-  }, [toBuy])
+    return [...map.entries()]
+      .filter(([, list]) => list.length > 0)
+      .map(([aisle, list]) => [aisle, byTick(list, settled)] as const)
+  }, [toBuy, settled])
 
   // "נקנו" counts only what actually has to be bought.
   const total = toBuy.length
@@ -125,11 +145,11 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
     }
   }
 
-  if (!plan) return <div className="muted">טוען…</div>
+  if (!plan || !items || !fridgeItems) return <div className="muted">טוען…</div>
 
   return (
     <div>
-      <HeaderSubtitle>{formatWeekRange(weekStart)}</HeaderSubtitle>
+      <HeaderSubtitle>{formatWeekRange(plan.week_start_date)}</HeaderSubtitle>
       <div className="segmented" style={{ marginBottom: 12 }} role="group" aria-label="איזה שבוע">
         {[0, 1].map((offset) => (
           <button
@@ -157,7 +177,7 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
           >
             ↻ רענון
           </button>
-          <button className="btn btn--sm btn--ghost" onClick={() => void share()} disabled={(items?.length ?? 0) === 0}>
+          <button className="btn btn--sm btn--ghost" onClick={() => void share()} disabled={items.length === 0}>
             שיתוף
           </button>
           <button className="btn btn--sm btn--primary" onClick={() => setAdding(true)}>
@@ -166,7 +186,7 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
         </div>
       </div>
 
-      {(items?.length ?? 0) === 0 ? (
+      {items.length === 0 ? (
         <EmptyState
           icon="🛒"
           title="הרשימה ריקה"
@@ -180,15 +200,7 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
       ) : (
         <div className="aisles">
         {grouped.map(([aisle, list]) => (
-          <div key={aisle} className="aisle">
-            <div className="aisle__head">
-              <span>{aisle}</span>
-              <span>{list.filter((i) => i.is_checked).length}/{list.length}</span>
-            </div>
-            {list.map((item) => (
-              <ItemRow key={item.id} item={item} />
-            ))}
-          </div>
+          <AisleGroup key={aisle} aisle={aisle} list={list} />
         ))}
         </div>
       )}
@@ -219,6 +231,51 @@ export function ShoppingScreen({ householdId }: { householdId: string }) {
   )
 }
 
+const SLIDE_MS = 280
+
+/** One aisle's lines. When their order changes, each slides from where it was to its new place. */
+function AisleGroup({ aisle, list }: { aisle: Aisle; list: ShoppingItem[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const last = useRef<{ ids: string[]; tops: Map<string, number> } | null>(null)
+  useLayoutEffect(() => {
+    const group = ref.current
+    if (!group) return
+    const rows = [...group.querySelectorAll<HTMLElement>('.item')]
+    const ids = list.map((i) => i.id)
+    // offsetTop, which a slide still running doesn't affect, and from the aisle's
+    // own top, as the page above it may have moved too.
+    const tops = new Map(rows.map((row, i) => [ids[i], row.offsetTop - group.offsetTop]))
+    const before = last.current
+    last.current = { ids, tops }
+    // Only for lines that changed places: one added or deleted isn't a move.
+    if (!before || before.ids.join() === ids.join() || before.ids.length !== ids.length) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    rows.forEach((row, i) => {
+      const from = before.tops.get(ids[i])
+      if (from === undefined) return
+      // Caught mid-slide, it goes on from where it is on the screen.
+      const at = from + new DOMMatrixReadOnly(getComputedStyle(row).transform).m42 - tops.get(ids[i])!
+      row.getAnimations().forEach((a) => a instanceof CSSTransition || a.cancel())
+      if (Math.abs(at) < 1) return
+      row.animate([{ transform: `translateY(${at}px)` }, { transform: 'none' }], {
+        duration: SLIDE_MS,
+        easing: 'cubic-bezier(0.2, 0, 0, 1)', // --ease-em
+      })
+    })
+  })
+  return (
+    <div ref={ref} className="aisle">
+      <div className="aisle__head">
+        <span>{aisle}</span>
+        <span>{list.filter((i) => i.is_checked).length}/{list.length}</span>
+      </div>
+      {list.map((item) => (
+        <ItemRow key={item.id} item={item} />
+      ))}
+    </div>
+  )
+}
+
 function ItemRow({ item }: { item: ShoppingItem }) {
   const { toast } = useApp()
   const onDelete = async () => {
@@ -231,7 +288,7 @@ function ItemRow({ item }: { item: ShoppingItem }) {
         className="row"
         style={{ flex: 1, gap: 10, minHeight: 32 }}
         aria-pressed={item.is_checked}
-        onClick={() => void save('shopping_items', { ...item, is_checked: !item.is_checked })}
+        onClick={() => void toggleBought(item.id)}
       >
         <span className="item__box" aria-hidden="true">
           {item.is_checked ? '✓' : ''}

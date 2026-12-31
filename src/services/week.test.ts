@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { addDays } from '../engine/dates'
-import { applyPrepTime, assignToDay, deleteSession, logCooked, setDayRole, loadWeek, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
+import { applyPrepTime, assignToDay, deleteSession, logCooked, setDayRole, loadWeek, toggleBought, weekView, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
 import { blankDish } from '../db/seed'
 import { DEFAULT_SETTINGS } from '../types'
 import type { CookSession, DaySlot, WeekPlan } from '../types'
@@ -286,6 +286,28 @@ describe('a cook near the end of the week, and one marked by mistake', () => {
     expect(await history()).toHaveLength(1)
     await deleteSession((await loadWeek(PLAN_ID)).sessions[0], DEFAULT_SETTINGS)
     expect(await history()).toHaveLength(0)
+  })
+
+  it('takes a tick back on the second of two quick taps', async () => {
+    await assignToDay(
+      HOUSEHOLD_ID, plan, WEEK_DATES[1], { source_type: 'dish', dish_id: 'dish-1', minutes: 30 }, DEFAULT_SETTINGS,
+    )
+    const [line] = await list()
+    await toggleBought(line.id)
+    expect((await list())[0].is_checked).toBe(true)
+    await Promise.all([toggleBought(line.id), toggleBought(line.id)])
+    expect((await list())[0].is_checked).toBe(true)
+  })
+
+  it('reads a week for the screen with its own plan, days and cooks', async () => {
+    const session = await assignToDay(
+      HOUSEHOLD_ID, plan, WEEK_DATES[1], { source_type: 'dish', dish_id: 'dish-1', minutes: 30 }, DEFAULT_SETTINGS,
+    )
+    const week = (await weekView(PLAN_ID))!
+    expect(week.plan.id).toBe(PLAN_ID)
+    expect(week.days.map((d) => d.date)).toEqual(WEEK_DATES)
+    expect(week.sessions.map((s) => s.id)).toEqual([session.id])
+    expect(await weekView('no-such-week')).toBeUndefined()
   })
 
   it('keeps the tick of a line saved before keys went by stems', async () => {

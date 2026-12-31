@@ -1,5 +1,25 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import { pillMove } from '../engine/pillMotion'
+import type { PillBox, PillMove } from '../engine/pillMotion'
+
+export type PillPlace = PillBox & PillMove
+
+/**
+ * Where the pill goes next and how, from where it is on the screen now, which
+ * may be halfway through its last move. `el` is the pill, once there is one.
+ */
+export function placePill(el: HTMLElement | null, to: PillBox, items: PillBox[]) {
+  const style = el && getComputedStyle(el)
+  const from = style && { offset: new DOMMatrixReadOnly(style.transform).m41, width: parseFloat(style.width) }
+  const move = pillMove(from, to, items)
+  // Measured again in the same place, it keeps the move it's making.
+  return (last: PillPlace | null): PillPlace =>
+    last && last.offset === to.offset && last.width === to.width ? last : { ...to, ...move }
+}
+
+export const pillClasses = (p: PillPlace) =>
+  `nav__pill${p.flat ? ' nav__pill--flat' : ''}${p.edge ? ` nav__pill--${p.edge}` : ''}`
 
 /**
  * The bottom bar's sliding pill for any row of choices: it glides to the choice
@@ -15,7 +35,8 @@ export function useSlidingPill<T extends string>(
 ) {
   const barRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef(new Map<T, HTMLButtonElement>())
-  const [pill, setPill] = useState<{ offset: number; width: number } | null>(null)
+  const pillRef = useRef<HTMLDivElement>(null)
+  const [pill, setPill] = useState<PillPlace | null>(null)
   const [settling, setSettling] = useState(false)
   // The choice under the finger mid-drag. In a ref too: a quick drag can end
   // before React has re-rendered with the state.
@@ -28,7 +49,8 @@ export function useSlidingPill<T extends string>(
     const bar = barRef.current
     const item = shown !== undefined && itemRefs.current.get(shown)
     // offsetLeft, not the on-screen rectangle: the sheet around it may be mid-animation.
-    if (bar && item) setPill({ offset: item.offsetLeft, width: item.offsetWidth })
+    const box = (el: HTMLElement) => ({ offset: el.offsetLeft, width: el.offsetWidth })
+    if (bar && item) setPill(placePill(pillRef.current, box(item), [...itemRefs.current.values()].map(box)))
   }, [shown])
 
   useLayoutEffect(() => {
@@ -85,7 +107,7 @@ export function useSlidingPill<T extends string>(
     else itemRefs.current.delete(id)
   }
   const pillEl = pill && (
-    <div className={`nav__pill ${pillClass}`} style={{ width: pill.width, transform: `translateX(${pill.offset}px)` }}>
+    <div ref={pillRef} className={`${pillClasses(pill)} ${pillClass}`} style={{ width: pill.width, transform: `translateX(${pill.offset}px)` }}>
       <div
         className={`nav__pill-fill${settling ? ' nav__pill-fill--settle' : ''}`}
         onAnimationEnd={() => setSettling(false)}

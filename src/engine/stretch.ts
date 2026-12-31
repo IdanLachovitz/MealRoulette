@@ -28,6 +28,12 @@ export function stretchSuggestion(
   // Leftover days dragged to arbitrary dates aren't a plain "one more day".
   if (session.covered_dates) return null
 
+  // A cook is saved a moment before the week's days are laid out around it, and
+  // until then the days next to it look empty even when the same plan fills
+  // them. Its own day pointing back at it is the sign that they're up to date.
+  const own = days.find((d) => d.date === session.cook_date)
+  if (own?.cook_session_id !== session.id) return null
+
   const date = addDays(session.cook_date, session.covers_days)
   const next = days.find((d) => d.date === date)
   // Off the end of the week, a day marked "not cooking", or already taken.

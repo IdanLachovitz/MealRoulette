@@ -25,7 +25,7 @@ import { exportLibrary, importBackup } from '../services/backup'
 import { applyDinersChange } from '../services/week'
 import { daysBetween, toISODate } from '../engine/dates'
 import { addedText, counted } from '../engine/words'
-import type { Component, CookHistory, Dish, Household } from '../types'
+import type { Dish, Household } from '../types'
 import { COMPONENT_LABEL } from '../types'
 
 export function SettingsScreen({ householdId }: { householdId: string }) {
@@ -377,7 +377,6 @@ function DishImagesSection({
   const dishes = useLiveQuery(
     async () => alive(await db.dishes.where('household_id').equals(householdId).toArray()),
     [householdId],
-    [] as Dish[],
   )
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0 })
@@ -464,7 +463,9 @@ function DishImagesSection({
             disabled={missing.length === 0}
             onClick={() => void run()}
           >
-            {missing.length === 0
+            {!dishes
+              ? '\u00a0' // still reading them
+              : missing.length === 0
               ? 'לכל המנות כבר יש תמונה'
               : missing.length === 1
                 ? 'יצירת תמונה למנה אחת 🎨'
@@ -815,21 +816,20 @@ const shortDate = (iso: string) => {
 
 /** FR-5.6 — what was cooked, when, and how often over the last three months. */
 function HistorySection({ householdId }: { householdId: string }) {
+  // No defaults: undefined while loading, so "עוד לא בושל כלום" and "פריט שנמחק"
+  // never flash over a history that is there.
   const history = useLiveQuery(
     async () => alive(await db.cookHistory.where('household_id').equals(householdId).toArray()),
     [householdId],
-    [] as CookHistory[],
   )
   // Deleted ones too: what was cooked keeps its name after it leaves the library.
   const dishes = useLiveQuery(
     () => db.dishes.where('household_id').equals(householdId).toArray(),
     [householdId],
-    [] as Dish[],
   )
   const components = useLiveQuery(
     () => db.components.where('household_id').equals(householdId).toArray(),
     [householdId],
-    [] as Component[],
   )
 
   const today = toISODate(new Date())
@@ -869,6 +869,8 @@ function HistorySection({ householdId }: { householdId: string }) {
     ],
     [dishes, components],
   )
+
+  if (!history || !dishes || !components) return null
 
   return (
     <div>

@@ -10,6 +10,8 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { Onboarding } from './screens/Onboarding'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
+import { pillClasses, placePill } from './components/GlassSegmented'
+import type { PillPlace } from './components/GlassSegmented'
 import { useIsDesktop } from './components/device'
 import { ShellContext, Wallpaper, barColorFor, useGlidingColor, useImageSample } from './components/shell'
 import { dayName } from './engine/dates'
@@ -136,7 +138,8 @@ function Shell() {
   // or device. Width itself never actually changes between tabs (they're
   // equal-width flex items), only on a resize, so it doesn't need to be
   // part of the animated path at all.
-  const [pillRect, setPillRect] = useState<{ offset: number; width: number } | null>(null)
+  const [pillRect, setPillRect] = useState<PillPlace | null>(null)
+  const pillRef = useRef<HTMLDivElement>(null)
   const [pillSettling, setPillSettling] = useState(false)
   const dragPointerId = useRef<number | null>(null)
   // Which tab a finger is currently over mid-drag — separate from `tab`
@@ -159,8 +162,11 @@ function Shell() {
       return
     }
     const navBox = navEl.getBoundingClientRect()
-    const itemBox = itemEl.getBoundingClientRect()
-    setPillRect({ offset: itemBox.left - navBox.left, width: itemBox.width })
+    const box = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect()
+      return { offset: r.left - navBox.left, width: r.width }
+    }
+    setPillRect(placePill(pillRef.current, box(itemEl), [...itemRefs.current.values()].map(box)))
   }, [])
 
   // useLayoutEffect, not useEffect — measuring after paint would let the
@@ -336,7 +342,8 @@ function Shell() {
         >
           {pillRect && (
             <div
-              className="nav__pill"
+              ref={pillRef}
+              className={pillClasses(pillRect)}
               style={{ width: pillRect.width, transform: `translateX(${pillRect.offset}px)` }}
             >
               {/* Position (outer, transform) and the settle squash (inner)

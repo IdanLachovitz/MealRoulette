@@ -56,10 +56,10 @@ export function PickDishSheet({
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
 
+  // undefined until read, so "המאגר ריק" never flashes as the sheet opens.
   const dishes = useLiveQuery(
     async () => alive(await db.dishes.where('household_id').equals(householdId).toArray()),
     [householdId],
-    [] as Dish[],
   )
 
   const visible = useMemo(() => {
@@ -196,7 +196,7 @@ export function PickDishSheet({
       {/* A steady height, so the sheet doesn't drop down the screen as a
           search narrows the list to a dish or two. */}
       <div style={{ minHeight: 'min(45vh, 360px)' }}>
-      {visible.length === 0 ? (
+      {dishes === undefined ? null : visible.length === 0 ? (
         <EmptyState
           icon="🍲"
           title={
