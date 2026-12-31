@@ -49,6 +49,19 @@
       rel="stylesheet"
     />
     <title>בישולי</title>
+    <!-- The theme chosen in the app, before anything is painted: state.tsx sets
+         it too, but only once the app has started, so a phone in light mode
+         showed a light screen first and then jumped to the chosen dark. -->
+    <script>
+      try {
+        const theme = localStorage.getItem('theme')
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.setAttribute('data-theme', theme)
+          const bar = document.getElementById('theme-color-' + theme).content
+          for (const id of ['theme-color-light', 'theme-color-dark']) document.getElementById(id).content = bar
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

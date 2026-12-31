@@ -10,6 +10,7 @@ import type { Household, HouseholdSettings } from './types'
 import { getSyncState, onPlanChange, startSync, subscribeSync } from './sync/sync'
 import { writeWaitingRecipes } from './services/recipes'
 import { cleanOldData } from './services/cleanup'
+import { opening, readHousehold } from './services/opening'
 import { fixOldServings, repairWeeks } from './services/week'
 
 onPlanChange((householdId) => repairWeeks(householdId))
@@ -22,6 +23,7 @@ interface ToastMessage {
 }
 
 interface AppState {
+  /** Null while `ready` is false, and after that only when there is no kitchen yet. */
   household: Household | null
   /** The household's settings, plus the photos chosen on this phone alone (never saved with them). */
   settings: HouseholdSettings & { my_photos: MyPhotos }
@@ -47,8 +49,7 @@ export function useApp(): AppState {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [householdId, setHouseholdId] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
+  const [householdId, setHouseholdId] = useState<string | null | undefined>(undefined) // undefined: not read yet
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [theme, setThemeState] = useState<'light' | 'dark' | 'system'>(
     () => (localStorage.getItem('theme') as 'light' | 'dark' | 'system') ?? 'system',
@@ -68,10 +69,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    void currentHouseholdId().then((id) => {
-      setHouseholdId(id || null)
-      setReady(true)
-    })
+    void currentHouseholdId().then((id) => setHouseholdId(id || null))
   }, [])
 
   // Re-read the household id after onboarding writes it.
@@ -86,11 +84,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('household-changed', handler)
   }, [refreshHousehold])
 
-  const household = useLiveQuery(
-    async () => (householdId ? ((await db.households.get(householdId)) ?? null) : null),
-    [householdId],
-    null,
-  )
+  // No default: undefined is "still being read", which null ("there is none")
+  // used to stand for too, so the welcome screen flashed on every open. When
+  // the id changes it keeps the last answer until the new one is in.
+  const householdRead = useLiveQuery(() => readHousehold(householdId), [householdId])
 
   useEffect(() => {
     if (!householdId) return
@@ -145,13 +142,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (): Promise<MyPhotos> =>
       Object.fromEntries((await db.photoChoices.toArray()).filter((c) => c.use === 'mine').map((c) => [c.dish_id, c.mine])),
     [],
-    NO_PHOTOS,
   )
+
+  const { ready, household } = opening(householdId, householdRead, myPhotos !== undefined)
 
   // Merged with the defaults so a household saved before a settings key existed
   // still reads a real value for it instead of undefined.
   const settings = useMemo(
-    () => ({ ...DEFAULT_SETTINGS, ...(household?.settings ?? {}), my_photos: myPhotos }),
+    () => ({ ...DEFAULT_SETTINGS, ...(household?.settings ?? {}), my_photos: myPhotos ?? NO_PHOTOS }),
     [household?.settings, myPhotos],
   )
 
@@ -187,7 +185,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      household: household ?? null,
+      household,
       settings,
       ready,
       updateSettings,
