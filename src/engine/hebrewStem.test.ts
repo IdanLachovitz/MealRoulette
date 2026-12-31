@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import seedData from '../db/seed-data.json'
-import { matchKey } from './shopping'
 import { stem } from './hebrewStem'
 
 describe('stem', () => {
@@ -30,7 +29,7 @@ describe('stem', () => {
     const groups = new Map<string, Set<string>>()
     for (const item of [...seedData.dishes, ...seedData.components]) {
       for (const { name } of item.ingredients) {
-        const key = matchKey(name, null)
+        const key = name.trim().split(/\s+/).map(stem).join(' ')
         groups.set(key, (groups.get(key) ?? new Set()).add(name))
       }
     }

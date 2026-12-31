@@ -212,6 +212,17 @@ describe('buildShoppingList — scaling', () => {
     expect(items.map((i) => [i.name, i.quantity_text])).toEqual([['עוף', '']])
   })
 
+  it('makes one line of two names for the same thing, under the plainer one', () => {
+    const rice = (name: string) => ({
+      ingredient: ing({ name, quantity: 3, unit: 'כוס' }),
+      targetServings: 2,
+      baseServings: 2,
+    })
+    for (const names of [['אורז לבן', 'אורז'], ['אורז', 'אורז לבן']]) {
+      expect(aggregate(names.map(rice)).map((i) => [i.name, i.quantity_text])).toEqual([['אורז', '6 כוסות']])
+    }
+  })
+
   it('makes one line of singular and plural', () => {
     const line = (name: string) => ({ ingredient: ing({ name, quantity: 2 }), targetServings: 2, baseServings: 2 })
     const items = aggregate([line('קישוא'), line('קישואים')])

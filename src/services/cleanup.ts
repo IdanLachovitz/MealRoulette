@@ -18,7 +18,7 @@ import { applyPrepTime, repairWeeks } from './week'
  */
 export async function cleanOldData(householdId: string, today = toISODate(new Date())): Promise<void> {
   // Numbered by the QA round: a phone that did the first one has more to do.
-  const key = `qa_cleanup_3:${householdId}`
+  const key = `qa_cleanup_4:${householdId}`
   if (await getMeta<boolean>(key, false)) return
 
   // First: the lists below are worked out from these.

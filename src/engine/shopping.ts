@@ -2,7 +2,7 @@
  * Shopping-list maths — FR-7. Pure, like the planner, so the scaling and
  * aggregation rules can be tested directly.
  */
-import { stem } from './hebrewStem'
+import { productKey } from './sameProduct'
 import { unitWord } from './words'
 import type { Aisle, Component, CookSession, Dish, Ingredient, Unit } from '../types'
 
@@ -70,12 +70,12 @@ export function normaliseName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
-/** On stems, so "קישוא" in one dish and "קישואים" in another are one line to buy. */
+/** By product, so "קישוא" and "קישואים", or "אורז" and "אורז לבן", are one line to buy. */
 export function matchKey(name: string, unit: Unit | null): string {
-  return `${normaliseName(name).split(' ').map(stem).join(' ')}|${unit ?? ''}`
+  return `${productKey(name)}|${unit ?? ''}`
 }
 
-/** The key a stored line would get today. Lines saved before keys went by stems keep their tick through this. */
+/** The key a stored line would get today. Lines saved when keys were made another way keep their tick through this. */
 export function currentKey(item: { name: string; match_key: string }): string {
   return matchKey(item.name, (item.match_key.split('|').pop() || null) as Unit | null)
 }
@@ -142,6 +142,9 @@ export function aggregate(lines: SourceLine[]): AggregatedItem[] {
     if (existing) {
       existing.quantity += quantity
       existing.hasQuantity = existing.hasQuantity || hasQuantity
+      // The plainer name fits both: "אורז", not "אורז לבן".
+      const name = ingredient.name.trim()
+      if (name.split(/\s+/).length < existing.name.split(/\s+/).length) existing.name = name
     } else {
       buckets.set(key, {
         name: ingredient.name.trim(),
