@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS } from './types'
 import type { Household, HouseholdSettings } from './types'
 import { getSyncState, onPlanChange, startSync, subscribeSync } from './sync/sync'
 import { writeWaitingRecipes } from './services/recipes'
+import { cleanOldData } from './services/cleanup'
 import { fixOldServings, repairWeeks } from './services/week'
 
 onPlanChange((householdId) => repairWeeks(householdId))
@@ -98,10 +99,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Before the first sync, so cooks go by their corrected numbers from the start.
     let stop: (() => void) | null = null
     let cancelled = false
+    let stopWaiting: (() => void) | null = null
+    // Once the first sync is through, or there is none to wait for. After a
+    // failed one it waits for the next.
+    const cleanWhenSynced = () => {
+      if (!['idle', 'signed_out', 'off'].includes(getSyncState().state)) return
+      stopWaiting?.()
+      stopWaiting = null
+      void cleanOldData(householdId).catch((e) => console.warn('[cleanup]', e))
+    }
     void fixOldServings(householdId)
       .catch((e) => console.warn('[servings]', e))
       .then(() => {
-        if (!cancelled) stop = startSync(householdId)
+        if (cancelled) return
+        stop = startSync(householdId)
+        stopWaiting = subscribeSync(cleanWhenSynced)
+        cleanWhenSynced()
       })
     // Recipes of dishes added offline, or just before the app was last closed.
     const writeRecipes = () => void writeWaitingRecipes().catch((e) => console.warn('[recipes]', e))
@@ -109,6 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', writeRecipes)
     return () => {
       cancelled = true
+      stopWaiting?.()
       window.removeEventListener('online', writeRecipes)
       stop?.()
     }
