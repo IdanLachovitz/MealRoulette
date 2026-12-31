@@ -5,23 +5,24 @@ import { readFileSync } from 'node:fs'
 const css: string = readFileSync('src/styles/theme.css', 'utf8')
 
 interface Device {
+  /** The window's width. */
   width: number
-  /** The main pointer first, as the browser reports it. */
-  pointers: ('mouse' | 'touch')[]
+  screen: [width: number, height: number]
 }
 
-/** A browser on this device: answers the media features device.ts may ask about, and says when an answer changes. */
+/** A browser on this device: answers the media features device.ts asks about, and says when an answer changes. */
 function browserOn(device: Device) {
   const listeners = new Set<() => void>()
   const has = (feature: string, value: string): boolean => {
-    const from = feature.startsWith('any-') ? device.pointers : device.pointers.slice(0, 1)
     if (feature === 'min-width') return device.width >= parseInt(value)
-    if (feature.endsWith('hover')) return value === 'hover' && from.includes('mouse')
-    if (feature.endsWith('pointer')) return from.includes(value === 'fine' ? 'mouse' : 'touch')
+    if (feature === 'min-device-aspect-ratio') {
+      const [w, h] = value.split('/').map(Number)
+      return device.screen[0] * h >= device.screen[1] * w
+    }
     throw new Error(`unknown media feature ${feature}`)
   }
   const matches = (query: string) =>
-    [...query.matchAll(/\(([\w-]+): ?(\w+)\)/g)].every(([, feature, value]) => has(feature, value))
+    [...query.matchAll(/\(([\w-]+): ?([^)]+)\)/g)].every(([, feature, value]) => has(feature, value))
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
       return matches(query)
@@ -52,29 +53,28 @@ async function layoutOn(device: Device) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('phone or desktop', () => {
-  it('is a desktop in a wide window with a mouse, whichever pointer is the main one', async () => {
-    expect((await layoutOn({ width: 1280, pointers: ['mouse'] })).layout()).toBe('desktop')
-    expect((await layoutOn({ width: 1280, pointers: ['mouse', 'touch'] })).layout()).toBe('desktop')
-    expect((await layoutOn({ width: 1280, pointers: ['touch', 'mouse'] })).layout()).toBe('desktop')
-    expect((await layoutOn({ width: 960, pointers: ['touch', 'mouse'] })).layout()).toBe('desktop')
+  it('is a desktop on a screen lying on its side', async () => {
+    expect((await layoutOn({ width: 1536, screen: [1536, 864] })).layout()).toBe('desktop')
+    // A window over half the screen may be taller than wide; the screen isn't.
+    expect((await layoutOn({ width: 1280, screen: [2560, 1440] })).layout()).toBe('desktop')
   })
 
-  it('is a phone in a narrow window, or with nothing but touch', async () => {
-    expect((await layoutOn({ width: 959, pointers: ['mouse'] })).layout()).toBe('phone')
-    expect((await layoutOn({ width: 390, pointers: ['touch'] })).layout()).toBe('phone')
-    expect((await layoutOn({ width: 1366, pointers: ['touch'] })).layout()).toBe('phone')
+  it('is a phone on a screen standing up, however wide', async () => {
+    expect((await layoutOn({ width: 390, screen: [390, 844] })).layout()).toBe('phone')
+    expect((await layoutOn({ width: 1080, screen: [1080, 1920] })).layout()).toBe('phone')
   })
 
-  it('follows the window and the mouse while the app is open', async () => {
-    const { change, layout } = await layoutOn({ width: 1280, pointers: ['touch'] })
-    change({ pointers: ['touch', 'mouse'] })
-    expect(layout()).toBe('desktop')
-    change({ width: 700 })
+  it('is a phone where the side menu has no room: a phone on its side, a narrow window', async () => {
+    expect((await layoutOn({ width: 915, screen: [915, 412] })).layout()).toBe('phone')
+    expect((await layoutOn({ width: 959, screen: [1536, 864] })).layout()).toBe('phone')
+  })
+
+  it('changes as the screen is turned while the app is open', async () => {
+    const { change, layout } = await layoutOn({ width: 1920, screen: [1920, 1080] })
+    change({ width: 1080, screen: [1080, 1920] })
     expect(layout()).toBe('phone')
-    change({ width: 1280 })
+    change({ width: 1920, screen: [1920, 1080] })
     expect(layout()).toBe('desktop')
-    change({ pointers: ['touch'] })
-    expect(layout()).toBe('phone')
   })
 })
 

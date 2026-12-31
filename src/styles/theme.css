@@ -4140,7 +4140,7 @@ button.field__select {
 
 /* ---- Desktop ------------------------------------------------------------------
    <html data-device="desktop"> is set by components/device.ts: a wide window
-   with a mouse or trackpad at hand. Everything above is the phone layout and stays untouched; this
+   on a screen lying on its side. Everything above is the phone layout and stays untouched; this
    only rearranges it for a wide screen. The wrappers below are boxes on a
    desktop alone, so on a phone their contents lay out as if they weren't there. */
 .week__day,

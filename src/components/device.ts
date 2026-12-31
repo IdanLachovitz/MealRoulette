@@ -1,19 +1,22 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Phone or desktop. Told by what the device can do, not by its user-agent
- * string (iPads call themselves Macs, and phones can ask for "desktop site"):
- * a desktop has room for a side menu and a mouse or trackpad, even if that
- * isn't its main pointer. Hence any-hover and any-pointer: a Windows laptop
- * with a touch screen may call touch its main one, and with plain hover and
- * pointer it got the phone layout in a wide window. A tablet with nothing but
- * touch, or a desktop window dragged narrow, gets the phone layout, which is
- * the one built for a thumb and a narrow column.
+ * Phone or desktop. Told by the screen, not by the user-agent string (iPads
+ * call themselves Macs, and phones can ask for "desktop site"): a screen lying
+ * on its side is a desktop, one standing up is a phone. A laptop that folds
+ * into a tablet changes as it is turned, which is how the user wants it.
  *
- * So the desktop layout is used by touch as well: nothing in it may be
- * reachable by hovering alone (device.test.ts holds theme.css to that).
+ * Not by the mouse, which it used to ask about: a Windows laptop with a touch
+ * screen may call touch its main pointer, and got the phone layout in a wide
+ * window. So the desktop layout is used by touch as well, and nothing in it
+ * may be reachable by hovering alone (device.test.ts holds theme.css to that).
+ *
+ * The window must also have room for the side menu, so a phone on its side or
+ * a window dragged narrow keeps the phone layout. And it's the screen's shape
+ * (device-aspect-ratio), not the window's (orientation): half a laptop's
+ * screen is often a window taller than it is wide.
  */
-const DESKTOP = '(min-width: 960px) and (any-hover: hover) and (any-pointer: fine)'
+const DESKTOP = '(min-width: 960px) and (min-device-aspect-ratio: 1/1)'
 
 const query = typeof matchMedia === 'function' ? matchMedia(DESKTOP) : null
 
