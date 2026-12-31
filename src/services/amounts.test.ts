@@ -62,6 +62,16 @@ it('multiplies only amounts that were for one day, once, and undoes it', async (
   expect(await amounts('a')).toEqual([300, 1])
 })
 
+it("neither asks about seasoning nor multiplies it, even where it's marked to scale", async () => {
+  const lemon: Ingredient = { ...chicken, name: 'לימון', quantity: 2, unit: "יח'" }
+  await add('mixed', 3, { ingredients: [chicken, lemon] })
+  await add('seasoning only', 3, { ingredients: [lemon] })
+  await findDoubtfulAmounts(home)
+  expect(await waiting()).toEqual(['mixed'])
+  await answerAmounts('mixed', home, 'one day')
+  expect(await amounts('mixed')).toEqual([900, 2])
+})
+
 it('leaves the converted rows of a starter dish out of it', async () => {
   await importSeedLibrary(home)
   const lasagna = (await db.dishes.toArray()).find((d) => d.name === 'לזניה')!

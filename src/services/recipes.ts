@@ -5,6 +5,7 @@
 import { db, getMeta, setMeta } from '../db/db'
 import { save } from '../db/repo'
 import { aiRecipeIngredients } from '../engine/ai-dish'
+import { scaledQuantity, scales } from '../engine/seasoning'
 import { generateDishRecipe, type AiRecipe, type LinkedRecipe } from '../sync/ai'
 import { isSyncConfigured } from '../sync/supabase'
 import { DEFAULT_SETTINGS } from '../types'
@@ -14,13 +15,13 @@ import { refreshListsFor } from './week'
 /**
  * A recipe's amounts are for so many portions, and a dish's for its people over
  * all its days (dishPortions). When the portions don't divide by the days, the
- * recipe counts as one day's and the amounts grow to match.
+ * recipe counts as one day's and the amounts grow to match, all but the seasoning.
  */
 function forAllDays(ingredients: Ingredient[], servings: number, days: number): Pick<Dish, 'ingredients' | 'base_servings'> {
   if (servings % days === 0) return { ingredients, base_servings: servings / days }
   return {
     ingredients: ingredients.map((i) =>
-      i.is_scalable && i.quantity ? { ...i, quantity: Math.round(i.quantity * days * 100) / 100 } : i,
+      i.quantity && scales(i) ? { ...i, quantity: Math.round(scaledQuantity(i, days)! * 100) / 100 } : i,
     ),
     base_servings: servings,
   }

@@ -18,8 +18,10 @@ import { applyPrepTime, repairWeeks } from './week'
  * meanwhile.
  */
 export async function cleanOldData(householdId: string, today = toISODate(new Date())): Promise<void> {
-  // Numbered by the QA round: a phone that did the first one has more to do.
-  const key = `qa_cleanup_5:${householdId}`
+  // Goes up with each change to what these work out. Everything below only
+  // touches what's still wrong, so a phone that ran an earlier one can run it
+  // again. 6: extra days add food, and seasoning doesn't grow.
+  const key = `qa_cleanup_6:${householdId}`
   if (await getMeta<boolean>(key, false)) return
 
   // First: the lists below are worked out from these.

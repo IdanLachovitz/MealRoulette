@@ -9,6 +9,7 @@ import { lastCookedMap, passesTimeFilter } from './planner'
 import { daysBetween } from './dates'
 import type { Rng } from './rng'
 import { pickFavored } from './favorites'
+import { scaledQuantity } from './seasoning'
 
 export interface Drawable {
   id: string
@@ -106,8 +107,8 @@ export function comboLabel(parts: (Drawable | null | undefined)[]): string {
 /**
  * The ingredient list of a combo saved to the library as a regular dish.
  * Each component's amounts are written for its own base_servings, so they
- * are rescaled to the dish's `servings` first (salt and oil, not scalable,
- * stay as they are). An ingredient two parts share in the same unit (שום in
+ * are rescaled to the dish's `servings` first (seasoning stays as it is, see
+ * seasoning.ts). An ingredient two parts share in the same unit (שום in
  * both the protein and the veg) becomes one line with the amounts added up.
  *
  * The protein's and the carb's first ingredient are marked is_main: that's
@@ -118,10 +119,8 @@ export function comboIngredients(parts: Component[], servings: number): Ingredie
   for (const part of parts) {
     const factor = part.base_servings > 0 ? servings / part.base_servings : 1
     part.ingredients.forEach((ing, index) => {
-      const quantity =
-        ing.quantity !== null && ing.is_scalable
-          ? Math.round(ing.quantity * factor * 100) / 100
-          : ing.quantity
+      const scaled = scaledQuantity(ing, factor)
+      const quantity = scaled === null ? null : Math.round(scaled * 100) / 100
       const is_main = index === 0 && (part.type === 'protein' || part.type === 'carb')
       const same = merged.find((m) => m.name.trim() === ing.name.trim() && m.unit === ing.unit)
       if (same) {

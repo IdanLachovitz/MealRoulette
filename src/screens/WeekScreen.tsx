@@ -6,7 +6,7 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { dayBands } from '../engine/dayBands'
-import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, coverLimitHint, extraDaysHint } from '../components/ui'
+import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, coverLimitHint } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
@@ -1337,15 +1337,10 @@ function SessionSheet({
         {fits < MAX_COVER_DAYS && session.covers_days >= fits && (
           <span className="field__hint">{coverLimitHint(fits)}</span>
         )}
-        {dish && session.covers_days > dish.max_cover_days && (
-          <span className="field__hint">{extraDaysHint(dish.max_cover_days)}</span>
-        )}
+
         {!dish?.fixed_servings && (
           <span className="field__hint">
-            רק לבישול הזה.{' '}
-            {/* Past the dish's own days only the people change the amounts. */}
-            {dish && session.covers_days > dish.max_cover_days && 'כשמשנים את מספר הסועדים, '}
-            {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}
+            רק לבישול הזה. {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}
           </span>
         )}
       </div>

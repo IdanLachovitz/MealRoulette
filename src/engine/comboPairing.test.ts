@@ -122,7 +122,8 @@ describe('comboIngredients', () => {
     expect(result.find((i) => i.name === 'חזה עוף')).toMatchObject({ quantity: 1000, is_main: true })
     expect(result.find((i) => i.name === 'אורז')).toMatchObject({ quantity: 1, is_main: true })
     expect(result.find((i) => i.name === 'ברוקולי')?.is_main).toBe(false)
-    expect(result.filter((i) => i.name === 'שום')).toEqual([expect.objectContaining({ quantity: 4 })])
+    // One from each part, added up. Seasoning doesn't grow with the servings.
+    expect(result.filter((i) => i.name === 'שום')).toEqual([expect.objectContaining({ quantity: 2 })])
     expect(result.find((i) => i.name === 'מלח')?.quantity).toBe(1)
   })
 })

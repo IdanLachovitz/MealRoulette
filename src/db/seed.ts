@@ -7,6 +7,7 @@
  */
 import seedData from './seed-data.json'
 import seedRecipes from './seed-recipes.json'
+import { scales } from '../engine/seasoning'
 import { db, getMeta, setMeta } from './db'
 import { newId, now, save, saveMany, setCurrentHouseholdId } from './repo'
 import { DEFAULT_SETTINGS } from '../types'
@@ -206,14 +207,15 @@ export function wholeDishAmounts(dish: Dish): Dish | null {
 /**
  * The amounts of a dish for several days that may still be for one: all but
  * those the library came with, which wholeDishAmounts has converted. Nobody but
- * whoever wrote them knows (services/amounts.ts asks).
+ * whoever wrote them knows (services/amounts.ts asks). Seasoning isn't in doubt,
+ * as its amount is the same for any number of days.
  */
 export function doubtfulAmounts(dish: Dish): Ingredient[] {
   const days = dish.max_cover_days
   if (days < 2 || dish.fixed_servings) return []
   const seed = (seedData as { dishes: SeedDish[] }).dishes.find((d) => d.name.trim() === dish.name.trim())
   return dish.ingredients.filter((ing) => {
-    if (!ing.name.trim() || !ing.quantity || ing.quantity < 0 || !ing.is_scalable) return false
+    if (!ing.name.trim() || !ing.quantity || ing.quantity < 0 || !scales(ing)) return false
     const from = seed && seed.max_cover_days > 1 && seed.ingredients.find((s) => s.name === ing.name && s.unit === ing.unit)
     if (!from || !from.quantity) return true
     // As the library has it, or converted by the days the household gave the dish.

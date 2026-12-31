@@ -3,14 +3,15 @@ import { Sheet } from '../components/ui'
 import { generateRecipeWithAi } from '../sync/ai'
 import type { AiDish, AiRecipe } from '../sync/ai'
 import type { CookSession, Dish, DishRecipe } from '../types'
+import { scaledQuantity } from '../engine/seasoning'
 import { dishPortions, formatQuantity } from '../engine/shopping'
 import { CookMode } from './CookMode'
 import type { CookIngredient } from './CookMode'
 
 /**
  * A library dish's ingredients for cooking mode, scaled to one cook of it when
- * given, by the shopping list's own rule (dishPortions). Salt, oil and spices
- * (is_scalable = false) keep their amount.
+ * given, by the shopping list's own rules (dishPortions, and scaledQuantity for
+ * what keeps its amount).
  */
 export function cookIngredients(dish: Dish, cook?: CookSession): CookIngredient[] {
   const { target, base } = cook ? dishPortions(dish, cook, dish.base_servings) : { target: 1, base: 1 }
@@ -22,7 +23,7 @@ export function cookIngredients(dish: Dish, cook?: CookSession): CookIngredient[
       // With no unit it's a count, as on the shopping list.
       amount:
         ing.quantity !== null && ing.quantity > 0
-          ? formatQuantity(ing.is_scalable ? ing.quantity * factor : ing.quantity, ing.unit ?? "יח'")
+          ? formatQuantity(scaledQuantity(ing, factor)!, ing.unit ?? "יח'")
           : '',
     }))
 }

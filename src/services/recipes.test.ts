@@ -103,6 +103,20 @@ it('a recipe from a link fits a dish that lasts several days', () => {
   expect(amounts(3)).toEqual({ base: 4, quantity: once.quantity * 3 })
 })
 
+it('leaves the seasoning of a one-day recipe alone in a dish for several', () => {
+  const recipe = {
+    ...written,
+    servings: 2,
+    ingredients: [
+      { name: 'חזה עוף', amount: '400 גרם' },
+      { name: 'לימון', amount: '1 יחידה' },
+    ],
+    name: 'עוף',
+    url: 'https://example.com/chicken',
+  }
+  expect(linkedRecipe(recipe, 3).ingredients!.map((i) => i.quantity)).toEqual([1200, 1])
+})
+
 it('every starter dish comes with a recipe', async () => {
   await importSeedLibrary(HOME)
   const dishes = await db.dishes.toArray()

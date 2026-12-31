@@ -54,6 +54,35 @@ it('puts right what was saved before the fixes, once', async () => {
   expect((await db.dishes.get('dish'))!.prep_time_minutes).toBe(13)
   expect((await db.fridgeItems.orderBy('created_at').toArray()).map((i) => i.name)).toEqual(['עגבניות', 'בצל', 'פטריות'])
 
+  // An earlier version ran already, and saved a list by the old rules: extra
+  // days bought nothing, and the lemon grew. Ticks and typed lines stay.
+  await db.meta.clear()
+  await db.meta.put({ key: `qa_cleanup_5:${H}`, value: true })
+  await db.cookSessions.update(after.id, { cook_date: DATES[4], covers_days: 3, servings: 6 })
+  const dish = (await db.dishes.get('dish'))!
+  await db.dishes.put({
+    ...dish,
+    max_cover_days: 2,
+    ingredients: [...dish.ingredients, { name: 'לימון', quantity: 2, unit: "יח'", is_scalable: true, aisle: 'ירקות' }],
+  })
+  await db.shoppingItems.update(list[0].id, { quantity_text: '800 גרם', is_checked: true })
+  await db.shoppingItems.put({ ...list[0], id: 'typed', name: 'סבון', quantity_text: '', source: 'manual', match_key: 'manual:1' })
+  const lines = async () =>
+    (await db.shoppingItems.toArray())
+      .filter((i) => !i.deleted_at)
+      .map((i) => `${i.name} ${i.quantity_text} ${i.is_checked}`)
+      .sort()
+  await cleanOldData(H, DATES[3])
+  const recomputed = ['לימון 2 יח\' false', 'סבון  false', 'עוף 1.5 ק"ג true'].sort()
+  expect(await lines()).toEqual(recomputed)
+
+  // And once more on top of itself: nothing left to change, so nothing is written.
+  const rows = async () => JSON.stringify([await db.shoppingItems.toArray(), await db.cookSessions.toArray(), await db.dishes.toArray()])
+  const settled = await rows()
+  await db.meta.delete(`qa_cleanup_6:${H}`)
+  await cleanOldData(H, DATES[3])
+  expect(await rows()).toBe(settled)
+
   await db.dishes.update('dish', { prep_time_minutes: 7.5 })
   await cleanOldData(H, DATES[3])
   expect((await db.dishes.get('dish'))!.prep_time_minutes).toBe(7.5)

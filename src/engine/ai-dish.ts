@@ -2,7 +2,8 @@
  * Turning an AI fridge suggestion (generate-dish + generate-recipe) into a
  * regular library dish. Pure — the caller saves the result.
  */
-import { classifyIngredient, guessAisle } from './ingredient-art'
+import { guessAisle } from './ingredient-art'
+import { isSeasoning } from './seasoning'
 import { normaliseName } from './shopping'
 import type { AiDish, AiRecipe } from '../sync/ai'
 import type { Ingredient, Unit } from '../types'
@@ -44,10 +45,6 @@ export function parseAmount(text: string): { quantity: number | null; unit: Unit
   return unit ? { quantity: Math.round(quantity * 100) / 100, unit } : { quantity: null, unit: null }
 }
 
-/** Salt, oil, water and spices don't scale with diners (FR-7.3). */
-function isFixedAmount(name: string): boolean {
-  return classifyIngredient(name) === 'spice' || /מלח|שמן|מים|פלפל שחור/.test(name)
-}
 
 /**
  * The recipe's ingredients as library ingredients. An amount the app can't
@@ -72,7 +69,7 @@ export function aiRecipeIngredients(recipe: AiRecipe, fridgeItems: string[]): In
       name: unit || !amount ? name : `${name} (${amount})`,
       quantity,
       unit,
-      is_scalable: !isFixedAmount(name),
+      is_scalable: !isSeasoning(name),
       aisle: guessAisle(name),
       ...(main ? { is_main: true } : {}),
     }

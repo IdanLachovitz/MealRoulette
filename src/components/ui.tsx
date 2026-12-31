@@ -1025,7 +1025,7 @@ export function CoverDaysChips({
         )}
       </div>
       {showCounter && <CoverDaysStepper value={value} max={fits} onChange={onChange} />}
-      {value > Math.max(1, max) && <span className="field__hint">{extraDaysHint(max)}</span>}
+
       {fits < MAX_COVER_DAYS && (
         <span className="field__hint">{coverLimitHint(fits)}</span>
       )}
@@ -1041,9 +1041,6 @@ export function CoverDaysChips({
   )
 }
 
-/** A dish's amounts are for its own days (dishPortions), and don't grow when a cook covers more. */
-export const extraDaysHint = (dishDays: number) =>
-  `המנה מוגדרת ${dishDays > 1 ? `ל־${dishDays} ימים` : 'ליום אחד'}, והכמויות לא גדלות עם הימים הנוספים. כדי לקנות יותר, הגדל את הכמויות בדף המנה.`
 
 /** Why a cook can't cover more days (see coverLimit). */
 export const coverLimitHint = (fits: number) =>

@@ -3,6 +3,7 @@
  * aggregation rules can be tested directly.
  */
 import { productKey } from './sameProduct'
+import { scaledQuantity } from './seasoning'
 import { unitWord } from './words'
 import type { Aisle, Component, CookSession, Dish, Ingredient, Unit } from '../types'
 
@@ -37,10 +38,11 @@ export function targetServingsFor(
 /**
  * How much of a dish one cook makes, against how much its ingredients are for.
  *
- * A dish's amounts are for all the days it lasts (max_cover_days) together: two
- * lemons in a dish for three days stay two when it's planned for three. Fewer
- * days take their share. More days than the dish is set for don't add to it, so
- * a cook never buys more than what's written on the dish, except for more people.
+ * A dish's amounts are for all the days it lasts (max_cover_days) together: a
+ * kilo of chicken in a dish for two days stays a kilo when it's planned for two.
+ * Fewer days take their share, and more days than the dish is set for add to it
+ * in proportion. Which ingredients go by this is up to `scales` (seasoning.ts):
+ * seasoning keeps the amount written on the dish.
  */
 export function dishPortions(
   dish: Pick<Dish, 'base_servings' | 'fixed_servings' | 'max_cover_days'>,
@@ -52,7 +54,7 @@ export function dishPortions(
   const days = Math.max(1, dish.max_cover_days)
   const covers = Math.max(1, session.covers_days)
   const perDay = targetServingsFor(session, diners, null) / covers
-  return { target: perDay * Math.min(covers, days), base: base * days }
+  return { target: perDay * covers, base: base * days }
 }
 
 /** Grams and millilitres are the canonical units we accumulate in. */
@@ -130,11 +132,11 @@ export function aggregate(lines: SourceLine[]): AggregatedItem[] {
     let quantity = 0
     let unit: Unit | null = null
     if (hasQuantity) {
-      const c = canonicalise(ingredient.quantity as number, ingredient.unit ?? "יח'")
+      // FR-7.3 — seasoning does not scale with the number of diners.
+      const amount = scaledQuantity(ingredient, targetServings / Math.max(1, baseServings)) as number
+      const c = canonicalise(amount, ingredient.unit ?? "יח'")
       unit = c.unit
-      // FR-7.3 — salt and oil do not scale with the number of diners.
-      const factor = ingredient.is_scalable ? targetServings / Math.max(1, baseServings) : 1
-      quantity = c.quantity * factor
+      quantity = c.quantity
     }
 
     const key = matchKey(ingredient.name, unit)

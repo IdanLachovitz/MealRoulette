@@ -70,24 +70,26 @@ describe('targetServingsFor — FR-7.2', () => {
 
 describe('buildShoppingList — scaling', () => {
   describe('a dish whose amounts cover all its days', () => {
-    const lemons = (max_cover_days: number, covers_days: number, more: Partial<CookSession> = {}) =>
+    const chicken = (quantity: number, max_cover_days: number, covers_days: number, more: Partial<CookSession> = {}) =>
       buildShoppingList({
         sessions: [session({ covers_days, ...more })],
-        dishes: new Map([['d1', dish({ max_cover_days, ingredients: [ing({ name: 'לימון', quantity: 2 })] })]]),
+        dishes: new Map([['d1', dish({ max_cover_days, ingredients: [ing({ name: 'עוף', quantity, unit: 'גרם' })] })]]),
         components: new Map(),
         diners: 2,
       })[0].quantity_text
 
     it('buys what the dish says for all its days, or for more', () => {
-      expect(lemons(3, 3)).toBe("2 יח'")
-      expect(lemons(2, 2)).toBe("2 יח'")
-      expect(lemons(1, 3)).toBe("2 יח'")
-      expect(lemons(1, 1)).toBe("2 יח'")
+      expect(chicken(300, 1, 1)).toBe('300 גרם')
+      expect(chicken(1000, 2, 2)).toBe('1 ק"ג')
+      expect(chicken(900, 3, 3)).toBe('900 גרם')
+      // More days than the dish is set for buy more, in proportion.
+      expect(chicken(300, 1, 2)).toBe('600 גרם')
+      expect(chicken(1000, 2, 3)).toBe('1.5 ק"ג')
     })
 
     it('takes a share for fewer days, and more for more people', () => {
-      expect(lemons(2, 1)).toBe("1 יח'")
-      expect(lemons(3, 3, { servings: 12 })).toBe("4 יח'")
+      expect(chicken(1000, 2, 1)).toBe('500 גרם')
+      expect(chicken(300, 3, 3, { servings: 12 })).toBe('600 גרם')
     })
 
     it('leaves a fixed amount as it is', () => {

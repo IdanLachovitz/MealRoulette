@@ -7,7 +7,7 @@
  * a wrong merge means coming home without something. Rules, and not the AI, so
  * both phones, online or not, make the same line.
  */
-import { stem } from './hebrewStem'
+import { stemWords as words } from './hebrewStem'
 
 const list = (words: string) => words.split(' ')
 /**
@@ -51,14 +51,6 @@ const SAME: [string, string][] = [
   ['עמילן תירס', 'קורנפלור'],
 ]
 
-/** Without quote marks (צ'יפס, צ׳יפס) and brackets, each word down to its stem. */
-const words = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/['"׳״`’]/g, '')
-    .split(/[\s()]+/)
-    .filter(Boolean)
-    .map(stem)
 const key = (name: string) => words(name).join(' ')
 
 const EXTRAS = new Map(

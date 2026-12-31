@@ -30,3 +30,12 @@ export function stem(word: string): string {
   strip(/י$/)
   return w
 }
+
+/** A name's words down to their stems, without quote marks (צ'יפס, צ׳יפס) and brackets. */
+export const stemWords = (name: string): string[] =>
+  name
+    .toLowerCase()
+    .replace(/['"׳״`’]/g, '')
+    .split(/[\s()]+/)
+    .filter(Boolean)
+    .map(stem)
