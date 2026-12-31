@@ -3,11 +3,17 @@ import { useSyncExternalStore } from 'react'
 /**
  * Phone or desktop. Told by what the device can do, not by its user-agent
  * string (iPads call themselves Macs, and phones can ask for "desktop site"):
- * a desktop has room for a side menu and a mouse or trackpad as its main
- * pointer. A tablet, or a desktop window dragged narrow, gets the phone
- * layout, which is the one built for a thumb and a narrow column.
+ * a desktop has room for a side menu and a mouse or trackpad, even if that
+ * isn't its main pointer. Hence any-hover and any-pointer: a Windows laptop
+ * with a touch screen may call touch its main one, and with plain hover and
+ * pointer it got the phone layout in a wide window. A tablet with nothing but
+ * touch, or a desktop window dragged narrow, gets the phone layout, which is
+ * the one built for a thumb and a narrow column.
+ *
+ * So the desktop layout is used by touch as well: nothing in it may be
+ * reachable by hovering alone (device.test.ts holds theme.css to that).
  */
-const DESKTOP = '(min-width: 960px) and (hover: hover) and (pointer: fine)'
+const DESKTOP = '(min-width: 960px) and (any-hover: hover) and (any-pointer: fine)'
 
 const query = typeof matchMedia === 'function' ? matchMedia(DESKTOP) : null
 
