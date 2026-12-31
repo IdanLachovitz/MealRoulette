@@ -14,7 +14,24 @@ export interface FridgeMatch {
   missing: string[]
 }
 
-const stems = (name: string) => name.split(/[\s()]+/).filter(Boolean).map(stem)
+/** How much of it there is or what state it's in, which says nothing about what it is: "שאריות עוף" is chicken. */
+const AMOUNT_WORDS = new Set([
+  'שאריות', 'שארית', 'חצי', 'רבע', 'קצת', 'מעט', 'כמה', 'של', 'עודף', 'פתוח', 'פתוחה', 'פתוחים', 'פתוחות',
+  'חבילה', 'חבילת', 'קופסה', 'קופסת', 'קופסא', 'קופסאת', 'שקית', 'צנצנת', 'בקבוק', 'קרטון', 'חתיכת', 'חתיכות',
+])
+const isAmount = (word: string) => AMOUNT_WORDS.has(word) || /^[\d.,/½¼¾]+%?$/.test(word)
+
+const stems = (name: string) => {
+  const words = name.split(/[\s()]+/).filter(Boolean)
+  const product = words.filter((w) => !isAmount(w))
+  return (product.length ? product : words).map(stem)
+}
+
+/** A cut comes before what it's cut from: "חזה עוף" is still chicken, where "פריכיות אורז" isn't rice. */
+const CUTS = new Set(
+  ['חזה', 'פילה', 'סטייק', 'ירך', 'ירכי', 'כרעי', 'שוקי', 'כנפי', 'קוביות', 'פרוסות', 'נתחי', 'שן', 'שיני', 'ראש', 'עלי', 'צרור'].map(stem),
+)
+const whatItIs = (words: string[]) => words.find((w) => !CUTS.has(w)) ?? words[0]
 
 /**
  * Words that make another product of the word beside them: tomato paste isn't
@@ -51,9 +68,11 @@ const otherProduct = (words: string[]) =>
  * as a fallback for names that run together differently.
  *
  * `strict` is for the shopping list, where a wrong match means coming home
- * without something: there a shorter fridge name only counts when it's what the
- * ingredient is ("פלפלים" for "פלפל אדום"), not when it describes it ("עוף" for
- * "חזה עוף"). In Hebrew what a thing is comes first.
+ * without something. In Hebrew what a thing is comes first, so there a shorter
+ * fridge name only counts when it's what the ingredient is ("פלפלים" for "פלפל
+ * אדום"), not when it describes it ("עוף" for "חזה עוף"), and a longer one only
+ * when it is the ingredient ("בצל סגול" for "בצל"), not something made of it
+ * ("פריכיות אורז" for "אורז").
  */
 function haveIt(ingredientName: string, fridge: string[], strict = false): boolean {
   // "בשר/עוף": either will do.
@@ -68,7 +87,7 @@ function haveIt(ingredientName: string, fridge: string[], strict = false): boole
       return fridge.some((f) => {
         const fridgeStems = stems(f)
         if (otherProduct(nameStems) !== otherProduct(fridgeStems)) return false
-        if (within(nameStems, fridgeStems)) return true
+        if (within(nameStems, fridgeStems)) return !strict || nameStems.includes(whatItIs(fridgeStems))
         if (within(fridgeStems, nameStems)) return !strict || fridgeStems.includes(nameStems[0])
         return !strict && (name.includes(f) || f.includes(name))
       })
@@ -77,13 +96,13 @@ function haveIt(ingredientName: string, fridge: string[], strict = false): boole
 
 /**
  * What was typed into the fridge as separate items: the field invites a list
- * ("שאריות עוף, עגבניות, חצי בצל"). Leaves out what's there already, and
- * anything typed twice.
+ * ("שאריות עוף, עגבניות, חצי בצל"). A comma between two digits is a decimal
+ * one ("חלב 3,5%"). Leaves out what's there already, and anything typed twice.
  */
 export function newFridgeItems(typed: string, have: string[]): string[] {
   const seen = new Set(have.map(normaliseName))
   return typed
-    .split(/[,،;\n]/)
+    .split(/(?<!\d),|,(?!\d)|[،;\n]/)
     .map((part) => part.trim())
     .filter((part) => {
       const key = normaliseName(part)

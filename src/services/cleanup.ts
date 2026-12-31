@@ -1,10 +1,10 @@
 import { db, getMeta, setMeta } from '../db/db'
 import { alive, newId, remove, save } from '../db/repo'
-import { addDays, toISODate } from '../engine/dates'
-import { coverLimit } from '../engine/coverage'
+import { toISODate } from '../engine/dates'
+
 import { newFridgeItems } from '../engine/fridge'
-import { DEFAULT_SETTINGS } from '../types'
-import { loadWeek, repairWeeks, setCoversDays } from './week'
+
+import { applyPrepTime, repairWeeks } from './week'
 
 /**
  * Once per household, puts right what was saved before the QA fixes. They
@@ -16,21 +16,12 @@ import { loadWeek, repairWeeks, setCoversDays } from './week'
  * meanwhile.
  */
 export async function cleanOldData(householdId: string, today = toISODate(new Date())): Promise<void> {
-  const key = `qa_cleanup:${householdId}`
+  // Numbered by the QA round: a phone that did the first one has more to do.
+  const key = `qa_cleanup_2:${householdId}`
   if (await getMeta<boolean>(key, false)) return
-  const settings = { ...DEFAULT_SETTINGS, ...(await db.households.get(householdId))?.settings }
 
-  // Cooks covering days their week doesn't have, in the weeks still to eat.
-  const plans = alive(await db.weekPlans.where('household_id').equals(householdId).toArray())
-  for (const plan of plans.filter((p) => addDays(p.week_start_date, 6) >= today)) {
-    const { sessions, days } = await loadWeek(plan.id)
-    // Without its days yet, a week would look as if it had no room at all.
-    if (days.length < 7) continue
-    for (const s of sessions) {
-      if (!s.is_cooked && s.covers_days > coverLimit(s.cook_date, days)) await setCoversDays(s, s.covers_days, settings)
-    }
-  }
-  // Works the shopping lists out again, by today's rules.
+  // Cuts cooks down to the days they really have, and works the shopping lists
+  // out again by today's rules.
   await repairWeeks(householdId, today)
 
   // History of cooks marked by mistake and then deleted: it kept their dish in
@@ -57,6 +48,12 @@ export async function cleanOldData(householdId: string, today = toISODate(new Da
   for (const c of alive(await db.components.where('household_id').equals(householdId).toArray())) {
     const prep_time_minutes = fixTime(c.prep_time_minutes)
     if (prep_time_minutes !== c.prep_time_minutes) await save('components', { ...c, prep_time_minutes })
+  }
+
+  // Cooks planned before their dish's time was corrected.
+  const planned = alive(await db.cookSessions.toArray()).filter((s) => s.household_id === householdId && !s.is_cooked)
+  for (const id of new Set(planned.map((s) => s.dish_id ?? s.protein_id ?? s.carb_id ?? s.veg_id))) {
+    if (id) await applyPrepTime(id, householdId)
   }
 
   // Fridge items typed as one list, or twice.

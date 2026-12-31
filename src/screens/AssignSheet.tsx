@@ -79,7 +79,7 @@ export function AssignSheet({
     const before = await snapshotWeek(plan.id)
     const { covers_days } = await assignToDay(householdId, plan, date, draft, settings, covers)
     const undo = await undoSince(before)
-    const cut = covers_days < covers ? `, ל${counted(covers_days, 'יום אחד', 'ימים')} בלבד כי השבוע נגמר` : ''
+    const cut = covers_days < covers ? `, ל${counted(covers_days, 'יום אחד', 'ימים')} בלבד, כי אחר כך יש בישול אחר או שהשבוע נגמר` : ''
     toast(`שובץ ל${dayName(date)}${weekOffset ? ' בשבוע הבא' : ''}${cut}`, {
       label: 'בטל',
       onAction: () => void undo(),
@@ -163,7 +163,7 @@ export function AssignSheet({
                           : 'פנוי'}
                 </div>
                 {!blocked && fits < covers && (
-                  <div className="day__meta">יכסה רק {counted(fits, 'יום אחד', 'ימים')}, עד סוף השבוע</div>
+                  <div className="day__meta">יכסה רק {counted(fits, 'יום אחד', 'ימים')}, עד הבישול הבא או סוף השבוע</div>
                 )}
               </div>
               {session?.is_locked && <span className="day__badge">🔒</span>}

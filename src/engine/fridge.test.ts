@@ -153,6 +153,21 @@ describe('Hebrew singular and plural', () => {
     expect(covers('חזה עוף', 'עוף')).toBe(false)
   })
 
+  it('keeps the ingredient on the list when the fridge has something made of it', () => {
+    expect(covers('אורז', 'פריכיות אורז')).toBe(false)
+    expect(covers('אורז לבן', 'פריכיות אורז לבן')).toBe(false)
+    expect(covers('חלב', 'שוקולד חלב')).toBe(false)
+    expect(covers('נקניק', 'נקניקיות')).toBe(false)
+  })
+
+  it('looks past amounts, states and cuts', () => {
+    expect(covers('עוף', 'שאריות עוף')).toBe(true)
+    expect(covers('חלב', 'קרטון חלב 3%')).toBe(true)
+    expect(covers('ביצים', '3 ביצים')).toBe(true)
+    expect(covers('עוף', 'חזה עוף')).toBe(true)
+    expect(covers('שום', 'שיני שום')).toBe(true)
+  })
+
   it('still finds the plain and the specific', () => {
     expect(covers('רסק עגבניות', 'רסק עגבניות')).toBe(true)
     expect(covers('תפוחי אדמה לצ׳יפס', 'תפוח אדמה')).toBe(true)
@@ -167,5 +182,10 @@ describe('newFridgeItems', () => {
     expect(newFridgeItems('שאריות עוף, עגבניות, חצי בצל', [])).toEqual(['שאריות עוף', 'עגבניות', 'חצי בצל'])
     expect(newFridgeItems('ביצים\nחלב,, ביצים ', [])).toEqual(['ביצים', 'חלב'])
     expect(newFridgeItems(' פטריות', ['פטריות'])).toEqual([])
+  })
+
+  it('leaves a decimal comma alone', () => {
+    expect(newFridgeItems('חלב 3,5%, ביצים', [])).toEqual(['חלב 3,5%', 'ביצים'])
+    expect(newFridgeItems('ביצים 6,חלב', [])).toEqual(['ביצים 6', 'חלב'])
   })
 })

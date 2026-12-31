@@ -10,6 +10,7 @@ import { addDays, daysBetween } from './dates'
 import { makeRng } from './rng'
 import { leastRepetitive } from './variety'
 import { pickFavored } from './favorites'
+import { counted } from './words'
 
 export interface LockedSession {
   cook_date: string
@@ -197,7 +198,9 @@ export function planWeek(input: PlannerInput): PlanResult {
     // EC-15
     pushNotice(
       'coverage_reduced',
-      `יש רק ${availableDates.length} ימים פנויים השבוע, אז תכננתי ${availableDates.length} בישולים.`,
+      availableDates.length === 1
+        ? 'יש רק יום פנוי אחד השבוע, אז תכננתי בישול אחד.'
+        : `יש רק ${availableDates.length} ימים פנויים השבוע, אז תכננתי ${availableDates.length} בישולים.`,
     )
   }
   const sessionsNeeded = Math.max(0, requested - lockedCount)
@@ -374,8 +377,8 @@ export function planWeek(input: PlannerInput): PlanResult {
     pushNotice(
       'uncovered_days',
       params.include_leftovers
-        ? `${uncovered} ימים נשארו בלי כיסוי. אפשר להוסיף בישול או להאריך שאריות.`
-        : `${uncovered} ימים נשארו ריקים כי ביקשת בלי שאריות.`,
+        ? `${counted(uncovered, 'יום אחד נשאר', 'ימים נשארו')} בלי כיסוי. אפשר להוסיף בישול או להאריך שאריות.`
+        : `${counted(uncovered, 'יום אחד נשאר ריק', 'ימים נשארו ריקים')} כי ביקשת בלי שאריות.`,
     )
   }
 

@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { addDays } from '../engine/dates'
-import { assignToDay, deleteSession, loadWeek, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
+import { applyPrepTime, assignToDay, deleteSession, setDayRole, loadWeek, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
 import { blankDish } from '../db/seed'
 import { DEFAULT_SETTINGS } from '../types'
 import type { CookSession, DaySlot, WeekPlan } from '../types'
@@ -214,6 +214,51 @@ describe('a cook near the end of the week, and one marked by mistake', () => {
 
     await setCoversDays(session, 3, DEFAULT_SETTINGS)
     expect((await loadWeek(PLAN_ID)).sessions[0].covers_days).toBe(1)
+  })
+
+  const put = (day: number, covers: number, dish_id = 'dish-1') =>
+    assignToDay(HOUSEHOLD_ID, plan, WEEK_DATES[day], { source_type: 'dish', dish_id, minutes: 30 }, DEFAULT_SETTINGS, covers)
+  const covers = async () =>
+    (await loadWeek(PLAN_ID)).sessions
+      .sort((a, b) => a.cook_date.localeCompare(b.cook_date))
+      .map((s) => [s.covers_days, s.servings])
+
+  it('covers no day that has a cook of its own', async () => {
+    await put(4, 1)
+    expect((await put(3, 2)).covers_days).toBe(1)
+    expect((await list())[0].quantity_text).toBe('400 גרם')
+  })
+
+  it('shrinks a cook when another lands on its leftovers', async () => {
+    await put(0, 4)
+    await put(2, 1)
+    expect(await covers()).toEqual([[2, 4], [1, 2]])
+    expect((await list())[0].quantity_text).toBe('600 גרם')
+  })
+
+  it('shrinks a cook pushed past the end of the week', async () => {
+    await put(5, 2)
+    const { days } = await loadWeek(PLAN_ID)
+    await setDayRole(days[6], 'none')
+    expect(await covers()).toEqual([[1, 2]])
+    expect((await list())[0].quantity_text).toBe('200 גרם')
+  })
+
+  it('leaves the history with the cook that is replaced', async () => {
+    await markCooked(HOUSEHOLD_ID, await put(1, 1), true)
+    await db.dishes.put({ ...chicken, id: 'dish-2', name: 'טאקוס' })
+    await put(1, 1, 'dish-2')
+    expect(await history()).toHaveLength(0)
+  })
+
+  it('takes a new prep time to upcoming cooks, and not to one already made', async () => {
+    const made = { ...makeSession({ id: 'made', cook_date: '2099-01-01', is_cooked: true }) }
+    const ahead = { ...makeSession({ id: 'ahead', cook_date: '2099-01-02' }) }
+    await db.cookSessions.bulkPut([made, ahead])
+    await db.dishes.put({ ...chicken, prep_time_minutes: 55 })
+    await applyPrepTime('dish-1', HOUSEHOLD_ID)
+    expect((await db.cookSessions.get('ahead'))!.estimated_minutes).toBe(55)
+    expect((await db.cookSessions.get('made'))!.estimated_minutes).toBe(30)
   })
 
   it('leaves the history with the cook that is deleted', async () => {

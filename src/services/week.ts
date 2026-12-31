@@ -7,6 +7,7 @@ import { alive, newId, now, remove, save, saveInitial, saveMany } from '../db/re
 import { stableId } from '../db/ids'
 import { addDays, daysBetween, startOfWeek, toISODate, weekDates } from '../engine/dates'
 import { coverLimit } from '../engine/coverage'
+import { comboMinutes } from '../engine/roulette'
 import { diversifyByCategory } from '../engine/dish-art'
 import { eligibleDishes, planWeek } from '../engine/planner'
 import type { PlanResult, PlannerInput } from '../engine/planner'
@@ -119,6 +120,7 @@ async function repairWeek(plan: WeekPlan, settings: HouseholdSettings): Promise<
   await keepOneCookPerDay(plan.id)
   const { sessions, days } = await loadWeek(plan.id)
   await relayoutDays(plan.id, days, sessions)
+  await trimCoverage(plan.id, settings)
   // A cook whose dish hasn't arrived yet would drop off the list, ticks and
   // all. The sync that brings the dish comes back here.
   const missing = await Promise.all(
@@ -419,6 +421,7 @@ export async function runPlanningWizard(
   // Laid out from the stored rows, like every other change to the week, so a
   // kept cook whose leftovers were dragged to other days keeps them there.
   await relayoutDays(plan.id, days, [...locked, ...created])
+  await trimCoverage(plan.id, settings)
   await save('week_plans', { ...plan, planning_params: params })
   await syncShoppingListAfterSessionChange(householdId, plan.id, settings.default_diners)
 
@@ -436,7 +439,8 @@ export interface SessionDraft {
 
 /**
  * FR-2.3 / FR-3.6 — put a roulette result onto a day. It covers no more days
- * than its week has left (coverLimit), so the list doesn't buy for the rest.
+ * than it has room for (coverLimit), so the list doesn't buy for the rest. A
+ * dish it replaces wasn't made after all, so it leaves the history too.
  */
 export async function assignToDay(
   householdId: string,
@@ -453,7 +457,10 @@ export async function assignToDay(
   // safe from re-planning, not from the user picking another dish for that very
   // day; leaving it in place put two cooks on one day.
   const clashes = sessions.filter((s) => s.cook_date === date)
-  for (const clash of clashes) await remove('cook_sessions', clash)
+  for (const clash of clashes) {
+    await remove('cook_sessions', clash)
+    if (clash.is_cooked) await forgetCooked(clash)
+  }
 
   const dish = draft.dish_id ? await db.dishes.get(draft.dish_id) : undefined
   const session: CookSession = {
@@ -476,6 +483,8 @@ export async function assignToDay(
   }
   await save('cook_sessions', session)
   await relayoutDays(plan.id, days, [...sessions.filter((s) => s.cook_date !== date), session])
+  // It may have landed on an earlier cook's leftovers.
+  await trimCoverage(plan.id, settings)
   await syncShoppingListAfterSessionChange(householdId, plan.id, settings.default_diners)
   return session
 }
@@ -589,6 +598,21 @@ export async function applyFixedServings(dishId: string, householdId: string, se
     'cook_sessions',
     sessions.map((s) => ({ ...s, servings: dish.fixed_servings ?? settings.default_diners * s.covers_days })),
   )
+}
+
+/** A dish's or component's prep time changed: its upcoming cooks take the new one, on the card and in the reminder. */
+export async function applyPrepTime(itemId: string, householdId: string): Promise<void> {
+  const changed: CookSession[] = []
+  for (const s of await upcomingSessionsOf(itemId, householdId)) {
+    const estimated_minutes =
+      s.source_type === 'dish'
+        ? ((await db.dishes.get(s.dish_id ?? ''))?.prep_time_minutes ?? s.estimated_minutes)
+        : comboMinutes(
+            await Promise.all([s.protein_id, s.carb_id, s.veg_id].map((id) => (id ? db.components.get(id) : null))),
+          )
+    if (estimated_minutes !== s.estimated_minutes) changed.push({ ...s, estimated_minutes })
+  }
+  if (changed.length) await saveMany('cook_sessions', changed)
 }
 
 /** Set before cooks had their own number of people; see fixOldServings. */
@@ -705,10 +729,33 @@ export async function setDayRole(day: DaySlot, role: DaySlot['role']): Promise<v
     days.map((d) => (d.id === day.id ? { ...d, role, cook_session_id: null } : d)),
     sessions.filter((s) => !dropped.includes(s)),
   )
-  if (dropped.length) {
-    const { default_diners } = await settingsOf(day.household_id)
-    await syncShoppingListAfterSessionChange(day.household_id, day.week_plan_id, default_diners)
+  const settings = await settingsOf(day.household_id)
+  const trimmed = await trimCoverage(day.week_plan_id, settings)
+  if (dropped.length || trimmed) {
+    await syncShoppingListAfterSessionChange(day.household_id, day.week_plan_id, settings.default_diners)
   }
+}
+
+/**
+ * Cooks that lost days they covered, to another cook or to a "not cooking" that
+ * pushed them past the end of the week, come down to the days they still have.
+ * Otherwise the list goes on buying for all of them. Call after relayoutDays; it
+ * goes by the days as stored. One already made keeps its size, and so does one
+ * whose leftovers were placed by hand.
+ */
+async function trimCoverage(planId: string, settings: HouseholdSettings): Promise<boolean> {
+  const { sessions, days } = await loadWeek(planId)
+  // With days still on their way, a cook would seem to have no room.
+  if (days.length < 7) return false
+  const trimmed: CookSession[] = []
+  for (const s of sessions) {
+    const covers_days = Math.min(s.covers_days, coverLimit(s.cook_date, days))
+    if (s.is_cooked || s.covered_dates || covers_days === s.covers_days) continue
+    const dish = s.dish_id ? await db.dishes.get(s.dish_id) : undefined
+    trimmed.push({ ...s, covers_days, servings: dish?.fixed_servings ?? sessionDiners(s, settings) * covers_days })
+  }
+  if (trimmed.length) await saveMany('cook_sessions', trimmed)
+  return trimmed.length > 0
 }
 
 /**

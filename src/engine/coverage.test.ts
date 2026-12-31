@@ -11,6 +11,12 @@ it('stops at the end of the week, and never passes four days', () => {
   expect(coverLimit('2026-08-29', week())).toBe(1)
 })
 
+it('stops at the next cook, but not at leftovers, which make way', () => {
+  expect(coverLimit('2026-08-26', week({ 4: 'cook' }))).toBe(1)
+  expect(coverLimit('2026-08-24', week({ 2: 'leftovers', 3: 'cook', 4: 'leftovers' }))).toBe(2)
+  expect(coverLimit('2026-08-24', week({ 2: 'none', 4: 'cook' }))).toBe(2)
+})
+
 it('passes over days marked "not cooking"', () => {
   expect(coverLimit('2026-08-27', week({ 5: 'none' }))).toBe(2)
 })

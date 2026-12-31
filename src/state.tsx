@@ -95,7 +95,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!householdId) return
     // One after the other: both may rewrite the same dish.
-    void applySeedMains(householdId).then(() => applySeedTimes(householdId))
+    const seedFixes = applySeedMains(householdId)
+      .then(() => applySeedTimes(householdId))
+      .catch((e) => console.warn('[seed]', e))
     // Before the first sync, so cooks go by their corrected numbers from the start.
     let stop: (() => void) | null = null
     let cancelled = false
@@ -106,7 +108,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!['idle', 'signed_out', 'off'].includes(getSyncState().state)) return
       stopWaiting?.()
       stopWaiting = null
-      void cleanOldData(householdId).catch((e) => console.warn('[cleanup]', e))
+      // After the seed's corrected times, which it hands on to planned cooks.
+      void seedFixes.then(() => cleanOldData(householdId)).catch((e) => console.warn('[cleanup]', e))
     }
     void fixOldServings(householdId)
       .catch((e) => console.warn('[servings]', e))

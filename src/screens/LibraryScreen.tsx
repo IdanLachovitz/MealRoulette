@@ -38,7 +38,7 @@ import { soaksOvernight } from '../engine/soak'
 import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe, type LinkedRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
 import { matchesSearch } from '../engine/search'
-import { applyFixedServings, deleteDish, refreshListsFor, upcomingSessionsOf } from '../services/week'
+import { applyFixedServings, applyPrepTime, deleteDish, refreshListsFor, upcomingSessionsOf } from '../services/week'
 import { formatMinutes } from '../engine/dates'
 import type { Component, ComponentType, Dish } from '../types'
 import { COMPONENT_LABEL, isFiltered, NO_TIME_FILTER } from '../types'
@@ -394,6 +394,7 @@ function DishSheet({
       const fixedChanged = latestDraft.current.fixed_servings !== dish.fixed_servings
       void (async () => {
         if (fixedChanged) await applyFixedServings(dish.id, householdId, settings)
+        await applyPrepTime(dish.id, householdId)
         await refreshListsFor(dish.id, householdId, settings)
       })()
     },
@@ -404,7 +405,7 @@ function DishSheet({
 
   const patch = (p: Partial<Dish>) => {
     const next = { ...draft, ...p }
-    if ('ingredients' in p || 'base_servings' in p || 'fixed_servings' in p) listStale.current = true
+    if ('ingredients' in p || 'base_servings' in p || 'fixed_servings' in p || 'prep_time_minutes' in p) listStale.current = true
     setDraft(next)
     void save('dishes', toSave(next))
   }
@@ -466,7 +467,7 @@ function DishSheet({
   /** Like patch, for an answer that took a while: onto the draft as it is now. */
   const patchLatest = (p: Partial<Dish>) => {
     const next = { ...latestDraft.current, ...p }
-    if ('ingredients' in p) listStale.current = true
+    if ('ingredients' in p || 'prep_time_minutes' in p) listStale.current = true
     setDraft(next)
     void save('dishes', toSave(next))
   }
@@ -610,13 +611,13 @@ function DishSheet({
           <span className="label">זמן הכנה:</span>
           <Stepper
             value={draft.prep_time_minutes}
-            min={0}
+            min={1}
             max={MAX_PREP_MINUTES}
             onStep={(by) => {
               // Out of the box first: while it's being typed in, it keeps its own text.
               if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
               const at = draft.prep_time_minutes / 5
-              patch({ prep_time_minutes: Math.min(MAX_PREP_MINUTES, Math.max(0, 5 * (by > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1))) })
+              patch({ prep_time_minutes: Math.min(MAX_PREP_MINUTES, Math.max(1, 5 * (by > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1))) })
             }}
             label="זמן הכנה בדקות"
             lessLabel="פחות זמן הכנה"
@@ -625,7 +626,7 @@ function DishSheet({
             <label className="counter__value counter__typed">
               <NumberInput
                 value={draft.prep_time_minutes}
-                min={0}
+                min={1}
                 max={MAX_PREP_MINUTES}
                 onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
                 label="זמן הכנה בדקות"
@@ -736,7 +737,10 @@ function ComponentSheet({
   const listStale = useRef(false)
   useEffect(
     () => () => {
-      if (listStale.current) void refreshListsFor(component.id, component.household_id, settings)
+      if (!listStale.current) return
+      void applyPrepTime(component.id, component.household_id).then(() =>
+        refreshListsFor(component.id, component.household_id, settings),
+      )
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -744,7 +748,7 @@ function ComponentSheet({
 
   const patch = (p: Partial<Component>) => {
     const next = { ...draft, ...p }
-    if ('ingredients' in p || 'base_servings' in p) listStale.current = true
+    if ('ingredients' in p || 'base_servings' in p || 'prep_time_minutes' in p) listStale.current = true
     setDraft(next)
     void save('components', toSave(next))
   }
@@ -752,11 +756,23 @@ function ComponentSheet({
   /** As when adding one: no two of the same kind share a name. */
   const latestDraft = useRef(draft)
   latestDraft.current = draft
+  const isTaken = async (called: string, type: ComponentType) =>
+    alive(await db.components.where('household_id').equals(component.household_id).toArray()).some(
+      (c) => c.id !== component.id && c.type === type && c.name.trim() === called,
+    )
+  const changeType = async (type: ComponentType) => {
+    if (type === latestDraft.current.type) return
+    if (await isTaken(latestDraft.current.name.trim(), type)) {
+      toast(`כבר יש ${COMPONENT_LABEL[type]} בשם הזה`)
+      return
+    }
+    const next = { ...latestDraft.current, type }
+    setDraft(next)
+    void save('components', toSave(next))
+  }
   const rename = async () => {
     const typed = name.trim()
-    const taken = alive(await db.components.where('household_id').equals(component.household_id).toArray()).some(
-      (c) => c.id !== component.id && c.type === latestDraft.current.type && c.name.trim() === typed,
-    )
+    const taken = await isTaken(typed, latestDraft.current.type)
     const current = latestDraft.current
     if (taken) toast(`כבר יש ${COMPONENT_LABEL[current.type]} בשם הזה`)
     setName(taken || !typed ? current.name : typed)
@@ -776,7 +792,7 @@ function ComponentSheet({
               key={t}
               className="chip"
               aria-pressed={draft.type === t}
-              onClick={() => patch({ type: t })}
+              onClick={() => void changeType(t)}
             >
               <span className={`dot dot--${t}`} aria-hidden="true" /> {COMPONENT_LABEL[t]}
             </button>
@@ -788,7 +804,7 @@ function ComponentSheet({
         <Field label="זמן הכנה (דק׳)">
           <NumberInput
             value={draft.prep_time_minutes}
-            min={0}
+            min={1}
             max={MAX_PREP_MINUTES}
             onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
           />

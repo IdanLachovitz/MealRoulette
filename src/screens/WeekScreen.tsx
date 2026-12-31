@@ -6,7 +6,7 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { dayBands } from '../engine/dayBands'
-import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, weekEndHint } from '../components/ui'
+import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, coverLimitHint } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
@@ -35,6 +35,7 @@ import {
   markCooked,
   runPlanningWizard,
   sessionDiners,
+  applyPrepTime,
   setCoversDays,
   setDayRole,
   snapshotWeek,
@@ -135,8 +136,15 @@ export function WeekScreen({
     }
   }, [householdId, weekStart, settings])
 
-  // A different week starts back on its default day.
-  useEffect(() => setSelDate(null), [weekOffset])
+  // A different week starts back on its default day, without what the planner
+  // had to say about the last one.
+  useEffect(() => {
+    setSelDate(null)
+    setNotices([])
+  }, [weekOffset])
+  // `plan` is the row as it was when the week was opened. The wizard starts from
+  // what was chosen last, which planning writes to the stored one.
+  const storedPlan = useLiveQuery(async () => (plan ? await db.weekPlans.get(plan.id) : undefined), [plan?.id])
 
   const days = useLiveQuery(
     async () => (plan ? alive(await db.daySlots.where('week_plan_id').equals(plan.id).toArray()) : []),
@@ -408,7 +416,9 @@ export function WeekScreen({
     kind === 'none'
       ? 'לא מבשלים'
       : kind === 'empty'
-        ? 'עוד לא נבחרה מנה'
+        ? day.date < today
+          ? 'לא נבחרה מנה'
+          : 'עוד לא נבחרה מנה'
         : describe(session)
 
   const dayCls = ['day-card']
@@ -430,6 +440,9 @@ export function WeekScreen({
   // A dish on a day that has passed can only be looked at: too late to start
   // cooking it or to change it.
   const done = day.date < today && !!session && (kind === 'cook' || kind === 'leftovers')
+  // A day that has passed with nothing on it: too late to plan it, as in the
+  // "assign to day" window (AssignSheet).
+  const missed = day.date < today && (kind === 'empty' || kind === 'none')
   // And one still ahead can be changed, but not started.
   const ahead = day.date > today && kind === 'cook'
 
@@ -627,7 +640,11 @@ export function WeekScreen({
             </div>
           )}
 
-          {kind === 'empty' ? (
+          {kind === 'empty' && missed ? (
+            <div className="day-card__icon" aria-hidden="true">
+              <Icon name="calendar" size={48} />
+            </div>
+          ) : kind === 'empty' ? (
             // Just a plus: the two ways to choose are the buttons under the card,
             // and it asks which of them.
             <button
@@ -715,6 +732,8 @@ export function WeekScreen({
         <Notice warn>
           המאגר ריק, אז אי אפשר לתכנן עדיין. הוסף מנה במסך המאגר, שם וזמן הכנה מספיקים.
         </Notice>
+      ) : missed ? (
+        <p className="field__hint">היום הזה כבר עבר, אז אי אפשר לשבץ בו מנה.</p>
       ) : (
         // Keyed by the kind of day, so each kind has buttons of its own. Kept from
         // one day to the next, the white "התחל לבשל" stretched into the next
@@ -782,7 +801,7 @@ export function WeekScreen({
 
       {wizardOpen && (
         <PlanningWizard
-          initial={plan.planning_params}
+          initial={(storedPlan?.id === plan.id ? storedPlan : plan).planning_params}
           weekDays={wizardDays}
           onClose={() => setWizardOpen(false)}
           onRun={runWizard}
@@ -1082,7 +1101,11 @@ function PlanningWizard({
  * hasn't come yet.
  */
 async function finishCooking(session: CookSession, toast: ReturnType<typeof useApp>['toast']) {
-  if (session.is_cooked || session.cook_date > toISODate(new Date())) return
+  if (session.is_cooked) return
+  if (session.cook_date > toISODate(new Date())) {
+    toast(`הבישול הזה מתוכנן ל${dayName(session.cook_date)}, אז לא סימנתי אותו כבושל`)
+    return
+  }
   const before = await snapshotWeek(session.week_plan_id)
   await markCooked(session.household_id, session, true)
   const undo = await undoSince(before)
@@ -1143,6 +1166,7 @@ function SessionSheet({
       const current = await db.dishes.get(old.id)
       if (!current) return
       await save('dishes', { ...current, ...change })
+      await applyPrepTime(old.id, old.household_id)
       const cook = await db.cookSessions.get(session.id)
       if (cook && !cook.deleted_at) await save('cook_sessions', { ...cook, estimated_minutes: minutes })
       await refreshListsFor(old.id, old.household_id, settings)
@@ -1276,7 +1300,7 @@ function SessionSheet({
           )}
         </div>
         {fits < MAX_COVER_DAYS && session.covers_days >= fits && (
-          <span className="field__hint">{weekEndHint(fits)}</span>
+          <span className="field__hint">{coverLimitHint(fits)}</span>
         )}
         {!dish?.fixed_servings && (
           <span className="field__hint">

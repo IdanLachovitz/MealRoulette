@@ -982,7 +982,7 @@ export function CoverDaysChips({
   value: number
   /** The dish's max_cover_days; 4 (the app-wide ceiling) for a combo. */
   max: number
-  /** How many days the week has left from the cook's day (coverLimit), when the day is known. */
+  /** How many days the cook has room for from its day (coverLimit), when the day is known. */
   fits?: number
   onChange: (days: number) => void
 }) {
@@ -1026,7 +1026,7 @@ export function CoverDaysChips({
       </div>
       {showCounter && <CoverDaysStepper value={value} max={fits} onChange={onChange} />}
       {fits < MAX_COVER_DAYS && (
-        <span className="field__hint">{weekEndHint(fits)}</span>
+        <span className="field__hint">{coverLimitHint(fits)}</span>
       )}
       {limit < fits && !showCounter && (
         <span className="field__hint">
@@ -1040,11 +1040,11 @@ export function CoverDaysChips({
   )
 }
 
-/** Why a cook near the end of the week can't cover more days (see coverLimit). */
-export const weekEndHint = (fits: number) =>
+/** Why a cook can't cover more days (see coverLimit). */
+export const coverLimitHint = (fits: number) =>
   fits === 1
-    ? 'זה היום האחרון לבישול בשבוע, אז אפשר לכסות רק אותו.'
-    : `עד סוף השבוע אפשר לכסות ${fits} ימים.`
+    ? 'אפשר לכסות רק את היום הזה, כי אחריו יש בישול אחר או שהשבוע נגמר.'
+    : `אפשר לכסות עד ${fits} ימים, עד הבישול הבא או סוף השבוע.`
 
 /**
  * ♥ on a dish — a favorite comes up more often in the roulette and the

@@ -11,6 +11,21 @@ describe('stem', () => {
     expect(stem('חלבה')).not.toBe(stem('חלב'))
   })
 
+  it('keeps a word in יה apart from the word it was made of', () => {
+    expect(stem('נקניקיות')).not.toBe(stem('נקניק'))
+    expect(stem('סוכריות')).not.toBe(stem('סוכר'))
+    expect(stem('עוגיות')).not.toBe(stem('עוגה'))
+    for (const [one, many] of [
+      ['נקניקייה', 'נקניקיות'],
+      ['סוכריה', 'סוכריות'],
+      ['עוגייה', 'עוגיות'],
+      ['פטרייה', 'פטריות'],
+      ['לחמנייה', 'לחמניות'],
+      ['עוגה', 'עוגות'],
+    ])
+      expect(stem(one)).toBe(stem(many))
+  })
+
   it('merges only spellings of one ingredient across the starter library', () => {
     const groups = new Map<string, Set<string>>()
     for (const item of [...seedData.dishes, ...seedData.components]) {
