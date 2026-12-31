@@ -24,13 +24,10 @@ import {
 } from '../engine/plateLayout'
 import type { FoodSpot } from '../engine/plateLayout'
 import { quickMealPicture } from '../sync/ai'
+import type { PlateFood } from '../engine/comboPhoto'
 import type { ComponentType } from '../types'
 
-export interface PlateFood {
-  type: ComponentType
-  name: string
-  ingredients: string[]
-}
+export type { PlateFood }
 
 type Picture = HTMLImageElement | HTMLCanvasElement
 
@@ -141,9 +138,20 @@ async function foodAtHand(food: PlateFood): Promise<Picture | null> {
   }
 }
 
-/** A picture made online for a food that has none, kept for next time. */
-async function foodFromOnline(food: PlateFood): Promise<Picture | null> {
+/** Foods being made online now, by name: the roulette and the week may want the same one together. */
+const onTheWay = new Map<string, Promise<Picture | null>>()
+
+function foodFromOnline(food: PlateFood): Promise<Picture | null> {
   const name = comboShareText(food.name)
+  const already = onTheWay.get(name)
+  if (already) return already
+  const asked = makeFoodOnline(name).finally(() => onTheWay.delete(name))
+  onTheWay.set(name, asked)
+  return asked
+}
+
+/** A picture made online for a food that has none, kept for next time. */
+async function makeFoodOnline(name: string): Promise<Picture | null> {
   if (bundledFoodFile(name)) return null
   try {
     let url = await quickMealPicture(name)
@@ -313,7 +321,7 @@ function trimLoose(picture: Picture, spot: FoodSpot): HTMLCanvasElement {
 const breathe = () => new Promise((r) => setTimeout(r, 40))
 
 /** Draws the foods onto one see-through picture; null when there's nothing to draw. */
-async function compose(foods: PlateFood[], pictures: (Picture | null)[]): Promise<string | null> {
+async function compose(foods: PlateFood[], pictures: (Picture | null)[]): Promise<HTMLCanvasElement | null> {
   const byType = new Map<ComponentType, { name: string; picture: Picture }>()
   foods.forEach((f, i) => {
     const picture = pictures[i]
@@ -343,22 +351,31 @@ async function compose(foods: PlateFood[], pictures: (Picture | null)[]): Promis
     }
   }
   await breathe()
-  return canvas.toDataURL('image/png')
+  return canvas
 }
 
 /**
- * Builds the plate's picture and hands it to `show`: at once with every food
- * at hand, and again (with `done`) when a food that had to be made online
- * arrives, or turns out not to be coming.
+ * Puts the foods together, see-through round them, and hands them to `show`:
+ * at once with every food at hand, and again (with `done`) when a food that
+ * had to be made online arrives, or turns out not to be coming. `names` are
+ * the foods that are on it.
  */
-export async function buildPlate(foods: PlateFood[], show: (url: string | null, done: boolean) => void): Promise<void> {
+export async function drawPlateFoods(
+  foods: PlateFood[],
+  show: (food: HTMLCanvasElement | null, done: boolean, names: string[]) => void,
+): Promise<void> {
+  const on = (pictures: (Picture | null)[]) => foods.filter((_, i) => pictures[i]).map((f) => f.name)
   const pictures = await Promise.all(foods.map(foodAtHand))
   const missing = pictures.some((p, i) => !p && !bundledFoodFile(foods[i].name))
-  show(await compose(foods, pictures), !missing)
+  show(await compose(foods, pictures), !missing, on(pictures))
   if (!missing) return
   const all = await Promise.all(pictures.map((p, i) => p ?? foodFromOnline(foods[i])))
-  show(await compose(foods, all), true)
+  show(await compose(foods, all), true, on(all))
 }
+
+/** The same as a picture's address, for the roulette's 3D plate. */
+export const buildPlate = (foods: PlateFood[], show: (url: string | null, done: boolean) => void): Promise<void> =>
+  drawPlateFoods(foods, (food, done) => show(food && food.toDataURL('image/png'), done))
 
 /** Removes the pictures of whole plates this phone kept before plates were built from foods (up to 4 MB). */
 export async function clearOldComboPhotos(): Promise<void> {

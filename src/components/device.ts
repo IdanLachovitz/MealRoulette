@@ -11,16 +11,21 @@ import { useSyncExternalStore } from 'react'
  * window. So the desktop layout is used by touch as well, and nothing in it
  * may be reachable by hovering alone (device.test.ts holds theme.css to that).
  *
- * The window must also have room for the side menu, so a phone on its side or
- * a window dragged narrow keeps the phone layout. And it goes by the screen's
- * shape before the window's: half a laptop's screen is often a window taller
- * than it is wide.
+ * The window must also have room for the side menu: a laptop's window dragged
+ * narrow gets the phone layout. A phone on its side has less room than that and
+ * gets the desktop layout anyway, by request, with a slim menu and less of
+ * everything (the low-window rules at the end of theme.css). And it goes by the
+ * screen's shape before the window's: half a laptop's screen is often a window
+ * taller than it is wide.
  */
-const measure = () =>
-  window.innerWidth >= 960 &&
-  // Or the window's: a window wider than it is tall fits the layout, even
-  // while the screen is still reported the way it stood before a turn.
-  (window.screen.width >= window.screen.height || window.innerWidth > window.innerHeight)
+const measure = () => {
+  const { innerWidth: width, innerHeight: height, screen } = window
+  // An iPhone always reports its screen standing up, so there it's the window.
+  if (Math.min(screen.width, screen.height) < 600) return width > height && width >= 560
+  // The window's shape counts too: one wider than it is tall fits the layout,
+  // even while the screen is still reported the way it stood before a turn.
+  return width >= 960 && (screen.width >= screen.height || width > height)
+}
 
 let desktop = typeof window !== 'undefined' && measure()
 export const isDesktop = () => desktop
@@ -60,6 +65,15 @@ export function installDevice() {
   window.addEventListener('resize', turned)
   window.addEventListener('orientationchange', turned)
   window.screen.orientation?.addEventListener?.('change', turned)
+  // The app used to be held upright by its manifest, and a phone that has it
+  // installed may take days to notice the new one. This lets it turn at once.
+  // Outside an installed app it's refused, and there it isn't needed.
+  const orientation = window.screen.orientation as { lock?: (to: string) => Promise<void> } | undefined
+  try {
+    if (matchMedia('(display-mode: standalone)').matches) void orientation?.lock?.('any').catch(() => {})
+  } catch {
+    // Not in this browser.
+  }
 }
 
 const subscribe = (onChange: () => void) => {

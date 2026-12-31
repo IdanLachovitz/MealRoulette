@@ -11,6 +11,7 @@ import type {
   ShoppingItem,
   WeekPlan,
 } from '../types'
+import type { ComboPhotoRow } from './comboPhotos'
 import type { PhotoChoice } from './photoChoices'
 
 /**
@@ -54,6 +55,7 @@ export class MealDb extends Dexie {
   shoppingItems!: EntityTable<ShoppingItem, 'id'>
   fridgeItems!: EntityTable<FridgeItem, 'id'>
   photoChoices!: EntityTable<PhotoChoice, 'dish_id'>
+  comboPhotos!: EntityTable<ComboPhotoRow, 'key'>
   outbox!: EntityTable<OutboxRow, 'seq'>
   meta!: EntityTable<MetaRow, 'key'>
 
@@ -79,6 +81,10 @@ export class MealDb extends Dexie {
     // Local-only too: which photo this phone shows (see photoChoices.ts).
     this.version(3).stores({
       photoChoices: 'dish_id',
+    })
+    // And the pictures it has drawn of roulette meals (see comboPhotos.ts).
+    this.version(4).stores({
+      comboPhotos: 'key, used_at',
     })
   }
 }

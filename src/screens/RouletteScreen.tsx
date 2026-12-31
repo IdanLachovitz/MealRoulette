@@ -122,7 +122,12 @@ export function RouletteScreen({
   const viewportH = useViewportHeight()
   // On a desktop the result sits beside the reel, not under it, so the reel
   // has nearly the whole height to itself. On a phone DishMode measures it.
-  const desktopRow = Math.round(Math.max(60, Math.min(120, (viewportH - 240) / REEL_ROWS)))
+  // A phone on its side has little height and slimmer parts round the reel (the
+  // low-window rules in theme.css).
+  const desktopRow =
+    viewportH <= 500
+      ? Math.round(Math.max(40, (viewportH - 134) / REEL_ROWS))
+      : Math.round(Math.max(60, Math.min(120, (viewportH - 240) / REEL_ROWS)))
 
   const timeFilter = useMemo(
     () => ({ max: settings.max_prep_time_filter, min: settings.min_prep_time_filter }),

@@ -6,6 +6,7 @@ import { addDays, dayName, dayOfMonth } from '../engine/dates'
 import { markCooked } from '../services/week'
 import { useApp, useSyncStatus } from '../state'
 import type { CookSession } from '../types'
+import type { CookPicture } from './comboPlate'
 import { DishPicture } from './DishArt'
 import { Modal } from './ui'
 import { useToday } from './useToday'
@@ -31,7 +32,7 @@ export function AskCooked({
   hold: boolean
   /** Empty for a dish that's no longer in the library. */
   nameOf: (s: CookSession) => string
-  pictureOf: (s: CookSession) => string | null
+  pictureOf: (s: CookSession) => CookPicture | null
 }) {
   const { toast } = useApp()
   const { state } = useSyncStatus()
@@ -97,7 +98,7 @@ export function AskCooked({
       <p className="field__hint">כך האפליקציה יודעת לא להציע שוב מנה שאכלת לא מזמן.</p>
       {asked.map((s) => (
         <div key={askKey(s)} className="ask-cooked__dish">
-          <DishPicture className="ask-cooked__img" name={nameOf(s)} imageUrl={pictureOf(s)} />
+          <DishPicture className="ask-cooked__img" name={nameOf(s)} {...pictureOf(s)} />
           <div className="ask-cooked__text">
             <span className="field__hint">
               {s.cook_date === addDays(today, -1) ? `אתמול, ${dayName(s.cook_date)}` : `${dayName(s.cook_date)} ${dayOfMonth(s.cook_date)}`}

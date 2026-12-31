@@ -5,6 +5,7 @@ import { db } from './db/db'
 import { currentHouseholdId, save } from './db/repo'
 import { applySeedMains, applySeedTimes } from './db/seed'
 import type { MyPhotos } from './db/photos'
+import { Toast } from './components/Toast'
 import { DEFAULT_SETTINGS } from './types'
 import type { Household, HouseholdSettings } from './types'
 import { getSyncState, onPlanChange, startSync, subscribeSync } from './sync/sync'
@@ -203,20 +204,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       {current && (
-        <div className="toast" role="status" aria-live="polite">
-          <span style={{ flex: 1 }}>{current.text}</span>
-          {current.actionLabel && (
-            <button
-              className="toast__action"
-              onClick={() => {
-                current.onAction?.()
-                setToasts((t) => t.filter((x) => x.id !== current.id))
-              }}
-            >
-              {current.actionLabel}
-            </button>
-          )}
-        </div>
+        <Toast
+          key={current.id}
+          text={current.text}
+          actionLabel={current.actionLabel}
+          onAction={() => {
+            current.onAction?.()
+            setToasts((t) => t.filter((x) => x.id !== current.id))
+          }}
+          // Any older ones waiting under it as well: closing one shouldn't bring up another.
+          onClose={() => setToasts([])}
+        />
       )}
     </Ctx.Provider>
   )

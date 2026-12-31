@@ -58,8 +58,24 @@ describe('phone or desktop', () => {
     expect((await layoutOn([1080, 1800], [1080, 1920])).layout()).toBe('phone')
   })
 
-  it('is a phone where the side menu has no room: a phone on its side, a narrow window', async () => {
-    expect((await layoutOn([915, 412])).layout()).toBe('phone')
+  it('is a desktop on a phone turned on its side, and a phone again upright', async () => {
+    const d = await layoutOn([412, 915])
+    expect(d.layout()).toBe('phone')
+    d.resize([915, 412])
+    d.setScreen([915, 412])
+    expect(d.layout()).toBe('desktop')
+    d.resize([412, 915])
+    expect(d.layout()).toBe('phone')
+    // An iPhone reports its screen standing up either way; the smallest is 568 wide on its side.
+    expect((await layoutOn([844, 390], [390, 844])).layout()).toBe('desktop')
+    expect((await layoutOn([568, 320], [320, 568])).layout()).toBe('desktop')
+  })
+
+  it('stays a phone when the keyboard takes most of an upright phone', async () => {
+    expect((await layoutOn([412, 380], [412, 915])).layout()).toBe('phone')
+  })
+
+  it('is a phone where the side menu has no room: a narrow window', async () => {
     expect((await layoutOn([959, 730], [1536, 864])).layout()).toBe('phone')
   })
 

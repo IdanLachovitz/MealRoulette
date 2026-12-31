@@ -398,14 +398,15 @@ function SideNav({ tab, onSelect }: { tab: Tab; onSelect: (t: Tab) => void }) {
       onClick={() => onSelect(id)}
     >
       <Icon name={icon} size={22} strokeWidth={tab === id ? 2.2 : 1.7} />
-      {label}
+      {/* Hidden from sight, not from a screen reader, on a phone lying on its side. */}
+      <span className="side-nav__label">{label}</span>
     </button>
   )
   return (
     <nav className="side-nav glass" aria-label="ניווט ראשי">
       <div className="side-nav__brand">
         <img className="topbar__logo" src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" width={36} height={36} />
-        בישולי
+        <span className="side-nav__label">בישולי</span>
       </div>
       {TABS.map((t) => item(t.id, t.label, t.icon))}
       <div className="side-nav__spacer" />

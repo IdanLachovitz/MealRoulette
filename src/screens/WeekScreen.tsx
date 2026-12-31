@@ -12,13 +12,16 @@ import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
 import { AmountsCheck } from '../components/AmountsCheck'
 import { AskCooked } from '../components/AskCooked'
-import { DishPicture } from '../components/DishArt'
+import { useComboPictures } from '../components/comboPlate'
+import type { CookPicture } from '../components/comboPlate'
+import { DishPicture, PlatePicture } from '../components/DishArt'
 import { useSlidingPill } from '../components/GlassSegmented'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { PickDishSheet } from './PickDishSheet'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { CookMode } from './CookMode'
 import { dishPhotoUrl } from '../db/photos'
+import { comboFoods } from '../engine/comboPhoto'
 import { generateDishRecipe, type LinkedRecipe } from '../sync/ai'
 import { linkedRecipe, writtenRecipe } from '../services/recipes'
 import { RecipeLink } from '../components/RecipeLink'
@@ -46,7 +49,7 @@ import {
   refreshListsFor,
   weekView,
 } from '../services/week'
-import type { Component, CookDayChoice, CookSession, DaySlot, Dish, PlanningParams, WeekPlan } from '../types'
+import type { CookDayChoice, CookSession, DaySlot, Dish, PlanningParams, WeekPlan } from '../types'
 
 /** The one-letter day names on the day strip: א׳ for Sunday through ש׳ for Saturday. */
 const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳']
@@ -68,8 +71,9 @@ export function WeekScreen({
   weekOffset: number
   onWeekOffsetChange: (offset: number) => void
 }) {
-  const { settings, toast } = useApp()
+  const { settings, toast, resolvedTheme } = useApp()
   const desktop = useIsDesktop()
+  const comboPicture = useComboPictures(resolvedTheme === 'dark')
   /** The week asked for. What's shown is `plan`, below. */
   const [opened, setOpened] = useState<WeekPlan | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -193,11 +197,10 @@ export function WeekScreen({
   }
 
   /**
-   * What to draw for a session. A combo has no dish row and so no photo, but its
-   * label ("חזה עוף + אורז + ברוקולי") classifies just as well as a dish name
-   * does, so it still gets a picture of roughly the right food.
+   * What to draw for a session. A combo has no dish row and so no photo: it
+   * gets the roulette's plate with its foods on it (comboPlate.ts).
    */
-  const pictureFor = (session: CookSession | undefined) => {
+  const pictureFor = (session: CookSession | undefined): ShownPicture | null => {
     if (!session) return null
     if (session.source_type === 'dish') {
       const dish = dishById.get(session.dish_id ?? '')
@@ -208,16 +211,21 @@ export function WeekScreen({
         imageUrl: dishPhotoUrl(dish, settings),
       }
     }
-    const parts = [session.protein_id, session.carb_id, session.veg_id]
-      .map((id) => (id ? compById.get(id) : undefined))
-      .filter((c): c is Component => !!c)
-    if (parts.length === 0) return null
+    const foods = comboFoods(session, compById)
+    if (foods.length === 0) return null
     return {
-      name: parts.map((c) => c.name).join(' + '),
-      ingredients: parts.flatMap((c) => c.ingredients.map((i) => i.name)),
-      imageUrl: null,
+      name: foods.map((f) => f.name).join(' + '),
+      ingredients: foods.flatMap((f) => f.ingredients),
+      ...comboPicture(foods),
     }
   }
+
+  // The whole week's plates, not just the ones on screen, so moving to another
+  // day finds its picture ready.
+  useEffect(() => {
+    sessions?.forEach(pictureFor)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, compById])
 
   const sortedDays = useMemo(
     () => [...(days ?? [])].sort((a, b) => a.date.localeCompare(b.date)),
@@ -264,8 +272,8 @@ export function WeekScreen({
   const nextPic = pictureFor(sessionOf(nextDay))
 
   // The selected day's dish is the wallpaper; a day with nothing on it gets
-  // the plain gradient.
-  useWallpaper(loading ? null : [pic?.imageUrl])
+  // the plain gradient. A plate still being drawn leaves the last one up.
+  useWallpaper(loading || (pic?.backdrop && !pic.imageUrl) ? null : [pic?.imageUrl])
 
   // Moving between days deals the cards: the new one comes in from the side
   // you're moving toward (the next day waits on the left, where it peeks
@@ -273,24 +281,24 @@ export function WeekScreen({
   // worked out during render, from the index the card showed last time, so
   // the new card's very first frame already has its entrance; a later effect
   // would let it flash in place first.
-  const shown = useRef<{ date: string; index: number; img: string | null } | null>(null)
+  const shown = useRef<{ date: string; index: number; pic: ShownPicture | null } | null>(null)
   const dealDir = useRef<'next' | 'prev' | null>(null)
-  const leaving = useRef<{ date: string; img: string | null; dir: 'next' | 'prev' } | null>(null)
+  const leaving = useRef<{ date: string; pic: ShownPicture | null; dir: 'next' | 'prev' } | null>(null)
   const [, clearLeaving] = useState(0)
   if (day && shown.current?.date !== day.date) {
     const last = shown.current
     // A different week starts fresh rather than dealing from the old week.
     if (last && sortedDays.some((d) => d.date === last.date)) {
       dealDir.current = selIndex > last.index ? 'next' : 'prev'
-      leaving.current = { date: last.date, img: last.img, dir: dealDir.current }
+      leaving.current = { date: last.date, pic: last.pic, dir: dealDir.current }
     } else {
       dealDir.current = null
       leaving.current = null
     }
-    shown.current = { date: day.date, index: selIndex, img: pic?.imageUrl ?? null }
+    shown.current = { date: day.date, index: selIndex, pic }
   } else if (day && shown.current) {
     // Same day, but its photo may have just loaded or changed.
-    shown.current.img = pic?.imageUrl ?? null
+    shown.current.pic = pic
   }
   useEffect(() => {
     if (!leaving.current) return
@@ -422,7 +430,7 @@ export function WeekScreen({
         : describe(session)
 
   const dayCls = ['day-card']
-  if (pic?.imageUrl) dayCls.push('day-card--photo')
+  if (hasPhoto(pic)) dayCls.push('day-card--photo')
   else dayCls.push('glass')
   if (kind === 'leftovers') dayCls.push('day-card--leftovers')
   if (kind === 'empty') dayCls.push('day-card--open')
@@ -609,17 +617,17 @@ export function WeekScreen({
       <div className="day-stage">
         {nextDay && (
           <div key={nextDay.date} className="day-peek" aria-hidden="true">
-            {nextPic?.imageUrl && <img src={nextPic.imageUrl} alt="" decoding="async" />}
+            {nextPic && hasPhoto(nextPic) && <CardPhoto pic={nextPic} />}
           </div>
         )}
 
         {gone && (
           <div
             key={`out-${gone.date}`}
-            className={`day-card day-card--out-${gone.dir}${gone.img ? ' day-card--photo' : ' glass'}`}
+            className={`day-card day-card--out-${gone.dir}${hasPhoto(gone.pic) ? ' day-card--photo' : ' glass'}`}
             aria-hidden="true"
           >
-            {gone.img && <img className="day-card__img" src={gone.img} alt="" decoding="async" />}
+            {gone.pic && hasPhoto(gone.pic) && <CardPhoto className="day-card__img" pic={gone.pic} />}
           </div>
         )}
 
@@ -632,9 +640,9 @@ export function WeekScreen({
         >
           {/* On a desktop the photo is shown whole; one of another shape (an
               upload) gets a blur of itself round it instead of bare strips. */}
-          {desktop && pic?.imageUrl && <img className="day-card__fill" src={pic.imageUrl} alt="" />}
-          {pic?.imageUrl ? (
-            <img className="day-card__img" src={pic.imageUrl} alt={pic.name} decoding="async" />
+          {desktop && pic?.imageUrl && !pic.backdrop && <img className="day-card__fill" src={pic.imageUrl} alt="" />}
+          {pic && hasPhoto(pic) ? (
+            <CardPhoto className="day-card__img" pic={pic} name={pic.name} />
           ) : pic ? (
             <div className="day-card__icon" aria-hidden="true">
               <Icon name="dish" size={48} />
@@ -812,7 +820,7 @@ export function WeekScreen({
         householdId={householdId}
         hold={amountsOpen || wizardOpen || !!editing || !!cooking || !!chooserDate || !!pickingDate}
         nameOf={(s) => (s.dish_id && !dishById.has(s.dish_id) ? '' : describe(s))}
-        pictureOf={(s) => pictureFor(s)?.imageUrl ?? null}
+        pictureOf={pictureFor}
       />
 
       {wizardOpen && (
@@ -914,6 +922,22 @@ export function WeekScreen({
 }
 
 
+interface ShownPicture extends CookPicture {
+  name: string
+  ingredients: string[]
+}
+
+/** Whether a card shows a picture, or a plate that's about to be there, and so no icon. */
+const hasPhoto = (pic: CookPicture | null) => !!(pic?.imageUrl || pic?.backdrop)
+
+function CardPhoto({ pic, name = '', className }: { pic: CookPicture; name?: string; className?: string }) {
+  return pic.backdrop ? (
+    <PlatePicture className={className} imageUrl={pic.imageUrl} backdrop={pic.backdrop} name={name} />
+  ) : (
+    <img className={className} src={pic.imageUrl!} alt={name} decoding="async" />
+  )
+}
+
 /** A day's dish on its tab in the desktop's week row: just its photo, since the
  *  name is beside the big one below. With no dish, the same icon as the big
  *  card's: no plus on a day that has passed. */
@@ -924,12 +948,12 @@ function DayTile({
 }: {
   role: DaySlot['role']
   past: boolean
-  pic: { imageUrl: string | null } | null
+  pic: CookPicture | null
 }) {
   return (
     <span className="day-strip__pic">
-      {pic?.imageUrl ? (
-        <img src={pic.imageUrl} alt="" decoding="async" />
+      {pic && hasPhoto(pic) ? (
+        <CardPhoto pic={pic} />
       ) : (
         <Icon name={pic ? 'dish' : role === 'none' ? 'bedtime' : past ? 'calendar' : 'add'} size={24} />
       )}
@@ -1154,7 +1178,7 @@ function SessionSheet({
 }: {
   session: CookSession
   title: string
-  picture: { name: string; ingredients: string[]; imageUrl: string | null } | null
+  picture: ShownPicture | null
   /** The library dish, for a dish session — undefined for a roulette combo. */
   dish: Dish | undefined
   /** How many days it can cover before the week ends (coverLimit). */
@@ -1264,6 +1288,7 @@ function SessionSheet({
             name={picture.name}
             ingredients={picture.ingredients}
             imageUrl={picture.imageUrl}
+            backdrop={picture.backdrop}
           />
         </div>
       )}

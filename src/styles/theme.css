@@ -3595,6 +3595,55 @@ button.field__select {
   text-align: center;
 }
 
+/* A roulette meal's plate (PlatePicture): always whole, in a box of any shape.
+   Its background is one plain colour, the box's too, so the picture can stop
+   short of the box's edges without showing where. It fills a box between 9:10
+   and 3:2, where only background is cut (PLATE_RADIUS, engine/comboPhoto.ts);
+   a wider box gets all of it, and in a taller one it's as wide as the plate. */
+.plate-pic {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+}
+
+.plate-pic.day-card__img {
+  position: absolute;
+}
+
+.plate-pic.dish-shot {
+  height: auto;
+}
+
+.plate-pic.ask-cooked__img {
+  width: 64px;
+  height: 64px;
+}
+
+.plate-pic > .plate-pic__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@container (min-aspect-ratio: 9/10) and (max-aspect-ratio: 3/2) {
+  .plate-pic > .plate-pic__img {
+    object-fit: cover;
+  }
+}
+
+@container (max-aspect-ratio: 9/10) {
+  .plate-pic > .plate-pic__img {
+    inset: calc(50cqh - 55cqw) 0 auto;
+    height: 110cqw;
+    object-fit: cover;
+  }
+}
+
 .dish-shot--empty {
   display: flex;
   align-items: center;
@@ -3778,6 +3827,11 @@ button.field__select {
 /* ---- Toast ---------------------------------------------------------------- */
 
 .toast {
+  /* Sweeping it away is ours; text under a mouse sweep isn't selected. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
   position: fixed;
   inset-inline: 14px;
   bottom: calc(76px + var(--dock-gap) - var(--vp-gap, 0px));
@@ -3806,6 +3860,20 @@ button.field__select {
   text-underline-offset: 3px;
   min-height: 32px;
   padding-inline: 4px;
+}
+
+.toast__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  /* A full-size target that doesn't make the message taller. */
+  margin: -10px;
+  margin-inline-start: -6px;
+  border-radius: 50%;
+  color: var(--bg);
+  opacity: 0.75;
 }
 
 .empty {
@@ -4596,4 +4664,207 @@ button.field__select {
 /* Cooking mode keeps a readable line instead of running across the screen. */
 [data-device='desktop'] .cook {
   padding-inline: max(18px, calc((100vw - 820px) / 2));
+}
+
+/* A phone on its side: the same layout, with a few hundred pixels of height for
+   all of it. The menu is icons alone, the header one line, and the week's and
+   the roulette's parts are slimmer, so each fits without scrolling. */
+@media (max-height: 500px) {
+  [data-device='desktop'] .app--side {
+    --page-pad: 14px;
+    grid-template-columns: 64px minmax(0, 1fr);
+    /* Clear of the camera, whichever side it's on. */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .side-nav {
+    margin: 8px;
+    margin-inline-end: 0;
+    padding: 6px;
+    gap: 2px;
+    border-radius: 24px;
+    align-items: center;
+    scrollbar-width: none;
+  }
+
+  .side-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .side-nav__brand {
+    display: none;
+  }
+
+  .side-nav__item {
+    flex: 0 1 48px;
+    width: 44px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .side-nav__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-device='desktop'] .app--side .topbar {
+    align-items: center;
+    padding-top: 8px;
+  }
+
+  [data-device='desktop'] .app--side .topbar__text {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  [data-device='desktop'] .app--side .topbar__title {
+    flex: none;
+    font-size: 24px;
+    height: 32px;
+    line-height: 32px;
+  }
+
+  [data-device='desktop'] .app--side .topbar__sub {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .topbar__dates {
+    font-size: 17px;
+  }
+
+  [data-device='desktop'] .topbar .btn--icon {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+
+  [data-device='desktop'] .app--side .app__main {
+    padding-block: 8px 10px;
+  }
+
+  [data-device='desktop'] .day-strip {
+    padding: 5px;
+    border-radius: 20px;
+  }
+
+  [data-device='desktop'] .day-strip__pill {
+    top: 5px;
+    bottom: 5px;
+    border-radius: 15px;
+  }
+
+  [data-device='desktop'] .day-strip__band {
+    inset-block: 5px;
+    border-radius: 15px;
+  }
+
+  [data-device='desktop'] .day-strip__day {
+    padding: 4px;
+    gap: 3px 5px;
+    border-radius: 15px;
+  }
+
+  .day-strip__pic {
+    height: 46px;
+    border-radius: 11px;
+  }
+
+  [data-device='desktop'] .week__day {
+    flex-basis: 180px;
+    min-height: 180px;
+    gap: 18px;
+  }
+
+  [data-device='desktop'] .day-info {
+    min-height: 0;
+  }
+
+  [data-device='desktop'] .day-info__title {
+    font-size: 22px;
+  }
+
+  [data-device='desktop'] :is(.day-actions, .spin-actions) .btn--lg {
+    min-height: 44px;
+    height: 44px;
+    font-size: 15.5px;
+  }
+
+  [data-device='desktop'] :is(.day-actions .btn--icon, .combo .spin-actions .spin-actions__save) {
+    flex: 0 0 44px;
+    width: 44px;
+  }
+
+  [data-device='desktop'] .day-actions {
+    margin-top: 12px;
+  }
+
+  [data-device='desktop'] .week-links {
+    margin-top: 8px;
+  }
+
+  [data-device='desktop'] .week-links .btn {
+    min-height: 38px;
+    padding-inline: 11px;
+  }
+
+  [data-device='desktop'] .roulette-bar {
+    margin-bottom: 6px;
+  }
+
+  [data-device='desktop'] :is(.spin-board, .combo) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+    gap: 0 18px;
+  }
+
+  [data-device='desktop'] .spin-side {
+    height: calc(100dvh - 134px);
+  }
+
+  [data-device='desktop'] .combo__hint {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  [data-device='desktop'] .plate3d {
+    width: var(--plate-fit, min(100%, calc((100dvh - 170px) / 0.84)));
+  }
+
+  [data-device='desktop'] .plate {
+    width: var(--plate-fit, min(100%, calc(100dvh - 170px)));
+  }
+
+  [data-device='desktop'] .combo__result {
+    margin-top: 0;
+  }
+
+  [data-device='desktop'] .spin-main .reel-result > .dish-shot {
+    height: auto;
+    margin-bottom: 8px;
+  }
+
+  [data-device='desktop'] :is(.reel-result__title, .combo__result .reel-result__title) {
+    font-size: 20px;
+    height: 28px;
+    line-height: 28px;
+  }
+
+  [data-device='desktop'] .sheet-backdrop {
+    padding: 8px;
+  }
+
+  [data-device='desktop'] .sheet {
+    max-height: calc(100dvh - 16px);
+  }
+
+  [data-device='desktop'] .toast {
+    bottom: 12px;
+  }
 }

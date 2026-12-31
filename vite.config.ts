@@ -26,7 +26,8 @@ export default defineConfig({
         // battery and gesture bar, which was tried and turned down. The top
         // bar blends into the wallpaper instead (theme-color, App.tsx).
         display: 'standalone',
-        orientation: 'portrait',
+        // Turned on its side, a phone gets the desktop layout (device.ts).
+        orientation: 'any',
         // The splash screen's colour.
         background_color: '#0E0F13',
         // Chrome paints an installed app's bottom navigation bar with this,
