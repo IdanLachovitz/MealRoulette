@@ -49,7 +49,7 @@ export function Onboarding() {
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field label="כמה אנשים אוכלים" hint="אפשר לשנות בכל רגע בהגדרות.">
+            <Field group label="כמה אנשים אוכלים" hint="אפשר לשנות בכל רגע בהגדרות.">
               <div className="chips">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
                   <button

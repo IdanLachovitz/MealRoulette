@@ -30,6 +30,7 @@ import {
 import type { Drawable } from '../engine/roulette'
 import { drawCombo } from '../engine/comboPairing'
 import { makeRng, randomSeed } from '../engine/rng'
+import { counted } from '../engine/words'
 import { dayName, formatMinutes, startOfWeek } from '../engine/dates'
 import { assignToDay, ensureWeekPlan, snapshotWeek, undoSince } from '../services/week'
 import type { SessionDraft } from '../services/week'
@@ -149,7 +150,13 @@ export function RouletteScreen({
     [] as CookHistory[],
   )
 
-  const dishPool = useMemo(() => availableDishes(dishes ?? [], timeFilter), [dishes, timeFilter])
+  // FR-5.2 — a dish cooked inside `dish_cooldown_days` stays off the reel, and
+  // comes back if that leaves fewer than the two it takes to spin (FR-5.3).
+  const { dishPool, dishesCooling } = useMemo(() => {
+    const all = availableDishes(dishes ?? [], timeFilter)
+    const { pool } = applyCooldown(all, { history: history ?? [], today, days: settings.dish_cooldown_days }, 2)
+    return { dishPool: pool, dishesCooling: all.length - pool.length }
+  }, [dishes, timeFilter, history, today, settings.dish_cooldown_days])
 
   // FR-5.2 — a component cooked inside `component_cooldown_days` stays off its
   // ring. FR-5.3's relaxation applies: if that empties a ring, it comes back.
@@ -475,7 +482,9 @@ export function RouletteScreen({
       )}
       <HeaderSubtitle>
         {mode === 'dish'
-          ? `${dishPool.length} מנות מתאימות`
+          ? // Says why a dish is missing, so it doesn't read as a bug.
+            counted(dishPool.length, 'מנה אחת מתאימה', 'מנות מתאימות') +
+            (dishesCooling > 0 ? `, ${dishesCooling} בצינון` : '')
           : activeRings
               .map((t) => `${pools[t].length} ${pools[t].length === 1 ? COMPONENT_LABEL[t] : COMPONENT_LABEL_PLURAL[t]}`)
               .join(', ')}

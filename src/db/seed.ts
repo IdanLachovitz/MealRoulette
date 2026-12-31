@@ -155,6 +155,32 @@ export async function applySeedMains(householdId: string): Promise<number> {
 }
 
 /**
+ * The times these starter dishes first came with, which left out most of what
+ * their recipes take. Pots, not pressure cookers, set the new ones, except for
+ * the hamin, whose recipe is written for one.
+ */
+const FIRST_SEED_TIMES: Record<string, number> = {
+  'בשר עם פטריות וערמונים': 60,
+  'אורז לבן עם קוביות בשר ושעועית ברוטב אדום': 60,
+  'טבחה שעועית': 60,
+  "ג'חנון": 30,
+  חמין: 40,
+}
+
+/** Once per household, corrects those times where they were never changed by hand. */
+export async function applySeedTimes(householdId: string): Promise<number> {
+  const metaKey = `seed_times_fixed:${householdId}`
+  if (await getMeta<boolean>(metaKey, false)) return 0
+  const times = new Map((seedData as { dishes: SeedDish[] }).dishes.map((d) => [d.name, d.prep_time_minutes]))
+  const stale = (await db.dishes.where('household_id').equals(householdId).toArray()).filter(
+    (d) => !d.deleted_at && FIRST_SEED_TIMES[d.name.trim()] === d.prep_time_minutes,
+  )
+  for (const dish of stale) await save('dishes', { ...dish, prep_time_minutes: times.get(dish.name.trim())! })
+  await setMeta(metaKey, true)
+  return stale.length
+}
+
+/**
  * Import the bundled starter library into a household.
  *
  * Safe to run more than once: a seed item whose name isn't in the household

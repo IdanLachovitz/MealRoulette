@@ -6,10 +6,11 @@ import { db, getMeta, setMeta, TABLE_MAP } from '../db/db'
 import { alive, newId, now, remove, save, saveInitial, saveMany } from '../db/repo'
 import { stableId } from '../db/ids'
 import { addDays, daysBetween, startOfWeek, toISODate, weekDates } from '../engine/dates'
+import { coverLimit } from '../engine/coverage'
 import { diversifyByCategory } from '../engine/dish-art'
 import { eligibleDishes, planWeek } from '../engine/planner'
 import type { PlanResult, PlannerInput } from '../engine/planner'
-import { buildShoppingList } from '../engine/shopping'
+import { buildShoppingList, currentKey } from '../engine/shopping'
 import { seedFrom } from '../engine/rng'
 import { buildWeekUnits, planLeftoverCookSwap, planLeftoverSwap, planWeekSwap } from '../engine/weekSwap'
 import { pickWeekDishesWithAi } from '../sync/ai'
@@ -433,16 +434,20 @@ export interface SessionDraft {
   minutes: number
 }
 
-/** FR-2.3 / FR-3.6 — put a roulette result onto a day. */
+/**
+ * FR-2.3 / FR-3.6 — put a roulette result onto a day. It covers no more days
+ * than its week has left (coverLimit), so the list doesn't buy for the rest.
+ */
 export async function assignToDay(
   householdId: string,
   plan: WeekPlan,
   date: string,
   draft: SessionDraft,
   settings: HouseholdSettings,
-  coversDays = 1,
+  wantedDays = 1,
 ): Promise<CookSession> {
   const { sessions, days } = await loadWeek(plan.id)
+  const coversDays = Math.min(wantedDays, coverLimit(date, days))
 
   // One cook per day: replace whatever was already there. A lock keeps a cook
   // safe from re-planning, not from the user picking another dish for that very
@@ -653,9 +658,10 @@ export async function deleteDish(dish: Dish, settings: HouseholdSettings): Promi
 /** FR-4.7 — changing coverage immediately re-flows the leftover days. */
 export async function setCoversDays(
   session: CookSession,
-  coversDays: number,
+  wantedDays: number,
   settings: HouseholdSettings,
 ): Promise<void> {
+  const coversDays = Math.min(wantedDays, coverLimit(session.cook_date, (await loadWeek(session.week_plan_id)).days))
   const dish = session.dish_id ? await db.dishes.get(session.dish_id) : undefined
   await save('cook_sessions', {
     ...session,
@@ -671,8 +677,10 @@ export async function setCoversDays(
   )
 }
 
+/** A cook taken off the week wasn't made, so it leaves the history (and the cooldown) with it. */
 export async function deleteSession(session: CookSession, settings: HouseholdSettings): Promise<void> {
   await remove('cook_sessions', session)
+  if (session.is_cooked) await forgetCooked(session)
   const { sessions, days } = await loadWeek(session.week_plan_id)
   await relayoutDays(session.week_plan_id, days, sessions)
   await syncShoppingListAfterSessionChange(
@@ -688,7 +696,10 @@ export async function setDayRole(day: DaySlot, role: DaySlot['role']): Promise<v
   // "Not cooking" on a day with a cook means that cook is off. Left in place,
   // it took the day straight back in the layout below, and nothing changed.
   const dropped = role === 'none' ? sessions.filter((s) => s.cook_date === day.date) : []
-  for (const s of dropped) await remove('cook_sessions', s)
+  for (const s of dropped) {
+    await remove('cook_sessions', s)
+    if (s.is_cooked) await forgetCooked(s)
+  }
   await relayoutDays(
     day.week_plan_id,
     days.map((d) => (d.id === day.id ? { ...d, role, cook_session_id: null } : d)),
@@ -873,6 +884,20 @@ export async function relayoutDays(
   void planId
 }
 
+async function historyOfDay(householdId: string, date: string): Promise<CookHistory[]> {
+  return alive(await db.cookHistory.where('household_id').equals(householdId).toArray()).filter(
+    (h) => h.cooked_on === date,
+  )
+}
+
+/** Takes a cook back out of the history. */
+async function forgetCooked(session: CookSession): Promise<void> {
+  const ids = [session.dish_id, session.protein_id, session.carb_id, session.veg_id].filter(Boolean)
+  for (const row of await historyOfDay(session.household_id, session.cook_date)) {
+    if (ids.includes(row.entity_id)) await remove('cook_history', row)
+  }
+}
+
 /** FR-5.1 — one history row per component that took part. */
 export async function markCooked(
   householdId: string,
@@ -881,20 +906,9 @@ export async function markCooked(
 ): Promise<void> {
   await save('cook_sessions', { ...session, is_cooked: cooked })
 
-  const existing = alive(
-    await db.cookHistory.where('household_id').equals(householdId).toArray(),
-  ).filter((h) => h.cooked_on === session.cook_date)
+  if (!cooked) return forgetCooked(session)
 
-  if (!cooked) {
-    const ids = [session.dish_id, session.protein_id, session.carb_id, session.veg_id].filter(
-      Boolean,
-    )
-    for (const row of existing.filter((h) => ids.includes(h.entity_id))) {
-      await remove('cook_history', row)
-    }
-    return
-  }
-
+  const existing = await historyOfDay(householdId, session.cook_date)
   const entries: CookHistory[] = []
   const push = (entity_type: CookHistory['entity_type'], entity_id: string | null) => {
     if (!entity_id) return
@@ -963,14 +977,21 @@ export async function regenerateShoppingList(
   for (const item of live.filter((i) => i.source === 'auto')) {
     // Two phones could each add the same line back when ids were random. One
     // stays, bought if either was.
-    const twin = previousAuto.get(item.match_key)
+    const key = currentKey(item)
+    const twin = previousAuto.get(key)
     if (twin) {
       await remove('shopping_items', item)
-      if (item.is_checked && !twin.is_checked) {
-        previousAuto.set(item.match_key, await save('shopping_items', { ...twin, is_checked: true }))
+      // Two spellings that used to be lines of their own ("קישוא", "קישואים")
+      // are bought only if both were.
+      const bought =
+        item.match_key === twin.match_key
+          ? item.is_checked || twin.is_checked
+          : item.is_checked && twin.is_checked
+      if (bought !== twin.is_checked) {
+        previousAuto.set(key, await save('shopping_items', { ...twin, is_checked: bought }))
       }
     } else {
-      previousAuto.set(item.match_key, item)
+      previousAuto.set(key, item)
     }
   }
 
@@ -990,8 +1011,8 @@ export async function regenerateShoppingList(
   })
 
   const keptKeys = new Set(computed.map((c) => c.match_key))
-  for (const stale of previousAuto.values()) {
-    if (!keptKeys.has(stale.match_key)) await remove('shopping_items', stale)
+  for (const [key, stale] of previousAuto) {
+    if (!keptKeys.has(key)) await remove('shopping_items', stale)
   }
 
   // Only what really changed. Rewriting the whole list on every change stamped

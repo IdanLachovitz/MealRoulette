@@ -600,7 +600,7 @@
     },
     {
       "name": "בשר עם פטריות וערמונים",
-      "prep_time_minutes": 60,
+      "prep_time_minutes": 130,
       "max_cover_days": 2,
       "is_active": true,
       "fixed_servings": null,
@@ -1340,7 +1340,7 @@
     },
     {
       "name": "אורז לבן עם קוביות בשר ושעועית ברוטב אדום",
-      "prep_time_minutes": 60,
+      "prep_time_minutes": 130,
       "max_cover_days": 2,
       "is_active": true,
       "fixed_servings": null,
@@ -1507,7 +1507,7 @@
     },
     {
       "name": "טבחה שעועית",
-      "prep_time_minutes": 60,
+      "prep_time_minutes": 180,
       "max_cover_days": 2,
       "is_active": true,
       "fixed_servings": null,
@@ -2683,7 +2683,7 @@
     },
     {
       "name": "ג'חנון",
-      "prep_time_minutes": 30,
+      "prep_time_minutes": 70,
       "max_cover_days": 1,
       "is_active": true,
       "fixed_servings": null,
@@ -2715,7 +2715,7 @@
     },
     {
       "name": "חמין",
-      "prep_time_minutes": 40,
+      "prep_time_minutes": 80,
       "max_cover_days": 2,
       "is_active": true,
       "fixed_servings": null,

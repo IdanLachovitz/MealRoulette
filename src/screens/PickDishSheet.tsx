@@ -7,12 +7,13 @@ import { CoverDaysChips, Sheet, EmptyState, TimeFilterButton } from '../componen
 import { DishRow } from '../components/DishRow'
 import { Icon } from '../components/Icon'
 import { dishPhotoUrl } from '../db/photos'
+import { coverLimit } from '../engine/coverage'
 import { dayName, dayOfMonth } from '../engine/dates'
 import { passesTimeFilter } from '../engine/planner'
 import { matchesSearch } from '../engine/search'
 import { assignToDay, snapshotWeek, undoSince } from '../services/week'
 import { QuickAddDish } from './QuickAddDish'
-import type { Dish, HouseholdSettings, TimeFilter, WeekPlan } from '../types'
+import type { DaySlot, Dish, HouseholdSettings, TimeFilter, WeekPlan } from '../types'
 
 /**
  * Manually choosing a dish for a specific day, instead of only ever spinning
@@ -23,6 +24,7 @@ import type { Dish, HouseholdSettings, TimeFilter, WeekPlan } from '../types'
 export function PickDishSheet({
   householdId,
   plan,
+  days,
   date,
   settings,
   onClose,
@@ -31,6 +33,8 @@ export function PickDishSheet({
 }: {
   householdId: string
   plan: WeekPlan
+  /** The week's days, for how many are left to cover from this one. */
+  days: DaySlot[]
   date: string
   settings: HouseholdSettings
   onClose: () => void
@@ -115,7 +119,7 @@ export function PickDishSheet({
 
         <div className="field">
           <span className="label">כמה ימים המנה הזו תכסה?</span>
-          <CoverDaysChips value={covers} max={chosen.max_cover_days} onChange={setCovers} />
+          <CoverDaysChips value={covers} max={chosen.max_cover_days} fits={coverLimit(date, days)} onChange={setCovers} />
         </div>
 
         <div className="row">
@@ -177,7 +181,6 @@ export function PickDishSheet({
             role="tab"
             className="chip"
             aria-selected={favOnly === fav}
-            aria-pressed={favOnly === fav}
             onClick={() => setFavOnly(fav)}
           >
             {fav ? 'מועדפות' : 'כל המנות'}

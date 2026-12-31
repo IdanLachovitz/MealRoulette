@@ -2,6 +2,8 @@
  * Shopping-list maths — FR-7. Pure, like the planner, so the scaling and
  * aggregation rules can be tested directly.
  */
+import { stem } from './hebrewStem'
+import { unitWord } from './words'
 import type { Aisle, Component, CookSession, Dish, Ingredient, Unit } from '../types'
 
 export interface SourceLine {
@@ -47,8 +49,14 @@ export function normaliseName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
+/** On stems, so "קישוא" in one dish and "קישואים" in another are one line to buy. */
 export function matchKey(name: string, unit: Unit | null): string {
-  return `${normaliseName(name)}|${unit ?? ''}`
+  return `${normaliseName(name).split(' ').map(stem).join(' ')}|${unit ?? ''}`
+}
+
+/** The key a stored line would get today. Lines saved before keys went by stems keep their tick through this. */
+export function currentKey(item: { name: string; match_key: string }): string {
+  return matchKey(item.name, (item.match_key.split('|').pop() || null) as Unit | null)
 }
 
 /** FR-7.5 — round up to something you can actually buy. */
@@ -73,13 +81,15 @@ export function formatQuantity(quantity: number, unit: Unit): string {
   const trim = (n: number) => String(Number(n.toFixed(2)))
   if (unit === 'גרם' && quantity >= 1000) return `${trim(quantity / 1000)} ק"ג`
   if (unit === 'מ"ל' && quantity >= 1000) return `${trim(quantity / 1000)} ליטר`
-  return `${trim(quantity)} ${unit}`
+  return `${trim(quantity)} ${unitWord(quantity, unit)}`
 }
 
 /**
  * FR-7.4 — merge identical ingredients. Same name + convertible unit collapse into
  * one line; units that cannot be converted stay as separate lines under the same name.
  * EC-9: an ingredient with no quantity still appears, and does not break the maths.
+ * An amount with no unit ("3 בצל") counts pieces. A row with no name, or an
+ * amount of zero or less, is a slip in the editor and never reaches the shop.
  */
 export function aggregate(lines: SourceLine[]): AggregatedItem[] {
   interface Bucket {
@@ -93,12 +103,13 @@ export function aggregate(lines: SourceLine[]): AggregatedItem[] {
 
   for (const line of lines) {
     const { ingredient, targetServings, baseServings } = line
-    const hasQuantity = ingredient.quantity != null && ingredient.unit != null
+    if (!ingredient.name.trim()) continue
+    const hasQuantity = ingredient.quantity != null && ingredient.quantity > 0
 
     let quantity = 0
     let unit: Unit | null = null
     if (hasQuantity) {
-      const c = canonicalise(ingredient.quantity as number, ingredient.unit as Unit)
+      const c = canonicalise(ingredient.quantity as number, ingredient.unit ?? "יח'")
       unit = c.unit
       // FR-7.3 — salt and oil do not scale with the number of diners.
       const factor = ingredient.is_scalable ? targetServings / Math.max(1, baseServings) : 1

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fullMatchesOnly, matchDishesToFridge, splitByFridge } from './fridge'
+import { fullMatchesOnly, matchDishesToFridge, newFridgeItems, splitByFridge } from './fridge'
 import type { Dish, Ingredient } from '../types'
 
 function ing(name: string, overrides: Partial<Ingredient> = {}): Ingredient {
@@ -138,5 +138,34 @@ describe('Hebrew singular and plural', () => {
     expect(covers('שמנת', 'שמן')).toBe(false)
     expect(covers('גזר', 'עגבניות')).toBe(false)
     expect(covers('תפוח עץ', 'תפוחי אדמה')).toBe(false)
+  })
+
+  it('keeps products made of something on the list', () => {
+    expect(covers('תפוחי אדמה לצ׳יפס', 'תפוח')).toBe(false)
+    expect(covers('תפוח אדמה', 'תפוחים')).toBe(false)
+    expect(covers('רסק עגבניות', 'עגבניות')).toBe(false)
+    expect(covers('עגבניות', 'רסק עגבניות')).toBe(false)
+    expect(covers('ציר ירקות', 'ירקות')).toBe(false)
+    expect(covers('אבקת שום', 'שום')).toBe(false)
+    expect(covers('שמן זית', 'זיתים')).toBe(false)
+    expect(covers('פלפל שחור גס', 'פלפל')).toBe(false)
+    // A whole word that only describes the ingredient isn't the ingredient.
+    expect(covers('חזה עוף', 'עוף')).toBe(false)
+  })
+
+  it('still finds the plain and the specific', () => {
+    expect(covers('רסק עגבניות', 'רסק עגבניות')).toBe(true)
+    expect(covers('תפוחי אדמה לצ׳יפס', 'תפוח אדמה')).toBe(true)
+    expect(covers('בצל', 'חצי בצל')).toBe(true)
+    expect(covers('חזה עוף לשניצל', 'חזה עוף')).toBe(true)
+    expect(covers('בשר/עוף', 'עוף')).toBe(true)
+  })
+})
+
+describe('newFridgeItems', () => {
+  it('splits a list into its items, without repeats', () => {
+    expect(newFridgeItems('שאריות עוף, עגבניות, חצי בצל', [])).toEqual(['שאריות עוף', 'עגבניות', 'חצי בצל'])
+    expect(newFridgeItems('ביצים\nחלב,, ביצים ', [])).toEqual(['ביצים', 'חלב'])
+    expect(newFridgeItems(' פטריות', ['פטריות'])).toEqual([])
   })
 })

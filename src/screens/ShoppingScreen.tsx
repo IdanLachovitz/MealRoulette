@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { alive, newId, now, remove, save } from '../db/repo'
@@ -276,9 +276,12 @@ function ManualItemSheet({
 
   const step = UNIT_STEP[unit]
 
+  // A double click is two adds before the sheet has had time to close.
+  const added = useRef(false)
   const add = async () => {
     const trimmed = name.trim()
-    if (!trimmed) return
+    if (!trimmed || added.current) return
+    added.current = true
     // Manual rows survive every regeneration of the automatic part (FR-7.6).
     await save('shopping_items', {
       id: newId(),
@@ -310,7 +313,7 @@ function ManualItemSheet({
           placeholder="נייר סופג"
         />
       </Field>
-      <Field label="כמות">
+      <Field group label="כמות">
         <div className="qty-stepper">
           <button
             type="button"
@@ -344,7 +347,7 @@ function ManualItemSheet({
           </button>
         </div>
       </Field>
-      <Field label="מדף">
+      <Field group label="מדף">
         <Picker<Aisle>
           className="field__select"
           title="מדף"

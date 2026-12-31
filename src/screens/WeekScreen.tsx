@@ -6,7 +6,7 @@ import { alive, save } from '../db/repo'
 import { useApp } from '../state'
 import { useToday } from '../components/useToday'
 import { dayBands } from '../engine/dayBands'
-import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch } from '../components/ui'
+import { CoverDaysStepper, FoldCard, Notice, Sheet, Stepper, Switch, weekEndHint } from '../components/ui'
 import { FitLine } from '../components/FitLine'
 import { Icon } from '../components/Icon'
 import { useIsDesktop } from '../components/device'
@@ -21,7 +21,9 @@ import { dishPhotoUrl } from '../db/photos'
 import { generateDishRecipe, type LinkedRecipe } from '../sync/ai'
 import { linkedRecipe, writtenRecipe } from '../services/recipes'
 import { RecipeLink } from '../components/RecipeLink'
-import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate } from '../engine/dates'
+import { addDays, dayName, dayOfMonth, formatMinutes, formatWeekRange, parseISODate, toISODate } from '../engine/dates'
+import { coverLimit, MAX_COVER_DAYS } from '../engine/coverage'
+import { soaksOvernight } from '../engine/soak'
 import { stretchSuggestion } from '../engine/stretch'
 import type { StretchSuggestion } from '../engine/stretch'
 import { spreadEvenly } from '../engine/planner'
@@ -551,7 +553,7 @@ export function WeekScreen({
           key={s.id}
           onDismiss={() => setDismissedStretch((prev) => new Set(prev).add(s.id))}
         >
-          {dishById.get(s.dish_id!)?.name} מספיקה ליותר מיום אחד. אפשר להכין כמות גדולה יותר ב
+          המנה {dishById.get(s.dish_id!)?.name} מספיקה ליותר מיום אחד. אפשר להכין כמות גדולה יותר ב
           {dayName(s.cook_date)} ולכסות גם את {dayName(date)}.{' '}
           <button
             type="button"
@@ -637,8 +639,9 @@ export function WeekScreen({
           )}
 
           {/* Marking the meal done right from the card, without opening it.
-              Neither this nor the lock is on a day that has passed. */}
-          {session && !done && (kind === 'cook' || kind === 'leftovers') && (
+              Neither this nor the lock is on a day that has passed, and a meal
+              still ahead can't have been made; one marked anyway can be unmarked. */}
+          {session && !done && (session.cook_date <= today || session.is_cooked) && (kind === 'cook' || kind === 'leftovers') && (
             <button
               type="button"
               className="day-card__check glass"
@@ -689,6 +692,9 @@ export function WeekScreen({
               {kind === 'leftovers' ? 'רק לחמם' : formatMinutes(session.estimated_minutes)}
             </span>
             {kind === 'cook' && session.covers_days > 1 && <span>ל־{session.covers_days} ימים</span>}
+            {kind === 'cook' && !session.is_cooked && soaksOvernight(dishById.get(session.dish_id ?? '')?.recipe) && (
+              <span>השריה בלילה שלפני</span>
+            )}
             {session.is_cooked && <span>בושל ✓</span>}
           </div>
         )}
@@ -778,6 +784,7 @@ export function WeekScreen({
           title={describe(editing)}
           picture={pictureFor(editing)}
           dish={editing.dish_id ? dishById.get(editing.dish_id) : undefined}
+          fits={coverLimit(editing.cook_date, sortedDays)}
           onClose={() => setEditingId(null)}
         />
       )}
@@ -828,6 +835,7 @@ export function WeekScreen({
         <PickDishSheet
           householdId={householdId}
           plan={plan}
+          days={sortedDays}
           date={pickingDate}
           settings={settings}
           onClose={() => {
@@ -912,7 +920,11 @@ function PlanningWizard({
   // Cooks still ahead that stay (locked, or made today) count toward the number asked for.
   const maxCookDays = weekDays.filter((d) => !d.taken || d.taken === 'בישול נעול' || d.taken === 'כבר בושל').length
   const countOptions = maxCookDays < 2 ? [1] : [2, 3, 4, 5].filter((n) => n <= maxCookDays)
-  const [count, setCount] = useState(Math.min(initial.cook_days_count, Math.max(1, maxCookDays)))
+  // Always one of the options: days picked by hand can leave a 1 or a 6 behind,
+  // which no chip showed as chosen.
+  const [count, setCount] = useState(
+    Math.max(countOptions[0], Math.min(initial.cook_days_count, countOptions[countOptions.length - 1])),
+  )
   const [maxPrep, setMaxPrep] = useState<number | null>(initial.max_prep_time)
 
   const run = (params: PlanningParams) => {
@@ -1053,9 +1065,13 @@ function PlanningWizard({
   )
 }
 
-/** "סיימתי" in cooking mode says the meal was made, so it's marked without asking again. */
+/**
+ * "סיימתי" in cooking mode says the meal was made, so it's marked without asking
+ * again. Not one planned for a later day: the history would get a date that
+ * hasn't come yet.
+ */
 async function finishCooking(session: CookSession, toast: ReturnType<typeof useApp>['toast']) {
-  if (session.is_cooked) return
+  if (session.is_cooked || session.cook_date > toISODate(new Date())) return
   const before = await snapshotWeek(session.week_plan_id)
   await markCooked(session.household_id, session, true)
   const undo = await undoSince(before)
@@ -1067,6 +1083,7 @@ function SessionSheet({
   title,
   picture,
   dish,
+  fits,
   onClose,
 }: {
   session: CookSession
@@ -1074,6 +1091,8 @@ function SessionSheet({
   picture: { name: string; ingredients: string[]; imageUrl: string | null } | null
   /** The library dish, for a dish session — undefined for a roulette combo. */
   dish: Dish | undefined
+  /** How many days it can cover before the week ends (coverLimit). */
+  fits: number
   onClose: () => void
 }) {
   const { settings, toast } = useApp()
@@ -1228,7 +1247,7 @@ function SessionSheet({
         <div className="step-pair">
           <div>
             <span className="label">כמה ימים זה מכסה?</span>
-            <CoverDaysStepper value={session.covers_days} onChange={(n) => void setCoversDays(session, n, settings)} />
+            <CoverDaysStepper value={session.covers_days} max={fits} onChange={(n) => void setCoversDays(session, n, settings)} />
           </div>
           {!dish?.fixed_servings && (
             <div>
@@ -1245,6 +1264,9 @@ function SessionSheet({
             </div>
           )}
         </div>
+        {fits < MAX_COVER_DAYS && session.covers_days >= fits && (
+          <span className="field__hint">{weekEndHint(fits)}</span>
+        )}
         {!dish?.fixed_servings && (
           <span className="field__hint">
             רק לבישול הזה. {session.is_cooked ? 'הכמויות במתכון מתעדכנות.' : 'הכמויות במתכון וברשימת הקניות מתעדכנות.'}

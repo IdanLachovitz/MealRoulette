@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePhoneBack } from '../components/ui'
+import { useFocusTrap, usePhoneBack } from '../components/ui'
 import { formatCountdown, stepTimers } from '../engine/stepTimers'
 import { newId } from '../db/repo'
 import { cancelTimerPush, scheduleTimerPush } from '../sync/push'
@@ -30,6 +30,7 @@ interface RunningTimer {
  * The screen is kept awake while this is open (Screen Wake Lock), since a
  * phone dimming with flour on your hands is the whole problem. The phone's
  * back button goes to the previous step, and closes from the first one.
+ * Closing cancels the timers, so with one running it asks first.
  */
 export function CookMode({
   title,
@@ -57,7 +58,35 @@ export function CookMode({
 
   const current = pages[page]
   const last = page === pages.length - 1
-  usePhoneBack(() => (page > 0 ? setPage(page - 1) : onClose()))
+  // Set while asking whether to leave with a timer running: what to do on "yes".
+  const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  const leave = (then: () => void) => {
+    if (timers.some((t) => !t.done)) setLeaving(() => then)
+    else then()
+  }
+  usePhoneBack(() => {
+    if (leaving) setLeaving(null)
+    else if (page > 0) setPage(page - 1)
+    else leave(onClose)
+  })
+
+  const cookRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(cookRef)
+  useEffect(() => cookRef.current?.focus(), [])
+
+  // Caught on the way down and stopped there: the dish's page this was opened
+  // from listens for Escape too, and closed itself with cooking mode in it.
+  const onEscape = useRef(() => {})
+  onEscape.current = () => (leaving ? setLeaving(null) : leave(onClose))
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      onEscape.current()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
 
   useKeepAwake()
 
@@ -105,7 +134,15 @@ export function CookMode({
   }
 
   return createPortal(
-    <div className="cook" role="dialog" aria-modal="true" aria-label={`מצב בישול: ${title}`}>
+    <div
+      ref={cookRef}
+      className="cook"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`מצב בישול: ${title}`}
+      tabIndex={-1}
+      style={{ outline: 'none' }}
+    >
       <div className="cook__head">
         <div style={{ minWidth: 0 }}>
           <div className="cook__title">{title}</div>
@@ -115,7 +152,7 @@ export function CookMode({
               : `שלב ${(current?.kind === 'step' ? current.index : 0) + 1} מתוך ${steps.length}`}
           </div>
         </div>
-        <button className="btn btn--ghost btn--icon btn--sm" onClick={onClose} aria-label="יציאה ממצב בישול">
+        <button className="btn btn--ghost btn--icon btn--sm" onClick={() => leave(onClose)} aria-label="יציאה ממצב בישול">
           ✕
         </button>
       </div>
@@ -197,10 +234,17 @@ export function CookMode({
           → הקודם
         </button>
         {last ? (
-          <button type="button" className="btn btn--primary" style={{ flex: 2 }} onClick={() => {
-              onFinish?.()
-              onClose()
-            }}>
+          <button
+            type="button"
+            className="btn btn--primary"
+            style={{ flex: 2 }}
+            onClick={() =>
+              leave(() => {
+                onFinish?.()
+                onClose()
+              })
+            }
+          >
             סיימתי, בתיאבון 🍽️
           </button>
         ) : (
@@ -209,8 +253,41 @@ export function CookMode({
           </button>
         )}
       </div>
+
+      {leaving && <LeaveQuestion onStay={() => setLeaving(null)} onLeave={leaving} />}
     </div>,
     document.body,
+  )
+}
+
+/** Over cooking mode rather than a Modal, which sits below it. */
+function LeaveQuestion({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFocusTrap(ref)
+  useEffect(() => ref.current?.focus(), [])
+  return (
+    <div className="modal-backdrop">
+      <div
+        ref={ref}
+        className="modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="יש טיימר שעוד רץ. לצאת ממצב בישול?"
+        tabIndex={-1}
+        style={{ outline: 'none' }}
+      >
+        <h2 className="ask-cooked__title">יש טיימר שעוד רץ</h2>
+        <p className="field__hint">יציאה ממצב בישול תבטל אותו, והוא לא יצלצל.</p>
+        <div className="row" style={{ gap: 8, marginTop: 14 }}>
+          <button type="button" className="btn btn--primary" style={{ flex: 1 }} onClick={onStay}>
+            להישאר
+          </button>
+          <button type="button" className="btn btn--danger" style={{ flex: 1 }} onClick={onLeave}>
+            לצאת
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 

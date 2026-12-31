@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db/db'
 import { currentHouseholdId, save } from './db/repo'
-import { applySeedMains } from './db/seed'
+import { applySeedMains, applySeedTimes } from './db/seed'
 import type { MyPhotos } from './db/photos'
 import { DEFAULT_SETTINGS } from './types'
 import type { Household, HouseholdSettings } from './types'
@@ -93,7 +93,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!householdId) return
-    void applySeedMains(householdId)
+    // One after the other: both may rewrite the same dish.
+    void applySeedMains(householdId).then(() => applySeedTimes(householdId))
     // Before the first sync, so cooks go by their corrected numbers from the start.
     let stop: (() => void) | null = null
     let cancelled = false
@@ -137,12 +138,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [household?.settings, myPhotos],
   )
 
+  // One at a time, each onto the stored row: two changes close together both
+  // started from the one on screen, and the second put back what the first changed.
+  const settingsWrites = useRef<Promise<void>>(Promise.resolve())
   const updateSettings = useCallback(
-    async (patch: Partial<HouseholdSettings>) => {
-      if (!household) return
-      await save('households', { ...household, settings: { ...household.settings, ...patch } })
+    (patch: Partial<HouseholdSettings>) => {
+      const write = async () => {
+        const current = householdId ? await db.households.get(householdId) : undefined
+        if (current) await save('households', { ...current, settings: { ...current.settings, ...patch } })
+      }
+      settingsWrites.current = settingsWrites.current.then(write, write)
+      return settingsWrites.current
     },
-    [household],
+    [householdId],
   )
 
   const toast = useCallback(

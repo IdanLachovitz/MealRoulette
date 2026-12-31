@@ -4,8 +4,10 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from '../db/db'
 import { addDays } from '../engine/dates'
-import { swapLeftoverDay, swapWeekBlock } from './week'
-import type { CookSession, DaySlot } from '../types'
+import { assignToDay, deleteSession, loadWeek, markCooked, regenerateShoppingList, setCoversDays, swapLeftoverDay, swapWeekBlock } from './week'
+import { blankDish } from '../db/seed'
+import { DEFAULT_SETTINGS } from '../types'
+import type { CookSession, DaySlot, WeekPlan } from '../types'
 
 const PLAN_ID = 'plan-1'
 const HOUSEHOLD_ID = 'house-1'
@@ -174,3 +176,64 @@ describe('swapLeftoverDay — swapping between two sessions rejects one landing 
   })
 })
 
+
+describe('a cook near the end of the week, and one marked by mistake', () => {
+  const plan: WeekPlan = {
+    id: PLAN_ID,
+    household_id: HOUSEHOLD_ID,
+    updated_at: '2026-08-20T00:00:00.000Z',
+    deleted_at: null,
+    week_start_date: WEEK_DATES[0],
+    planning_params: { cook_days_count: 3, include_leftovers: true, max_prep_time: null },
+    status: 'draft',
+  }
+  const chicken = {
+    ...blankDish(HOUSEHOLD_ID, 'עוף', 30),
+    id: 'dish-1',
+    ingredients: [
+      { name: 'קישואים', quantity: 200, unit: 'גרם' as const, is_scalable: true, aisle: 'ירקות' as const },
+    ],
+  }
+  const list = async () =>
+    (await db.shoppingItems.where('week_plan_id').equals(PLAN_ID).toArray()).filter((i) => !i.deleted_at)
+  const history = async () => (await db.cookHistory.toArray()).filter((h) => !h.deleted_at)
+
+  beforeEach(async () => {
+    await Promise.all([db.shoppingItems.clear(), db.cookHistory.clear(), db.dishes.clear(), db.weekPlans.clear()])
+    await seedWeek([])
+    await db.weekPlans.put(plan)
+    await db.dishes.put(chicken)
+  })
+
+  it('covers, and buys for, only the days the week has left', async () => {
+    const session = await assignToDay(
+      HOUSEHOLD_ID, plan, WEEK_DATES[6], { source_type: 'dish', dish_id: 'dish-1', minutes: 30 }, DEFAULT_SETTINGS, 4,
+    )
+    expect(session.covers_days).toBe(1)
+    expect((await list())[0].quantity_text).toBe('200 גרם')
+
+    await setCoversDays(session, 3, DEFAULT_SETTINGS)
+    expect((await loadWeek(PLAN_ID)).sessions[0].covers_days).toBe(1)
+  })
+
+  it('leaves the history with the cook that is deleted', async () => {
+    const session = await assignToDay(
+      HOUSEHOLD_ID, plan, WEEK_DATES[1], { source_type: 'dish', dish_id: 'dish-1', minutes: 30 }, DEFAULT_SETTINGS,
+    )
+    await markCooked(HOUSEHOLD_ID, session, true)
+    expect(await history()).toHaveLength(1)
+    await deleteSession((await loadWeek(PLAN_ID)).sessions[0], DEFAULT_SETTINGS)
+    expect(await history()).toHaveLength(0)
+  })
+
+  it('keeps the tick of a line saved before keys went by stems', async () => {
+    await assignToDay(
+      HOUSEHOLD_ID, plan, WEEK_DATES[1], { source_type: 'dish', dish_id: 'dish-1', minutes: 30 }, DEFAULT_SETTINGS,
+    )
+    const [line] = await list()
+    await db.shoppingItems.put({ ...line, match_key: 'קישואים|גרם', is_checked: true })
+    await regenerateShoppingList(HOUSEHOLD_ID, plan, 2)
+    const after = await list()
+    expect(after.map((i) => [i.id, i.is_checked])).toEqual([[line.id, true]])
+  })
+})

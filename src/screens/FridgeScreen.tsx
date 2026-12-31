@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getMeta, setMeta } from '../db/db'
-import { newId, now, save } from '../db/repo'
+import { newId, save } from '../db/repo'
 import { blankDish } from '../db/seed'
 import { EmptyState, Field } from '../components/ui'
 import { aiDishFields } from '../engine/ai-dish'
-import { fullMatchesOnly, matchDishesToFridge } from '../engine/fridge'
+import { fullMatchesOnly, matchDishesToFridge, newFridgeItems } from '../engine/fridge'
+import { counted } from '../engine/words'
 import { generateDishWithAi } from '../sync/ai'
 import type { AiDish, AiRecipe } from '../sync/ai'
 import { useApp } from '../state'
@@ -195,15 +196,26 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
   }, [itemsKey, storeLoaded])
 
   const add = async () => {
-    const trimmed = name.trim()
-    if (!trimmed) return
-    await db.fridgeItems.add({
-      id: newId(),
-      household_id: householdId,
-      name: trimmed,
-      created_at: now(),
-    })
+    if (!name.trim()) return
+    const typed = name
     setName('')
+    // Read and written together, so a second press finds what the first added.
+    const added = await db.transaction('rw', db.fridgeItems, async () => {
+      const have = await db.fridgeItems.where('household_id').equals(householdId).toArray()
+      const names = newFridgeItems(typed, have.map((i) => i.name))
+      // A moment apart, to keep the order they were typed in.
+      const at = Date.now()
+      await db.fridgeItems.bulkAdd(
+        names.map((n, i) => ({
+          id: newId(),
+          household_id: householdId,
+          name: n,
+          created_at: new Date(at + i).toISOString(),
+        })),
+      )
+      return names.length
+    })
+    if (added === 0) toast('זה כבר רשום במקרר')
   }
 
   return (
@@ -215,6 +227,16 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
             value={name}
             placeholder="שאריות עוף, עגבניות, חצי בצל…"
             onChange={(e) => setName(e.target.value)}
+            // A one-line field drops the line breaks of a pasted list, and
+            // its items would run together.
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData('text')
+              if (!/\n/.test(pasted.trim())) return
+              e.preventDefault()
+              const { selectionStart, selectionEnd } = e.currentTarget
+              const list = pasted.trim().split(/\s*\n\s*/).join(', ')
+              setName(name.slice(0, selectionStart ?? name.length) + list + name.slice(selectionEnd ?? name.length))
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void add()
             }}
@@ -265,7 +287,7 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
                   <div key={dish.id} className="card" style={{ marginBottom: 8 }}>
                     <div className="row row--between">
                       <span style={{ fontWeight: 500 }}>{dish.name}</span>
-                      <span className="label">{total} מרכיבים</span>
+                      <span className="label">{counted(total, 'מרכיב אחד', 'מרכיבים')}</span>
                     </div>
                     <AssignButton onClick={() => setAssigning(dish)} />
                   </div>
@@ -318,7 +340,9 @@ export function FridgeScreen({ householdId }: { householdId: string }) {
                 <span style={{ fontWeight: 500 }}>{aiDish.name}</span>
                 <span className="label">AI · לא מהמאגר</span>
               </div>
-              <p className="field__hint" style={{ marginTop: 4 }}>{aiDish.instructions}</p>
+              {/* Not aiDish.instructions: nothing checks the wording of that
+                  short text, and it came out in broken Hebrew. The full recipe
+                  is checked before it's shown. */}
               {(() => {
                 const fridgeNames = new Set(items.map((i) => i.name))
                 const extras = aiDish.ingredients.filter((n) => !fridgeNames.has(n))

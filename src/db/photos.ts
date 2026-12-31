@@ -5,9 +5,11 @@
  * for the starter library, a hand-picked one bundled under
  * public/dish-photos-real/ (real-photos.json, keyed by the seed dish's
  * name). HouseholdSettings.photo_source picks between them; a dish with no
- * real photo always falls back to its own.
+ * real photo always falls back to its own. A photo the user uploaded is shown
+ * either way: they picked it for this dish.
  */
 import realPhotos from './real-photos.json'
+import { isUploadedPhoto } from '../engine/image'
 import type { MyPhoto } from './photoChoices'
 import type { Dish, HouseholdSettings, PhotoCredit } from '../types'
 
@@ -44,7 +46,7 @@ export function dishPhotoUrl(
   settings: Pick<HouseholdSettings, 'photo_source'> & { my_photos?: MyPhotos },
 ): string | null {
   const dish = withMyPhoto(shared, settings.my_photos)
-  if (settings.photo_source === 'real') {
+  if (settings.photo_source === 'real' && !isUploadedPhoto(dish.image_url)) {
     const real = realPhotoOf(dish)
     if (real) return real.url
   }

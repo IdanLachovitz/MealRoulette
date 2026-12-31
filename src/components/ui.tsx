@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { Icon } from './Icon'
 import { backStack } from './backStack'
 import { isDesktop } from './device'
+import { MAX_COVER_DAYS } from '../engine/coverage'
 import type { TimeFilter } from '../types'
 
 /**
@@ -18,6 +19,36 @@ export function usePhoneBack(handler: () => void) {
     ref.current = handler
   }, [handler])
   useEffect(() => backStack().register(() => ref.current()), [])
+}
+
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Keeps Tab inside an open window: it goes round the window's own controls
+ * instead of on to the buttons hidden behind it. With several open, only the
+ * top one (the last in the page) answers.
+ */
+export function useFocusTrap(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const dialog = ref.current
+      if (e.key !== 'Tab' || !dialog) return
+      const open = document.querySelectorAll('[aria-modal="true"]')
+      if (open[open.length - 1] !== dialog) return
+      const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0)
+      const active = document.activeElement
+      const edge = e.shiftKey ? items[0] : items[items.length - 1]
+      const inside = active !== dialog && dialog.contains(active)
+      if (items.length > 0 && inside && active !== edge) return
+      // Forward from the window itself is already right: its first control.
+      if (items.length > 0 && active === dialog && !e.shiftKey) return
+      e.preventDefault()
+      ;(e.shiftKey ? items[items.length - 1] : items[0])?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [ref])
 }
 
 export function Switch({
@@ -62,6 +93,7 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   usePhoneBack(onClose)
+  useFocusTrap(ref)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -210,6 +242,7 @@ export function Sheet({
   // The phone's back button does what the in-app → does, or closes the
   // sheet when this is the first step.
   usePhoneBack(onBack ?? close)
+  useFocusTrap(ref)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -485,20 +518,31 @@ export function Notice({
   )
 }
 
+/**
+ * A labelled part of a form. `group` is for one made of buttons: inside a
+ * <label>, a tap on the text presses the first button in it, which quietly
+ * changed the value.
+ */
 export function Field({
   label,
   hint,
   error,
+  group,
   children,
 }: {
   label: string
   hint?: string
   error?: string
+  group?: boolean
   children: ReactNode
 }) {
+  const id = useId()
+  const Box = group ? 'div' : 'label'
   return (
-    <label className="field">
-      <span className="label">{label}</span>
+    <Box className="field" {...(group ? { role: 'group', 'aria-labelledby': id } : {})}>
+      <span className="label" id={id}>
+        {label}
+      </span>
       {children}
       {hint && !error && <span className="field__hint">{hint}</span>}
       {error && (
@@ -506,7 +550,7 @@ export function Field({
           {error}
         </span>
       )}
-    </label>
+    </Box>
   )
 }
 
@@ -519,16 +563,20 @@ export function Field({
  *
  * `lazy` waits until the box is left (or Enter): for a number whose every
  * change does real work, where typing 12 shouldn't first act on the 1.
+ *
+ * A number past `max` counts as `max`, and the box says so once it's left.
  */
 export function NumberInput({
   value,
   min,
+  max,
   onCommit,
   lazy = false,
   label,
 }: {
   value: number
   min: number
+  max: number
   onCommit: (n: number) => void
   lazy?: boolean
   /** For a box that isn't inside a Field, which would name it. */
@@ -544,7 +592,7 @@ export function NumberInput({
   }, [value])
   const parse = (raw: string): number | null => {
     const n = Math.round(Number(raw))
-    return raw.trim() !== '' && Number.isFinite(n) && n >= min ? n : null
+    return raw.trim() !== '' && Number.isFinite(n) && n >= min ? Math.min(n, max) : null
   }
   const commitTyped = () => {
     const n = lazy && typed.current ? parse(text) : null
@@ -563,6 +611,7 @@ export function NumberInput({
       inputMode="numeric"
       aria-label={label}
       min={min}
+      max={max}
       value={text}
       onChange={(e) => {
         typed.current = true
@@ -894,13 +943,21 @@ export function Stepper({
   )
 }
 
-/** The days a cook covers, 1 to the app-wide ceiling. */
-export function CoverDaysStepper({ value, onChange }: { value: number; onChange: (days: number) => void }) {
+/** The days a cook covers, 1 to the app-wide ceiling, or to `max`: what's left of its week. */
+export function CoverDaysStepper({
+  value,
+  max = MAX_COVER_DAYS,
+  onChange,
+}: {
+  value: number
+  max?: number
+  onChange: (days: number) => void
+}) {
   return (
     <Stepper
       value={value}
       min={1}
-      max={MAX_COVER_DAYS}
+      max={max}
       onStep={(by) => onChange(value + by)}
       label="מספר ימים"
       lessLabel="יום אחד פחות"
@@ -919,17 +976,20 @@ export function CoverDaysStepper({ value, onChange }: { value: number; onChange:
 export function CoverDaysChips({
   value,
   max,
+  fits = MAX_COVER_DAYS,
   onChange,
 }: {
   value: number
   /** The dish's max_cover_days; 4 (the app-wide ceiling) for a combo. */
   max: number
+  /** How many days the week has left from the cook's day (coverLimit), when the day is known. */
+  fits?: number
   onChange: (days: number) => void
 }) {
   // The chips offer what the dish is set up for; "אחר" opens a counter up to
   // the app-wide ceiling, for the time it's a bigger pot than usual. A dish
   // that already reaches the ceiling has nothing more to offer there.
-  const limit = Math.min(MAX_COVER_DAYS, Math.max(1, max))
+  const limit = Math.min(fits, Math.max(1, max))
   const [custom, setCustom] = useState(value > limit)
   const showCounter = custom || value > limit
   const label = (n: number) => (n === 1 ? 'יום' : `${n} ימים`)
@@ -950,7 +1010,7 @@ export function CoverDaysChips({
             {label(n)}
           </button>
         ))}
-        {limit < MAX_COVER_DAYS && (
+        {limit < fits && (
           <button
             type="button"
             className="chip"
@@ -964,8 +1024,11 @@ export function CoverDaysChips({
           </button>
         )}
       </div>
-      {showCounter && <CoverDaysStepper value={value} onChange={onChange} />}
-      {limit < MAX_COVER_DAYS && !showCounter && (
+      {showCounter && <CoverDaysStepper value={value} max={fits} onChange={onChange} />}
+      {fits < MAX_COVER_DAYS && (
+        <span className="field__hint">{weekEndHint(fits)}</span>
+      )}
+      {limit < fits && !showCounter && (
         <span className="field__hint">
           {limit === 1
             ? 'המנה הזו מוגדרת כמספיקה ליום אחד.'
@@ -977,8 +1040,11 @@ export function CoverDaysChips({
   )
 }
 
-/** The longest one cook can cover. The server refuses more (covers_days in schema.sql). */
-const MAX_COVER_DAYS = 4
+/** Why a cook near the end of the week can't cover more days (see coverLimit). */
+export const weekEndHint = (fits: number) =>
+  fits === 1
+    ? 'זה היום האחרון לבישול בשבוע, אז אפשר לכסות רק אותו.'
+    : `עד סוף השבוע אפשר לכסות ${fits} ימים.`
 
 /**
  * ♥ on a dish — a favorite comes up more often in the roulette and the

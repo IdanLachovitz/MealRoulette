@@ -1,6 +1,7 @@
 import { save } from '../db/repo'
 import { formatMinutes } from '../engine/dates'
 import { dishOffer } from '../engine/offer'
+import { soaksOvernight } from '../engine/soak'
 import type { Dish } from '../types'
 import { DishPicture } from './DishArt'
 import { Icon } from './Icon'
@@ -48,6 +49,7 @@ export function DishRow({
               <Icon name="clock" size={16} />
               {formatMinutes(dish.prep_time_minutes)}
             </span>
+            {soaksOvernight(dish.recipe) && <span>השריה בלילה שלפני</span>}
           </span>
           {offer === 'mine' && <span className="dish-row__offer">רק בבחירה שלי</span>}
           {mains.length > 0 && <span className="dish-row__mains">{mains.join(', ')}</span>}

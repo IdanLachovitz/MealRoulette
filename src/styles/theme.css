@@ -975,7 +975,7 @@ body {
     background: color-mix(in srgb, var(--danger) 10%, transparent);
   }
 
-  .chip:hover:not([aria-pressed='true']):not(.chip--on):not(:disabled) {
+  .chip:hover:not([aria-pressed='true']):not([aria-selected='true']):not(.chip--on):not(:disabled) {
     background: color-mix(in srgb, var(--glass-bg) 70%, var(--saf-ink));
   }
 }
@@ -1348,6 +1348,7 @@ body {
 }
 
 .chip[aria-pressed='true'],
+.chip[aria-selected='true'],
 .chip--on {
   background: var(--saf);
   color: var(--saf-ink);
@@ -4225,7 +4226,7 @@ button.field__select {
 }
 
 /* What a mouse can press says so when it's under the pointer. */
-[data-device='desktop'] :is(.dish-row, .list-row, .chip[aria-pressed='false'], .btn--glass, .btn--ghost, .segmented__btn[aria-pressed='false']):hover:not(:disabled) {
+[data-device='desktop'] :is(.dish-row, .list-row, .chip[aria-pressed='false'], .chip[aria-selected='false'], .btn--glass, .btn--ghost, .segmented__btn[aria-pressed='false']):hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--txt) 9%, var(--glass-bg));
 }
 

@@ -63,6 +63,31 @@ const cooked = (id: string, on: string): CookHistory =>
   }) as unknown as CookHistory
 
 // FR-6.1 — הכל / עד 20 / עד 40 / מעל 40
+describe('applyCooldown for the dish reel', () => {
+  const pool = ['a', 'b', 'c'].map((id) => ({ id, name: id, prep_time_minutes: 30 }))
+  const cooked = (...ids: string[]) => ({
+    history: ids.map((id) => ({
+      id: `h-${id}`,
+      household_id: 'h',
+      updated_at: '',
+      deleted_at: null,
+      entity_type: 'dish' as const,
+      entity_id: id,
+      cooked_on: '2026-08-23',
+    })),
+    today: '2026-08-23',
+    days: 14,
+  })
+
+  it('leaves out a dish cooked today', () => {
+    expect(applyCooldown(pool, cooked('a'), 2).pool.map((d) => d.id)).toEqual(['b', 'c'])
+  })
+
+  it('brings them back when fewer than two would be left to spin', () => {
+    expect(applyCooldown(pool, cooked('a', 'b'), 2)).toEqual({ pool, relaxed: true })
+  })
+})
+
 describe('time filter', () => {
   it('keeps everything with no bounds', () => {
     expect(passesTimeFilter(15, { max: null, min: null })).toBe(true)

@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import { CoverDaysChips, Sheet } from '../components/ui'
+import { useToday } from '../components/useToday'
 import { useApp } from '../state'
+import { coverLimit } from '../engine/coverage'
+import { counted } from '../engine/words'
 import { addDays, dayName, dayOfMonth, formatWeekRange, weekDates } from '../engine/dates'
 import { assignToDay, currentWeekStart, ensureWeekPlan, loadWeek, snapshotWeek, undoSince } from '../services/week'
 import type { SessionDraft } from '../services/week'
@@ -23,6 +26,7 @@ export function AssignSheet({
   onBack?: () => void
 }) {
   const { settings, toast } = useApp()
+  const today = useToday()
   const [plan, setPlan] = useState<WeekPlan | null>(null)
   const [days, setDays] = useState<DaySlot[]>([])
   const [sessions, setSessions] = useState<CookSession[]>([])
@@ -39,6 +43,19 @@ export function AssignSheet({
       async () => (draft.dish_id ? (await db.dishes.get(draft.dish_id))?.max_cover_days : undefined),
       [draft.dish_id],
     ) ?? 4
+
+  // What each cook of the week is called, to say whose leftovers a day has.
+  const names = useLiveQuery(async () => {
+    const result = new Map<string, string>()
+    for (const s of sessions) {
+      const dish = s.dish_id ? await db.dishes.get(s.dish_id) : undefined
+      const parts = await Promise.all(
+        [s.protein_id, s.carb_id, s.veg_id].map((id) => (id ? db.components.get(id) : undefined)),
+      )
+      result.set(s.id, dish?.name ?? parts.map((c) => c?.name).filter(Boolean).join(' + '))
+    }
+    return result
+  }, [sessions])
 
   useEffect(() => {
     let cancelled = false
@@ -60,9 +77,10 @@ export function AssignSheet({
     if (!plan || saving) return
     setSaving(true)
     const before = await snapshotWeek(plan.id)
-    await assignToDay(householdId, plan, date, draft, settings, covers)
+    const { covers_days } = await assignToDay(householdId, plan, date, draft, settings, covers)
     const undo = await undoSince(before)
-    toast(`שובץ ל${dayName(date)}${weekOffset ? ' בשבוע הבא' : ''}`, {
+    const cut = covers_days < covers ? `, ל${counted(covers_days, 'יום אחד', 'ימים')} בלבד כי השבוע נגמר` : ''
+    toast(`שובץ ל${dayName(date)}${weekOffset ? ' בשבוע הבא' : ''}${cut}`, {
       label: 'בטל',
       onAction: () => void undo(),
     })
@@ -83,7 +101,9 @@ export function AssignSheet({
         <span className="field__hint">
           {covers === 1
             ? 'מבשלים ואוכלים באותו יום.'
-            : `יום בישול + ${covers - 1} ימי שאריות.`}
+            : covers === 2
+              ? 'יום בישול ויום שאריות אחד.'
+              : `יום בישול ו־${covers - 1} ימי שאריות.`}
         </span>
       </div>
 
@@ -111,11 +131,17 @@ export function AssignSheet({
           const day = days.find((d) => d.date === date)
           const session = sessions.find((s) => s.cook_date === date)
           const isNone = day?.role === 'none'
+          const isPast = date < today
+          // Can still be cooked on: the earlier cook then stops covering it.
+          const leftoversOf = day?.role === 'leftovers' && day.cook_session_id ? names?.get(day.cook_session_id) : undefined
+          const blocked = isNone || isPast || !!session?.is_locked
+          const fits = coverLimit(date, days)
           return (
             <button
               key={date}
               className="day"
-              disabled={isNone || session?.is_locked || saving}
+              style={blocked ? { opacity: 0.5 } : undefined}
+              disabled={blocked || saving}
               onClick={() => void assign(date)}
             >
               <div className="day__date">
@@ -124,14 +150,21 @@ export function AssignSheet({
               </div>
               <div className="day__body">
                 <div className="day__title">
-                  {isNone
-                    ? 'לא מבשלים ביום הזה'
-                    : session
-                      ? session.is_locked
-                        ? 'נעול'
-                        : 'תופס — השיבוץ יחליף'
-                      : 'פנוי'}
+                  {isPast
+                    ? 'היום הזה כבר עבר'
+                    : isNone
+                      ? 'לא מבשלים ביום הזה'
+                      : session
+                        ? session.is_locked
+                          ? 'נעול'
+                          : 'תפוס — השיבוץ יחליף'
+                        : day?.role === 'leftovers'
+                          ? `שאריות${leftoversOf ? ` של ${leftoversOf}` : ''}`
+                          : 'פנוי'}
                 </div>
+                {!blocked && fits < covers && (
+                  <div className="day__meta">יכסה רק {counted(fits, 'יום אחד', 'ימים')}, עד סוף השבוע</div>
+                )}
               </div>
               {session?.is_locked && <span className="day__badge">🔒</span>}
             </button>

@@ -43,6 +43,8 @@ export async function joinHousehold(code: string): Promise<Household> {
 export async function signOut(): Promise<void> {
   const client = await getSupabase()
   await client?.auth.signOut()
+  // So the status says so now, not at the next change.
+  await runSync()
 }
 
 export async function currentUserEmail(): Promise<string | null> {

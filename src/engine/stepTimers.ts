@@ -4,8 +4,15 @@
  * timers separately. Recipes are AI-written Hebrew, so this covers the ways
  * it actually writes a duration: a number of minutes or hours, a range
  * ("15-20 דקות", timed at the upper end so nothing comes out underdone),
- * and the word forms (דקה, חצי שעה, רבע שעה, שעה, שעתיים).
+ * and the word forms (דקה, חצי שעה, שעה ורבע, שעתיים וחצי, שלוש שעות).
  */
+
+const HOUR_WORDS: Record<string, number> = { שלוש: 3, ארבע: 4, חמש: 5, שש: 6 }
+const HOURS = Object.keys(HOUR_WORDS).join('|')
+/** What can follow the hours: "וחצי", "ורבע", "ושלושת רבעי", "ו־20 דקות". */
+const PART = String.raw`(?:\s+ו(?:(חצי|רבע|שלושת רבעי)|[-־]?\s?(\d+)\s*(?:דקות|דק['׳]?)))`
+const partMinutes = (word?: string, digits?: string) =>
+  digits ? Number(digits) : word === 'חצי' ? 30 : word === 'רבע' ? 15 : word ? 45 : 0
 
 /** Minutes for each duration the step mentions, in order, without repeats. */
 export function stepTimers(step: string): number[] {
@@ -13,24 +20,26 @@ export function stepTimers(step: string): number[] {
   const add = (at: number, minutes: number) => {
     if (minutes > 0 && minutes <= 24 * 60) found.push({ at, minutes: Math.round(minutes) })
   }
-  // Word forms first, and blanked out afterwards, so "חצי שעה" isn't also
-  // read as "שעה".
+  // The longer forms first, each blanked out once read, so "שעתיים וחצי" isn't
+  // also read as "שעתיים", nor "חצי שעה" as "שעה".
   let text = step
-  const words: [RegExp, number][] = [
-    [/שעה וחצי/g, 90],
-    [/חצי שעה/g, 30],
-    [/רבע שעה/g, 15],
-    [/שלושת רבעי שעה/g, 45],
-    [/שעתיים/g, 120],
-    [/(?<![\d.])\s?שעה(?!\s*ו)/g, 60],
-    [/(?<![\d.])\s?דקה(?!\s*ו)/g, 1],
+  const forms: [RegExp, (m: string[]) => number][] = [
+    [/שעתיים\s*(?:עד|[-–])\s*שלוש(?: שעות)?/g, () => 180],
+    [new RegExp(`(\\d+) שעות${PART}`, 'g'), (m) => Number(m[1]) * 60 + partMinutes(m[2], m[3])],
+    [new RegExp(`(?<!ו)(${HOURS}) שעות${PART}?`, 'g'), (m) => HOUR_WORDS[m[1]] * 60 + partMinutes(m[2], m[3])],
+    [new RegExp(`שעתיים${PART}?`, 'g'), (m) => 120 + partMinutes(m[1], m[2])],
+    [new RegExp(`שעה${PART}`, 'g'), (m) => 60 + partMinutes(m[1], m[2])],
+    [/חצי שעה/g, () => 30],
+    [/רבע שעה/g, () => 15],
+    [/שלושת רבעי שעה/g, () => 45],
+    [/(?<![\d.])\s?שעה/g, () => 60],
+    [/(?<![\d.])\s?דקה(?!\s*ו)/g, () => 1],
   ]
-  for (const [pattern, minutes] of words) {
-    text = text.replace(pattern, (match, ...rest) => {
-      const offset = rest[rest.length - 2] as number
-      add(offset, minutes)
-      return ' '.repeat(match.length)
-    })
+  for (const [pattern, minutes] of forms) {
+    for (const m of [...text.matchAll(pattern)]) {
+      add(m.index, minutes(m))
+      text = text.slice(0, m.index) + ' '.repeat(m[0].length) + text.slice(m.index + m[0].length)
+    }
   }
 
   const numeric = /(\d+(?:\.\d+)?)(?:\s*[-–עד]+\s*(\d+(?:\.\d+)?))?\s*(דקות|דקה|דק['׳]?|שעות|שעה)/g

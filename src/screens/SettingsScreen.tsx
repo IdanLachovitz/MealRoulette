@@ -24,6 +24,7 @@ import { fetchRealPhoto } from '../services/dishPhotos'
 import { exportLibrary, importBackup } from '../services/backup'
 import { applyDinersChange } from '../services/week'
 import { daysBetween, toISODate } from '../engine/dates'
+import { addedText, counted } from '../engine/words'
 import type { Component, CookHistory, Dish, Household } from '../types'
 import { COMPONENT_LABEL } from '../types'
 
@@ -87,6 +88,7 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
               <NumberInput
                 lazy
                 min={1}
+                max={30}
                 value={settings.default_diners}
                 onCommit={(n) =>
                   void (async () => {
@@ -97,7 +99,7 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
               />
             </Field>
 
-            <Field label="ברירת מחדל: כמה בישולים בשבוע">
+            <Field group label="ברירת מחדל: כמה בישולים בשבוע">
               <div className="chips">
                 {[2, 3, 4, 5].map((n) => (
                   <button
@@ -116,6 +118,7 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
               <NumberInput
                 lazy
                 min={0}
+                max={365}
                 value={settings.dish_cooldown_days}
                 onCommit={(n) => void updateSettings({ dish_cooldown_days: n })}
               />
@@ -125,6 +128,7 @@ export function SettingsScreen({ householdId }: { householdId: string }) {
               <NumberInput
                 lazy
                 min={0}
+                max={365}
                 value={settings.component_cooldown_days}
                 onCommit={(n) => void updateSettings({ component_cooldown_days: n })}
               />
@@ -279,7 +283,13 @@ function PhotoSourceSection({ householdId, onToast }: { householdId: string; onT
       setFinding((f) => (f ? { ...f, done: f.done + 1 } : f))
     }
     setFinding(null)
-    onToast(`נמצאו תמונות אמיתיות ל־${found} מתוך ${targets.length} מנות.`)
+    onToast(
+      targets.length === 1
+        ? found
+          ? 'נמצאה תמונה אמיתית למנה.'
+          : 'לא נמצאה תמונה אמיתית למנה.'
+        : `נמצאו תמונות אמיתיות ל־${found} מתוך ${targets.length} מנות.`,
+    )
   }
 
   return (
@@ -304,7 +314,7 @@ function PhotoSourceSection({ householdId, onToast }: { householdId: string; onT
       </div>
       <p className="field__hint" style={{ marginTop: 6, lineHeight: 1.6 }}>
         למנות מאגר ההתחלה נבחרה ידנית תמונה אמיתית ברישיון חופשי, ולכל מנה חדשה מחפשים
-        אחת אוטומטית ברשת. מנה בלי תמונה אמיתית ממשיכה להציג את התמונה שלה.
+        אחת אוטומטית ברשת. מנה בלי תמונה אמיתית, או עם תמונה שהעלית בעצמך, ממשיכה להציג את התמונה שלה.
       </p>
       {withoutReal.length > 0 && (
         <button
@@ -315,7 +325,9 @@ function PhotoSourceSection({ householdId, onToast }: { householdId: string; onT
         >
           {finding
             ? `מחפש תמונות… ${finding.done}/${finding.total}`
-            : `חיפוש תמונות אמיתיות ל־${withoutReal.length} מנות 🔎`}
+            : withoutReal.length === 1
+              ? 'חיפוש תמונה אמיתית למנה אחת 🔎'
+              : `חיפוש תמונות אמיתיות ל־${withoutReal.length} מנות 🔎`}
         </button>
       )}
       <PhotoCredits dishes={dishes ?? []} />
@@ -386,6 +398,7 @@ function DishImagesSection({
     setLastFailed([])
 
     let made = 0
+    const madeText = () => (made === 1 ? 'נוצרה תמונה אחת' : `נוצרו ${made} תמונות`)
     const failed: string[] = []
     // One request at a time, no artificial pause between them: as soon as
     // one dish's picture is done (success or failure), the next one starts.
@@ -410,11 +423,11 @@ function DishImagesSection({
     setRunning(false)
     setLastFailed(failed)
     if (quota) {
-      onToast(`נוצרו ${made} תמונות. ${dishImageErrorText('quota')}`)
+      onToast(`${madeText()}. ${dishImageErrorText('quota')}`)
     } else if (cancelRef.current) {
-      onToast(`נעצר — נוצרו ${made} תמונות.`)
+      onToast(`נעצר — ${madeText()}.`)
     } else if (failed.length === 0) {
-      onToast(`הושלם — נוצרו ${made} תמונות מתוך ${targets.length}.`)
+      onToast(`הושלם — ${madeText()}.`)
     } else {
       onToast(`נוצרו ${made} מתוך ${targets.length}. ${failed.length} נכשלו — אפשר ללחוץ שוב כדי לנסות רק אותן.`)
     }
@@ -453,7 +466,9 @@ function DishImagesSection({
           >
             {missing.length === 0
               ? 'לכל המנות כבר יש תמונה'
-              : `יצירת תמונות ל־${missing.length} מנות 🎨`}
+              : missing.length === 1
+                ? 'יצירת תמונה למנה אחת 🎨'
+                : `יצירת תמונות ל־${missing.length} מנות 🎨`}
           </button>
           {lastFailed.length > 0 && (
             <p className="field__hint" style={{ marginTop: 8 }}>
@@ -539,6 +554,7 @@ function SyncSection({ household }: { household: Household }) {
 
   const label: Record<typeof state, string> = {
     off: 'כבוי',
+    signed_out: 'לא מחובר, נשמר רק במכשיר הזה',
     idle: 'מסונכרן',
     syncing: 'מסנכרן…',
     offline: 'אין רשת — נשמר מקומית',
@@ -551,7 +567,8 @@ function SyncSection({ household }: { household: Household }) {
         <span className="label">סנכרון</span>
         <span className="muted">
           {label[state]}
-          {pending > 0 && ` · ${pending} ממתינים`}
+          {/* Signed out, nothing is waiting to go anywhere. */}
+          {pending > 0 && state !== 'signed_out' && ` · ${counted(pending, 'שינוי אחד ממתין', 'ממתינים')}`}
         </span>
       </div>
       {state === 'error' && (
@@ -699,15 +716,6 @@ function SyncSection({ household }: { household: Household }) {
   )
 }
 
-/** "נוספו 3 מנות ורכיב אחד", leaving out a kind nothing was added of. */
-function addedText(dishes: number, components: number): string {
-  const parts: string[] = []
-  if (dishes) parts.push(dishes === 1 ? 'מנה אחת' : `${dishes} מנות`)
-  if (components) parts.push(components === 1 ? 'רכיב אחד' : `${components} רכיבים`)
-  const verb = dishes + components > 1 ? 'נוספו' : dishes ? 'נוספה' : 'נוסף'
-  const joined = parts.length === 2 ? `${parts[0]} ו${/^\d/.test(parts[1]) ? '־' : ''}${parts[1]}` : parts[0]
-  return `${verb} ${joined}`
-}
 
 function BackupSection({
   householdId,
@@ -782,7 +790,7 @@ function BackupSection({
               parts.push(addedText(added.dishes, added.components))
             }
             if (added.backfilled > 0) {
-              parts.push(`עודכנו מצרכים ב־${added.backfilled} פריטים קיימים`)
+              parts.push(`עודכנו מצרכים ב${added.backfilled === 1 ? 'פריט קיים אחד' : `־${added.backfilled} פריטים קיימים`}`)
             }
             onToast(parts.length ? parts.join(' · ') : 'הכל כבר במאגר ומעודכן')
             setBusy(false)
@@ -812,13 +820,14 @@ function HistorySection({ householdId }: { householdId: string }) {
     [householdId],
     [] as CookHistory[],
   )
+  // Deleted ones too: what was cooked keeps its name after it leaves the library.
   const dishes = useLiveQuery(
-    async () => alive(await db.dishes.where('household_id').equals(householdId).toArray()),
+    () => db.dishes.where('household_id').equals(householdId).toArray(),
     [householdId],
     [] as Dish[],
   )
   const components = useLiveQuery(
-    async () => alive(await db.components.where('household_id').equals(householdId).toArray()),
+    () => db.components.where('household_id').equals(householdId).toArray(),
     [householdId],
     [] as Component[],
   )
@@ -853,8 +862,8 @@ function HistorySection({ householdId }: { householdId: string }) {
 
   const excluded = useMemo(
     () => [
-      ...(dishes ?? []).filter((d) => d.is_excluded).map((d) => ({ id: d.id, name: d.name, kind: 'dish' as const })),
-      ...(components ?? [])
+      ...alive(dishes).filter((d) => d.is_excluded).map((d) => ({ id: d.id, name: d.name, kind: 'dish' as const })),
+      ...alive(components)
         .filter((c) => c.is_excluded)
         .map((c) => ({ id: c.id, name: c.name, kind: 'component' as const })),
     ],

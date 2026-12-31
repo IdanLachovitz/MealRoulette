@@ -165,6 +165,33 @@ describe('buildShoppingList — scaling', () => {
     expect(items[0].quantity_text).toBe('')
   })
 
+  it('counts pieces when an amount has no unit, and scales them', () => {
+    const line = (quantity: number, unit: Ingredient['unit']) => ({
+      ingredient: ing({ name: 'בצל', quantity, unit }),
+      targetServings: 4,
+      baseServings: 2,
+    })
+    expect(aggregate([line(3, null)])[0].quantity_text).toBe("6 יח'")
+    expect(aggregate([line(3, null), line(1, "יח'")]).map((i) => i.quantity_text)).toEqual(["8 יח'"])
+  })
+
+  it('leaves out rows with no name and amounts below zero', () => {
+    const line = (name: string, quantity: number) => ({
+      ingredient: ing({ name, quantity, unit: 'גרם' }),
+      targetServings: 2,
+      baseServings: 2,
+    })
+    const items = aggregate([line('  ', 100), line('עוף', -500)])
+    expect(items.map((i) => [i.name, i.quantity_text])).toEqual([['עוף', '']])
+  })
+
+  it('makes one line of singular and plural', () => {
+    const line = (name: string) => ({ ingredient: ing({ name, quantity: 2 }), targetServings: 2, baseServings: 2 })
+    const items = aggregate([line('קישוא'), line('קישואים')])
+    expect(items).toHaveLength(1)
+    expect(items[0].quantity_text).toBe("4 יח'")
+  })
+
   it('sums the parts of a combo session', () => {
     const comp = (id: string, name: string): Component => ({
       id,

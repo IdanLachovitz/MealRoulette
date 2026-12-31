@@ -59,7 +59,8 @@ const TABLES: SyncTable[] = [
   'shopping_items',
 ]
 
-export type SyncState = 'off' | 'idle' | 'syncing' | 'offline' | 'error'
+/** `signed_out`: sync is set up but nobody is signed in, so nothing leaves this device. */
+export type SyncState = 'off' | 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error'
 
 let state: SyncState = isSyncConfigured ? 'idle' : 'off'
 let pendingCount = 0
@@ -120,7 +121,8 @@ export async function runSync(): Promise<void> {
     if (!data.session) {
       // Not signed in yet — stay local, the outbox keeps everything safe.
       pendingCount = (await pendingRows(householdId)).length
-      emit('idle')
+      problem = null
+      emit('signed_out')
       return
     }
     await setMeta(USER_ID_KEY, data.session.user.id)

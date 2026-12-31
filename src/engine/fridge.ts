@@ -3,6 +3,7 @@
  * household's dish library against a free-text list of things currently on
  * hand (leftovers, open ingredients, whatever). Pure and local.
  */
+import { stem } from './hebrewStem'
 import { normaliseName } from './shopping'
 import type { Dish } from '../types'
 
@@ -13,52 +14,88 @@ export interface FridgeMatch {
   missing: string[]
 }
 
-const FINAL_LETTERS: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' }
+const stems = (name: string) => name.split(/[\s()]+/).filter(Boolean).map(stem)
 
 /**
- * A rough Hebrew stem, enough to tell that two spellings name the same
- * thing: plural endings (ים / ות / יות), a trailing ה, the construct form's
- * י (תפוחי אדמה), a doubled yod (עגבנייה), and final letter forms all go,
- * so עגבניות, עגבניה and עגבנייה all come out as עגבנ. A trailing ת stays:
- * stripping it would make שמנת (cream) the same as שמן (oil).
+ * Words that make another product of the word beside them: tomato paste isn't
+ * tomatoes, and a תפוח אדמה isn't an apple. A name that has one only matches a
+ * name that has it too.
  */
-function stem(word: string): string {
-  let w = word.replace(/[ךםןףץ]/g, (c) => FINAL_LETTERS[c]).replace(/יי/g, 'י')
-  const strip = (re: RegExp) => {
-    const next = w.replace(re, '')
-    if (next.length >= 2) w = next
-  }
-  strip(/(יות|ימ|ות)$/)
-  strip(/ה$/)
-  strip(/י$/)
-  return w
-}
+const OTHER_PRODUCT = new Set(
+  [
+    'רסק', 'ציר', 'אבקת', 'אבקה', 'מרק', 'רוטב', 'קטשופ', 'ממרח', 'מחית', 'ריבת', 'חמאת', 'שמן', 'חומץ', 'מיץ',
+    'קמח', 'פירורי', 'אטריות', 'תבלין', 'תבליני', 'אדמה', 'קוקוס', 'סויה', 'מיובש', 'מיובשת', 'מיובשים', 'מיובשות',
+    'חמוץ', 'חמוצה', 'חמוצים',
+  ].map(stem),
+)
+/** The same, for a word that only does it to one other: a green bean is another thing, a green pepper isn't. */
+const OTHER_PAIR: [string, string][] = [
+  ['פלפל', 'שחור'],
+  ['פלפל', 'אנגלי'],
+  ['בצל', 'ירוק'],
+  ['שעועית', 'ירוקה'],
+].map(([a, b]) => [stem(a), stem(b)])
 
-const stems = (name: string) => name.split(' ').map(stem).filter(Boolean)
+const otherProduct = (words: string[]) =>
+  [
+    ...words.filter((w) => OTHER_PRODUCT.has(w)),
+    ...OTHER_PAIR.filter((pair) => pair.every((w) => words.includes(w))).map((pair) => pair[1]),
+  ]
+    .sort()
+    .join('|')
 
 /**
  * Whether the fridge covers an ingredient. Word by word on stems, either
  * way round: "עגבניות" in the fridge covers "עגבניה", "עוף" covers "חזה
  * עוף", and "בצל סגול" covers a plain "בצל". The old substring test stays
  * as a fallback for names that run together differently.
+ *
+ * `strict` is for the shopping list, where a wrong match means coming home
+ * without something: there a shorter fridge name only counts when it's what the
+ * ingredient is ("פלפלים" for "פלפל אדום"), not when it describes it ("עוף" for
+ * "חזה עוף"). In Hebrew what a thing is comes first.
  */
-function haveIt(ingredientName: string, fridge: string[]): boolean {
-  const name = normaliseName(ingredientName)
-  if (!name) return false
-  const nameStems = stems(name)
-  const within = (inner: string[], outer: string[]) =>
-    inner.length > 0 && inner.every((s) => outer.includes(s))
-  return fridge.some((f) => {
-    if (!f) return false
-    if (name.includes(f) || f.includes(name)) return true
-    const fridgeStems = stems(f)
-    return within(fridgeStems, nameStems) || within(nameStems, fridgeStems)
-  })
+function haveIt(ingredientName: string, fridge: string[], strict = false): boolean {
+  // "בשר/עוף": either will do.
+  return normaliseName(ingredientName)
+    .split('/')
+    .map((n) => n.trim())
+    .filter(Boolean)
+    .some((name) => {
+      const nameStems = stems(name)
+      const within = (inner: string[], outer: string[]) =>
+        inner.length > 0 && inner.every((s) => outer.includes(s))
+      return fridge.some((f) => {
+        const fridgeStems = stems(f)
+        if (otherProduct(nameStems) !== otherProduct(fridgeStems)) return false
+        if (within(nameStems, fridgeStems)) return true
+        if (within(fridgeStems, nameStems)) return !strict || fridgeStems.includes(nameStems[0])
+        return !strict && (name.includes(f) || f.includes(name))
+      })
+    })
+}
+
+/**
+ * What was typed into the fridge as separate items: the field invites a list
+ * ("שאריות עוף, עגבניות, חצי בצל"). Leaves out what's there already, and
+ * anything typed twice.
+ */
+export function newFridgeItems(typed: string, have: string[]): string[] {
+  const seen = new Set(have.map(normaliseName))
+  return typed
+    .split(/[,،;\n]/)
+    .map((part) => part.trim())
+    .filter((part) => {
+      const key = normaliseName(part)
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 
 /**
  * The shopping list's items split into what still has to be bought and what
- * the fridge already has, by the same loose match the dish suggestions use.
+ * the fridge already has, by a stricter match than the dish suggestions use.
  * Rows typed in by hand move too: they used to stay put on the theory that
  * they were added on purpose, but a "חזה עוף" on the list while there's
  * חזה עוף in the fridge reads as the feature not working.
@@ -71,7 +108,7 @@ export function splitByFridge<T extends { name: string }>(
   const toBuy: T[] = []
   const atHome: T[] = []
   for (const item of items) {
-    if (haveIt(item.name, fridge)) atHome.push(item)
+    if (haveIt(item.name, fridge, true)) atHome.push(item)
     else toBuy.push(item)
   }
   return { toBuy, atHome }
@@ -92,15 +129,16 @@ export function matchDishesToFridge(dishes: Dish[], fridgeItemNames: string[]): 
   const matches: FridgeMatch[] = []
   for (const dish of dishes) {
     if (dish.deleted_at || !dish.is_active || dish.is_excluded) continue
-    if (!dish.ingredients.some((ing) => ing.is_main && haveIt(ing.name, fridge))) continue
+    const ingredients = dish.ingredients.filter((ing) => ing.name.trim())
+    if (!ingredients.some((ing) => ing.is_main && haveIt(ing.name, fridge))) continue
 
     const missing: string[] = []
     let covered = 0
-    for (const ing of dish.ingredients) {
+    for (const ing of ingredients) {
       if (haveIt(ing.name, fridge)) covered++
       else missing.push(ing.name)
     }
-    matches.push({ dish, covered, total: dish.ingredients.length, missing })
+    matches.push({ dish, covered, total: ingredients.length, missing })
   }
 
   return matches.sort((a, b) => {

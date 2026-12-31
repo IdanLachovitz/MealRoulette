@@ -15,13 +15,16 @@ import type { CookIngredient } from './CookMode'
  */
 export function cookIngredients(dish: Dish, servings?: number): CookIngredient[] {
   const factor = servings && dish.base_servings > 0 ? servings / dish.base_servings : 1
-  return dish.ingredients.map((ing) => ({
-    name: ing.name,
-    amount:
-      ing.quantity !== null && ing.unit
-        ? formatQuantity(ing.is_scalable ? ing.quantity * factor : ing.quantity, ing.unit)
-        : '',
-  }))
+  return dish.ingredients
+    .filter((ing) => ing.name.trim())
+    .map((ing) => ({
+      name: ing.name,
+      // With no unit it's a count, as on the shopping list.
+      amount:
+        ing.quantity !== null && ing.quantity > 0
+          ? formatQuantity(ing.is_scalable ? ing.quantity * factor : ing.quantity, ing.unit ?? "יח'")
+          : '',
+    }))
 }
 
 /**

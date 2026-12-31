@@ -19,6 +19,20 @@ describe('stepTimers', () => {
     expect(stepTimers('צולים שעה וחצי')).toEqual([90])
   })
 
+  it('reads hours with a part of an hour', () => {
+    expect(stepTimers('אופים כשעתיים וחצי, עד שהבשר רך')).toEqual([150])
+    expect(stepTimers('מבשלים על אש נמוכה שעה ורבע')).toEqual([75])
+    expect(stepTimers('מבשלים שעתיים ורבע')).toEqual([135])
+    expect(stepTimers('מבשלים שעה ושלושת רבעי')).toEqual([105])
+    expect(stepTimers('אופים שעה ו-20 דקות')).toEqual([80])
+    expect(stepTimers('אופים 3 שעות וחצי')).toEqual([210])
+    expect(stepTimers('אופים שלוש שעות')).toEqual([180])
+    expect(stepTimers('מבשלים שעתיים עד שלוש, עד שהשעועית רכה')).toEqual([180])
+    expect(stepTimers('מבשלים שעה ומגישים')).toEqual([60])
+    expect(stepTimers('צולים שלושת רבעי שעה')).toEqual([45])
+    expect(stepTimers('משרים עשרים וארבע שעות')).not.toContain(240)
+  })
+
   it('finds several durations in order, without repeats', () => {
     expect(stepTimers('מטגנים 5 דקות, הופכים ומטגנים עוד 5 דקות, ואז אופים 20 דקות')).toEqual([5, 20])
   })

@@ -27,19 +27,21 @@ import { GlassSegmented } from '../components/GlassSegmented'
 import { choosePhotos, PhotoChoiceSheet, PhotoSwitch, usePhotoChoices } from '../components/PhotoChoices'
 import { HeaderActions, HeaderSubtitle, useWallpaper } from '../components/shell'
 import { QuickAddDish } from './QuickAddDish'
-import { IngredientsEditor } from './IngredientsEditor'
+import { IngredientsEditor, namedOnly } from './IngredientsEditor'
 import { cookIngredients, RecipeSteps } from './AiRecipeSheet'
 import { dishPhotoUrl } from '../db/photos'
 import { linkedRecipe, writtenRecipe } from '../services/recipes'
 import { RecipeLink } from '../components/RecipeLink'
-import { fileToCompressedDataUrl } from '../engine/image'
+import { fileToCompressedDataUrl, markUploaded } from '../engine/image'
+import { MAX_PREP_MINUTES } from '../engine/prepTime'
+import { soaksOvernight } from '../engine/soak'
 import { dishImageErrorText, generateDishImageWithAi, generateDishRecipe, type LinkedRecipe } from '../sync/ai'
 import { passesTimeFilter } from '../engine/planner'
 import { matchesSearch } from '../engine/search'
 import { applyFixedServings, deleteDish, refreshListsFor, upcomingSessionsOf } from '../services/week'
 import { formatMinutes } from '../engine/dates'
 import type { Component, ComponentType, Dish } from '../types'
-import { COMPONENT_LABEL } from '../types'
+import { COMPONENT_LABEL, isFiltered, NO_TIME_FILTER } from '../types'
 
 type Tab = 'dish' | ComponentType
 
@@ -71,20 +73,28 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
   )
   const query = search.trim().toLowerCase()
 
+  const source = useMemo(
+    (): (Dish | Component)[] => (tab === 'dish' ? dishes : (components ?? []).filter((c) => c.type === tab)),
+    [tab, dishes, components],
+  )
   const visible = useMemo(() => {
-    const source: (Dish | Component)[] =
-      tab === 'dish' ? (dishes ?? []) : (components ?? []).filter((c) => c.type === tab)
     return source
       .filter((item) => passesTimeFilter(item.prep_time_minutes, filter))
       .filter((item) => matchesSearch(item, query))
       .filter((item) => !(favOnly && tab === 'dish') || !!(item as Dish).is_favorite)
       .sort((a, b) => a.name.localeCompare(b.name, 'he'))
-  }, [tab, dishes, components, filter, query, favOnly])
+  }, [tab, source, filter, query, favOnly])
   const photoRows = usePhotoChoices(dishes, settings.photo_source)
   const undecided = photoRows.filter((r) => !r.use)
   const [choosingPhotos, setChoosingPhotos] = useState(false)
 
   const showingFavs = favOnly && tab === 'dish'
+  // The list is empty because of the time filter: without it there'd be something.
+  const hiddenByTime =
+    isFiltered(filter) &&
+    source.some((item) => matchesSearch(item, query) && (!showingFavs || !!(item as Dish).is_favorite))
+  const setFilter = (v: typeof filter) =>
+    void updateSettings({ max_prep_time_filter: v.max, min_prep_time_filter: v.min })
 
   const excludedCount = [...(dishes ?? []), ...(components ?? [])].filter(
     (i) => i.is_excluded,
@@ -157,9 +167,7 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
         </label>
         <TimeFilterButton
           value={filter}
-          onChange={(v) =>
-            void updateSettings({ max_prep_time_filter: v.max, min_prep_time_filter: v.min })
-          }
+          onChange={setFilter}
         />
       </div>
 
@@ -173,7 +181,6 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
             role="tab"
             className="chip"
             aria-selected={tab === t}
-            aria-pressed={tab === t}
             onClick={() => setTab(t)}
           >
             {t === 'dish' ? 'מנות' : COMPONENT_LABEL[t]}
@@ -201,16 +208,30 @@ export function LibraryScreen({ householdId }: { householdId: string }) {
       {dishesQuery === undefined ? null : visible.length === 0 ? (
         <EmptyState
           icon="📋"
-          title={query ? 'אין התאמות לחיפוש' : showingFavs ? 'אין עדיין מנות מועדפות' : 'אין כאן עדיין כלום'}
+          title={
+            hiddenByTime
+              ? 'אין כאן כלום בזמן הכנה כזה'
+              : query
+                ? 'אין התאמות לחיפוש'
+                : showingFavs
+                  ? 'אין עדיין מנות מועדפות'
+                  : 'אין כאן עדיין כלום'
+          }
           body={
-            query
-              ? 'נסה שם אחר, או נקה את החיפוש.'
-              : showingFavs
-                ? 'לחץ על הלב שליד מנה כדי לסמן אותה כמועדפת.'
-                : 'שם וזמן הכנה מספיקים כדי לשמור. מצרכים אפשר להשלים אחר כך — או אף פעם.'
+            hiddenByTime
+              ? 'בחר זמן הכנה אחר, או נקה את הסינון.'
+              : query
+                ? 'נסה שם אחר, או נקה את החיפוש.'
+                : showingFavs
+                  ? 'לחץ על הלב שליד מנה כדי לסמן אותה כמועדפת.'
+                  : 'שם וזמן הכנה מספיקים כדי לשמור. מצרכים אפשר להשלים אחר כך — או אף פעם.'
           }
           action={
-            showingFavs ? undefined : (
+            hiddenByTime ? (
+              <button className="btn btn--primary" onClick={() => setFilter(NO_TIME_FILTER)}>
+                נקה סינון
+              </button>
+            ) : showingFavs ? undefined : (
               <button className="btn btn--primary" onClick={() => setAdding(true)}>
                 הוספה
               </button>
@@ -309,6 +330,9 @@ const OFFERS: { value: DishOffer; label: string; hint: string }[] = [
 const offered = (item: { is_active: boolean; is_excluded: boolean }) => item.is_active && !item.is_excluded
 const offerPatch = (on: boolean) => (on ? { is_active: true, is_excluded: false } : { is_excluded: true })
 
+/** What a page saves: its draft without the ingredient rows that have no name yet. */
+const toSave = <T extends Dish | Component>(draft: T): T => ({ ...draft, ingredients: namedOnly(draft.ingredients) })
+
 function DishSheet({
   dish,
   householdId,
@@ -382,7 +406,7 @@ function DishSheet({
     const next = { ...draft, ...p }
     if ('ingredients' in p || 'base_servings' in p || 'fixed_servings' in p) listStale.current = true
     setDraft(next)
-    void save('dishes', next)
+    void save('dishes', toSave(next))
   }
 
   /** Dishes are matched by name (the starter library, a restored backup), so two can't share one. */
@@ -397,7 +421,7 @@ function DishSheet({
       if (typed === current.name) return
       const next = { ...current, name: typed }
       setDraft(next)
-      void save('dishes', next)
+      void save('dishes', toSave(next))
       return
     }
     if (taken) toast('כבר יש מנה בשם הזה')
@@ -410,7 +434,7 @@ function DishSheet({
     if (!file) return
     setPhotoBusy(true)
     try {
-      patch({ image_url: await fileToCompressedDataUrl(file) })
+      patch({ image_url: markUploaded(await fileToCompressedDataUrl(file)) })
     } catch {
       toast('לא הצלחתי לטעון את התמונה')
     } finally {
@@ -425,7 +449,12 @@ function DishSheet({
     try {
       const result = await generateDishImageWithAi(draft.name, draft.ingredients.map((i) => i.name))
       if ('image' in result) {
-        patch({ image_url: result.image })
+        patchLatest({ image_url: result.image })
+        const next = { ...latestDraft.current, image_url: result.image }
+        // Said out loud, or the button seems to have done nothing.
+        if (dishPhotoUrl(next, { photo_source: settings.photo_source }) !== result.image) {
+          toast('תמונת ה־AI נשמרה, אבל בהגדרות בחרת להציג תמונות אמיתיות')
+        }
       } else {
         toast(dishImageErrorText(result.error))
       }
@@ -439,7 +468,7 @@ function DishSheet({
     const next = { ...latestDraft.current, ...p }
     if ('ingredients' in p) listStale.current = true
     setDraft(next)
-    void save('dishes', next)
+    void save('dishes', toSave(next))
   }
 
   /** Puts a recipe read from a link on the dish, in place of what was there. */
@@ -494,7 +523,7 @@ function DishSheet({
         {photoRow && <PhotoSwitch row={photoRow} />}
       </div>
 
-      <Field label="תמונה" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
+      <Field group label="תמונה" hint="תמונה של המנה — נוצרת אוטומטית ב-AI, או מהמצלמה והגלריה.">
         {/* One row, so the labels are a word or two; the full wording is in
             each button's aria-label and tooltip. */}
         <div className="photo-actions">
@@ -569,7 +598,7 @@ function DishSheet({
         title="זמן וכמויות"
         editLabel="עריכת זמן וכמויות"
         summary={[
-          formatMinutes(draft.prep_time_minutes),
+          formatMinutes(draft.prep_time_minutes) + (soaksOvernight(draft.recipe) ? ' והשריה בלילה שלפני' : ''),
           draft.base_servings === 1 ? 'סועד אחד' : `${draft.base_servings} סועדים`,
           draft.max_cover_days === 1 ? 'ליום אחד' : `ל־${draft.max_cover_days} ימים`,
         ].join(', ')}
@@ -582,12 +611,12 @@ function DishSheet({
           <Stepper
             value={draft.prep_time_minutes}
             min={0}
-            max={Infinity}
+            max={MAX_PREP_MINUTES}
             onStep={(by) => {
               // Out of the box first: while it's being typed in, it keeps its own text.
               if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
               const at = draft.prep_time_minutes / 5
-              patch({ prep_time_minutes: Math.max(0, 5 * (by > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1)) })
+              patch({ prep_time_minutes: Math.min(MAX_PREP_MINUTES, Math.max(0, 5 * (by > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1))) })
             }}
             label="זמן הכנה בדקות"
             lessLabel="פחות זמן הכנה"
@@ -597,6 +626,7 @@ function DishSheet({
               <NumberInput
                 value={draft.prep_time_minutes}
                 min={0}
+                max={MAX_PREP_MINUTES}
                 onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
                 label="זמן הכנה בדקות"
               />
@@ -666,7 +696,7 @@ function DishSheet({
               style={{ flex: 1 }}
               onClick={async () => {
                 listStale.current = false
-                const undo = await deleteDish(draft, settings)
+                const undo = await deleteDish(toSave(draft), settings)
                 onDeleted(() => void undo())
               }}
             >
@@ -698,7 +728,7 @@ function ComponentSheet({
   onClose: () => void
   onDeleted: (undo: () => void) => void
 }) {
-  const { settings } = useApp()
+  const { settings, toast } = useApp()
   const [draft, setDraft] = useState<Component>(component)
   // What's typed in the title, kept apart so the name can't be saved empty.
   const [name, setName] = useState(component.name)
@@ -716,19 +746,30 @@ function ComponentSheet({
     const next = { ...draft, ...p }
     if ('ingredients' in p || 'base_servings' in p) listStale.current = true
     setDraft(next)
-    void save('components', next)
+    void save('components', toSave(next))
   }
 
-  const rename = () => {
+  /** As when adding one: no two of the same kind share a name. */
+  const latestDraft = useRef(draft)
+  latestDraft.current = draft
+  const rename = async () => {
     const typed = name.trim()
-    setName(typed || draft.name)
-    if (typed && typed !== draft.name) patch({ name: typed })
+    const taken = alive(await db.components.where('household_id').equals(component.household_id).toArray()).some(
+      (c) => c.id !== component.id && c.type === latestDraft.current.type && c.name.trim() === typed,
+    )
+    const current = latestDraft.current
+    if (taken) toast(`כבר יש ${COMPONENT_LABEL[current.type]} בשם הזה`)
+    setName(taken || !typed ? current.name : typed)
+    if (taken || !typed || typed === current.name) return
+    const next = { ...current, name: typed }
+    setDraft(next)
+    void save('components', toSave(next))
   }
 
   return (
-    <Sheet title={draft.name} heading={<SheetName label="שם הרכיב" value={name} onChange={setName} onDone={rename} />} onClose={onClose}>
+    <Sheet title={draft.name} heading={<SheetName label="שם הרכיב" value={name} onChange={setName} onDone={() => void rename()} />} onClose={onClose}>
       <div className="dish-settings">
-      <Field label="סוג">
+      <Field group label="סוג">
         <div className="chips">
           {(['protein', 'carb', 'veg'] as ComponentType[]).map((t) => (
             <button
@@ -748,6 +789,7 @@ function ComponentSheet({
           <NumberInput
             value={draft.prep_time_minutes}
             min={0}
+            max={MAX_PREP_MINUTES}
             onCommit={(prep_time_minutes) => patch({ prep_time_minutes })}
           />
         </Field>
@@ -755,6 +797,7 @@ function ComponentSheet({
           <NumberInput
             value={draft.base_servings}
             min={1}
+            max={30}
             onCommit={(base_servings) => patch({ base_servings })}
           />
         </Field>
@@ -781,8 +824,8 @@ function ComponentSheet({
         className="btn btn--danger btn--block"
         style={{ marginTop: 14 }}
         onClick={async () => {
-          await remove('components', draft)
-          onDeleted(() => void save('components', { ...draft, deleted_at: null }))
+          await remove('components', toSave(draft))
+          onDeleted(() => void save('components', { ...toSave(draft), deleted_at: null }))
         }}
       >
         מחיקת הרכיב

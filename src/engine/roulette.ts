@@ -34,15 +34,17 @@ function inCooldown(id: string, lastCooked: Map<string, string>, today: string, 
  * FR-5.2 / FR-5.3 — drop what is still cooling down, but never hand back an
  * empty wheel: if the cooldown would clear the pool completely, it is released
  * for this pool and the caller is told, exactly like the planner's relaxation.
+ * `atLeast` is how many the caller needs left: the dish reel takes two to spin.
  */
 export function applyCooldown<T extends Drawable>(
   pool: T[],
   cooldown: Cooldown | null,
+  atLeast = 1,
 ): { pool: T[]; relaxed: boolean } {
   if (!cooldown || cooldown.days <= 0 || pool.length === 0) return { pool, relaxed: false }
   const lastCooked = lastCookedMap(cooldown.history)
   const fresh = pool.filter((p) => !inCooldown(p.id, lastCooked, cooldown.today, cooldown.days))
-  if (fresh.length === 0) return { pool, relaxed: true }
+  if (fresh.length < pool.length && fresh.length < atLeast) return { pool, relaxed: true }
   return { pool: fresh, relaxed: false }
 }
 
