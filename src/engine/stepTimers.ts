@@ -14,10 +14,15 @@ const PART = String.raw`(?:\s+ו(?:(חצי|רבע|שלושת רבעי)|[-־]?\s?
 const partMinutes = (word?: string, digits?: string) =>
   digits ? Number(digits) : word === 'חצי' ? 30 : word === 'רבע' ? 15 : word ? 45 : 0
 
+/** "דקה פחות מהכתוב על האריזה" says how much to take off, not how long to wait.
+ *  "10 דקות פחות או יותר" is about ten minutes, and "לפחות" is another word. */
+const TAKEN_OFF = /^(?:\s*(?:או|[-–])\s*שתיים)?\s+פחות(?![א-ת])(?!\s+או\s+יותר)/
+
 /** Minutes for each duration the step mentions, in order, without repeats. */
 export function stepTimers(step: string): number[] {
   const found: { at: number; minutes: number }[] = []
-  const add = (at: number, minutes: number) => {
+  const add = (at: number, length: number, minutes: number) => {
+    if (TAKEN_OFF.test(step.slice(at + length))) return
     if (minutes > 0 && minutes <= 24 * 60) found.push({ at, minutes: Math.round(minutes) })
   }
   // The longer forms first, each blanked out once read, so "שעתיים וחצי" isn't
@@ -37,7 +42,7 @@ export function stepTimers(step: string): number[] {
   ]
   for (const [pattern, minutes] of forms) {
     for (const m of [...text.matchAll(pattern)]) {
-      add(m.index, minutes(m))
+      add(m.index, m[0].length, minutes(m))
       text = text.slice(0, m.index) + ' '.repeat(m[0].length) + text.slice(m.index + m[0].length)
     }
   }
@@ -46,7 +51,7 @@ export function stepTimers(step: string): number[] {
   for (const m of text.matchAll(numeric)) {
     const value = Number(m[2] ?? m[1])
     const perUnit = m[3].startsWith('ש') ? 60 : 1
-    add(m.index ?? 0, value * perUnit)
+    add(m.index ?? 0, m[0].length, value * perUnit)
   }
 
   return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.minutes))]

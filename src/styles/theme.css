@@ -3437,6 +3437,8 @@ button.field__select {
 
 .item__name {
   flex: 1;
+  /* It sits in a button, which centres its text. */
+  text-align: start;
   font-size: 17px;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -4425,6 +4427,9 @@ button.field__select {
 [data-device='desktop'] .day-stage {
   flex: 0 1 auto;
   aspect-ratio: 4 / 3;
+  /* Said outright: WebKit (every iPhone and iPad, Safari on a Mac) doesn't count
+     a stretched height as one to work the width out from, and made it zero. */
+  height: 100%;
   min-height: 0;
   margin: 0;
   max-height: none;
@@ -4504,10 +4509,6 @@ button.field__select {
 
 [data-device='desktop'] .aisle {
   break-inside: avoid;
-}
-
-[data-device='desktop'] .item__name {
-  text-align: start;
 }
 
 [data-device='desktop'] .settings-cols {

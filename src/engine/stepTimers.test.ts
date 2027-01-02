@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error: the app's typecheck has no node types; the tests run in node.
+import { readFileSync } from 'node:fs'
 import { formatCountdown, stepTimers } from './stepTimers'
 
 describe('stepTimers', () => {
@@ -35,6 +37,27 @@ describe('stepTimers', () => {
 
   it('finds several durations in order, without repeats', () => {
     expect(stepTimers('מטגנים 5 דקות, הופכים ומטגנים עוד 5 דקות, ואז אופים 20 דקות')).toEqual([5, 20])
+  })
+
+  it('skips a time that is only how much to take off', () => {
+    expect(stepTimers('מבשלים את הפסטה, דקה פחות מהכתוב על האריזה')).toEqual([])
+    expect(stepTimers('מבשלים 2 דקות פחות מהכתוב')).toEqual([])
+    expect(stepTimers('מבשלים דקה או שתיים פחות מהכתוב')).toEqual([])
+    expect(stepTimers('מבשלים 8 דקות, דקה פחות מהכתוב')).toEqual([8])
+    expect(stepTimers('דקה פחות מהכתוב, ואז מערבבים עוד דקה')).toEqual([1])
+  })
+
+  it('still times a step that says at least, or more or less', () => {
+    expect(stepTimers('מערבבים דקה')).toEqual([1])
+    expect(stepTimers('מבשלים 20 דקות לפחות')).toEqual([20])
+    expect(stepTimers('אופים 10 דקות פחות או יותר')).toEqual([10])
+  })
+
+  it('offers no timer for the pasta of the starter recipes', () => {
+    const recipes: string = readFileSync('src/db/seed-recipes.json', 'utf8')
+    const steps = [...recipes.matchAll(/"([^"]*דקה פחות מהכתוב[^"]*)"/g)].map((m) => m[1])
+    expect(steps).toHaveLength(7)
+    for (const step of steps) expect(stepTimers(step)).toEqual([])
   })
 
   it('ignores steps with no duration', () => {
